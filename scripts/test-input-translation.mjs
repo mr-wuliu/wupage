@@ -8,6 +8,7 @@ import { browserTarget, verifyBrowserIdentity } from './lib/browser-target.mjs';
 
 const root = fileURLToPath(new URL('..', import.meta.url)), target = browserTarget();
 const calls = [];
+let finishFrameLoad;
 const server = createServer(async (request, response) => {
   if (request.method === 'POST') {
     let body = '';
@@ -22,9 +23,14 @@ const server = createServer(async (request, response) => {
     response.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify(payload));
     return;
   }
+  if (request.url === '/hold-frame.js') {
+    response.writeHead(200, { 'content-type': 'text/javascript' });
+    finishFrameLoad = () => response.end();
+    return;
+  }
   response.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });
   if (request.url === '/frame') {
-    response.end('<input id="embedded" type="search" value="嵌入">');
+    response.end('<input id="embedded" type="search" value="嵌入"><script defer src="/hold-frame.js"></script>');
     return;
   }
   response.end(`<!doctype html><meta charset="utf-8"><style>
@@ -33,7 +39,7 @@ const server = createServer(async (request, response) => {
   </style><input type="search" id="query" value="原稿  "><output id="value"></output>
   <textarea id="draft"></textarea><div id="editable" contenteditable="true"></div>
   <input id="password" type="password" value="private"><input id="otp" autocomplete="one-time-code" value="123456">
-  <iframe src="/frame" title="Embedded field"></iframe><script>
+  <iframe title="Embedded field"></iframe><script>
     window.draftEvents=[];
     const field=document.querySelector('#query');
     field.addEventListener('input',event=>{document.querySelector('#value').textContent=field.value;window.draftEvents.push([event.inputType,event.data,field.value]);});
@@ -55,17 +61,24 @@ async function waitFor(source) {
   )));
 }
 
-async function open(id = 'query', value) {
+async function prepareDraft(id, value) {
   await browser.evaluate("const field=document.getElementById(" + JSON.stringify(id) + ");field.focus();"
     + "const value=" + JSON.stringify(value ?? null) + ";if(value!==null){if(field.isContentEditable)field.textContent=value;else field.value=value;}"
     + "if(field.isContentEditable){const range=document.createRange();range.selectNodeContents(field);range.collapse(false);window.getSelection().removeAllRanges();window.getSelection().addRange(range);}"
     + "else field.setSelectionRange(field.value.length,field.value.length);");
-  await pressGesture();
+}
+
+async function open(id = 'query', value, interval = 0) {
+  await prepareDraft(id, value);
+  await pressGesture(interval);
   await waitFor('return !!' + menu + '?.querySelector("button");');
 }
 
-async function pressGesture() {
-  for (let count = 0; count < 3; count++) await browser.press('Space');
+async function pressGesture(interval = 0) {
+  for (let count = 0; count < 3; count++) {
+    if (count && interval) await delay(interval);
+    await browser.press('Space');
+  }
 }
 
 function buttonSelector(id) {
@@ -134,6 +147,26 @@ try {
   assert.equal(await browser.evaluate('return document.querySelector("#value").textContent;'), 'Translated 原稿  ');
   await browser.press('Control+Z');
   assert.equal(await browser.evaluate('return document.querySelector("#query").value;'), '原稿  ', 'native undo restores the draft with its original spaces');
+
+  await open('query', '连按原稿  ', 450);
+  await browser.press('Escape');
+  assert.equal(await browser.evaluate('return document.querySelector("#query").value;'), '连按原稿  ');
+  await prepareDraft('query', '停顿');
+  await browser.press('Space');
+  await delay(900);
+  await browser.press('Space');
+  await browser.press('Space');
+  assert.equal(await browser.evaluate('return Boolean(' + host + ');'), false);
+  assert.equal(await browser.evaluate('return document.querySelector("#query").value;'), '停顿   ');
+
+  await open('query', '设置更新');
+  const updatedAppearance = await browser.api(`const {data:settings}=await chrome.runtime.sendMessage({type:'GET_SETTINGS'});
+    settings.appearance.floatingOpacity = 93;
+    return chrome.runtime.sendMessage({type:'SAVE_SETTINGS',settings});`);
+  assert.equal(updatedAppearance.ok, true);
+  await waitFor('return getComputedStyle(document.documentElement).getPropertyValue("--wp-floating-opacity").trim() === "0.93";');
+  assert.equal(await browser.evaluate('return !!' + menu + '?.querySelector("button");'), true, 'unrelated settings do not close the menu');
+  await browser.press('Escape');
 
   await browser.evaluate(`
     Object.assign(document.querySelector('#draft').style,
@@ -220,17 +253,37 @@ try {
   await browser.evaluate("document.querySelector('#query').removeAttribute('style');");
   assert.equal(calls.length, 5, 'only chosen, available templates contact a service');
 
+  await browser.evaluate("document.querySelector('iframe').src='/frame';");
+  await waitFor("const frame=document.querySelector('iframe').contentDocument;"
+    + "return frame?.readyState === 'interactive' && !!frame.querySelector('#embedded');");
   await browser.evaluate("const frame=document.querySelector('iframe');const field=frame.contentDocument.querySelector('#embedded');"
     + "field.focus();field.setSelectionRange(field.value.length,field.value.length);");
   const frameMenu = "document.querySelector('iframe').contentDocument.querySelector('#wupage-input-translation')?.shadowRoot";
-  await waitFor("return !!document.querySelector('iframe').contentDocument.querySelector('#wupage-selection-tools');");
+  await delay(100);
+  assert.equal(typeof finishFrameLoad, 'function');
+  assert.equal(await browser.evaluate("return !!document.querySelector('iframe').contentDocument.querySelector('#wupage-selection-tools');"), false);
   await pressGesture();
   await waitFor("return !!" + frameMenu + "?.querySelector('button');");
   await browser.press('Tab');
   await browser.press('Enter');
   await waitFor("return document.querySelector('iframe').contentDocument.querySelector('#embedded').value === 'Translated 嵌入';");
+  finishFrameLoad();
+  finishFrameLoad = undefined;
+  await waitFor("return !!document.querySelector('iframe').contentDocument.querySelector('#wupage-selection-tools');");
+
+  const excludedFrame = await browser.api(`const {data:settings}=await chrome.runtime.sendMessage({type:'GET_SETTINGS'});
+    settings.frameTranslation.excludeMatches = [input[0] + '/frame'];
+    settings.appearance.floatingOpacity = 94;
+    return chrome.runtime.sendMessage({type:'SAVE_SETTINGS',settings});`, [origin]);
+  assert.equal(excludedFrame.ok, true);
+  await waitFor("const frame=document.querySelector('iframe');return frame.contentWindow.getComputedStyle(frame.contentDocument.documentElement)"
+    + ".getPropertyValue('--wp-floating-opacity').trim() === '0.94';");
+  await pressGesture();
+  assert.equal(await browser.evaluate('return !!' + frameMenu + ';'), false, 'an excluded frame does not open the menu');
+  assert.equal(await browser.evaluate("return document.querySelector('iframe').contentDocument.querySelector('#embedded').value;"), 'Translated 嵌入   ');
 
   const seededPicker = await browser.api(`const {data:settings}=await chrome.runtime.sendMessage({type:'GET_SETTINGS'});
+    settings.frameTranslation.excludeMatches = [];
     settings.providers.find(provider=>provider.id==='microsoft-web-translate').enabled=false;
     settings.providers.find(provider=>provider.id==='deepseek').enabled=false;
     settings.inputTranslation.templates[0].providerId='microsoft-web-translate';
@@ -349,14 +402,16 @@ try {
   await browser.capture('input-appearance.png');
   process.stdout.write(JSON.stringify({ ...identity, checks: [
     'trusted triple Space and template activation, trailing-space cleanup, keyboard choice and native undo',
+    'space interval measured between adjacent presses, timeout leaves typed spaces, menu survives unrelated settings changes',
     'machine service routing, shared AI credential, same-language rewrite and prompt isolation',
     'caret anchors in single-line and wrapped or scrolled controls, native editable ranges and viewport-edge placement',
     'borderless template buttons use the active light or dark palette and appear in its settings preview',
-    'simple contenteditable, embedded input, native undo, stale response and sensitive fields',
+    'simple contenteditable, embedded input before DOMContentLoaded, embedded exclusions, native undo, stale response and sensitive fields',
     'template pickers use the service UI and compatibly retain, hide, and replace unavailable bindings',
     'Escape, aligned desktop and narrow settings, persisted template order, visibility and unconfigured template guidance'
   ] }, null, 2) + '\n');
 } finally {
+  finishFrameLoad?.();
   try { await browser?.close(); }
   finally { await new Promise(resolve => server.close(resolve)); }
 }

@@ -1,7 +1,7 @@
 import { initializeInterfaceLanguage, t } from "../shared/i18n";
 import type { RuntimeRequest, RuntimeResponse } from "../shared/types";
 import type { FrameDocumentIdentity, FrameSessionSnapshot } from "../shared/frame-session";
-import { createDocumentKey, frameExclusion } from "../shared/frame-session";
+import { createDocumentKey, frameExclusion, normalizeFrameTranslation } from "../shared/frame-session";
 import { observeDocumentSample, sampleDocumentText } from "./frame-sample";
 import { initKeyboardShortcuts } from "./keyboard-shortcuts";
 import { sendRuntimeRequest } from "./runtime";
@@ -13,16 +13,20 @@ import { observeParagraphMode } from "../shared/paragraph-mode";
 import { supportsHtmlContent } from "../shared/html";
 import { configureElementRules } from "./element-exclusions";
 import { captureSelectionSource, inputTranslationEditor } from "./selection-source";
+import { initInputTranslation } from "./input-translation";
 
 const scope = globalThis as typeof globalThis & { __wupageFrameBootstrap?: boolean };
-const visibility = supportsHtmlContent() ? installFrameVisibilityBridge() : { ready: Promise.resolve() };
-if (window !== window.top && supportsHtmlContent() && !scope.__wupageFrameBootstrap) {
+const html = supportsHtmlContent();
+const visibility = html ? installFrameVisibilityBridge() : { ready: Promise.resolve() };
+if (window === window.top && html) initInputTranslation();
+if (window !== window.top && html && !scope.__wupageFrameBootstrap) {
   scope.__wupageFrameBootstrap = true;
   initEmbeddedVideoSubtitles();
   const documentKey = createDocumentKey();
   let identify: () => FrameDocumentIdentity = () => ({ documentKey });
   let current: FrameSessionSnapshot | undefined;
   let frameId: number | undefined;
+  let inputPolicy: { rules: string; allowed: boolean } | undefined;
   let worker: ReturnType<typeof import("./frame-content").activateFrameContent> | undefined;
   let stopObservingCandidates: (() => void) | undefined;
   let candidateTimer: ReturnType<typeof setTimeout> | undefined;
@@ -41,6 +45,9 @@ if (window !== window.top && supportsHtmlContent() && !scope.__wupageFrameBootst
   const allowed = (snapshot: FrameSessionSnapshot) => frameId !== undefined
     ? snapshot.frames.find(frame => frame.frameId === frameId)?.status !== "excluded"
     : !frameExclusion(snapshot.settings, snapshot.frames.find(frame => frame.frameId === 0)?.url ?? "", location.href, 1);
+  const updateInputPolicy = (snapshot: FrameSessionSnapshot, permitted: boolean) => {
+    inputPolicy = { rules: JSON.stringify(normalizeFrameTranslation(snapshot.settings.frameTranslation).excludeMatches), allowed: permitted };
+  };
   const syncParagraphMode = async () => {
     if (!current || !supported() || !worker && (!paragraphMode || !allowed(current))) return;
     const runtime = await activate();
@@ -56,6 +63,7 @@ if (window !== window.top && supportsHtmlContent() && !scope.__wupageFrameBootst
     current = value;
     if (!worker) configureElementRules(value.settings);
     frameId = value.selfFrameId;
+    updateInputPolicy(value, allowed(value));
     configureCandidates();
     if (supported() && allowed(value) && value.active) await (await activate()).apply(value);
     await syncParagraphMode();
@@ -95,6 +103,7 @@ if (window !== window.top && supportsHtmlContent() && !scope.__wupageFrameBootst
     }
     if (request.type !== "FRAME_APPLY" || request.documentKey !== documentKey) return;
     current = request.snapshot;
+    updateInputPolicy(request.snapshot, request.allowed);
     if (!worker) configureElementRules(current.settings);
     configureCandidates();
     if (!supported()) {
@@ -123,10 +132,19 @@ if (window !== window.top && supportsHtmlContent() && !scope.__wupageFrameBootst
   };
   document.addEventListener("selectionchange", activateSelection, true);
   document.addEventListener("select", activateSelection, true);
+  let inputInitialized = false;
   const activateInputTranslation = () => {
-    if (!supported() || worker || current?.settings.inputTranslation?.enabled === false || current && !allowed(current)
-      || !inputTranslationEditor()) return;
-    void activate().catch(() => {});
+    if ((inputInitialized && worker) || !supported() || !inputTranslationEditor()) return;
+    if (!inputInitialized) {
+      inputInitialized = true;
+      // Listen before the frame runtime waits on document readiness or visibility.
+      initInputTranslation(frameSettings => {
+        const policy = normalizeFrameTranslation(frameSettings);
+        return policy.enabled && (!policy.excludeMatches.length
+          || inputPolicy?.rules === JSON.stringify(policy.excludeMatches) && inputPolicy.allowed);
+      });
+    }
+    if (!worker && current?.settings.inputTranslation?.enabled !== false && (!current || allowed(current))) void activate().catch(() => {});
   };
   document.addEventListener("focusin", activateInputTranslation, true);
   document.addEventListener("input", activateInputTranslation, true);
