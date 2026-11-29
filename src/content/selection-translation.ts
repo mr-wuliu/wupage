@@ -11,8 +11,10 @@ import { formatLocalShortcut, matchesLocalShortcut, normalizeLocalShortcuts } fr
 import { uiIconMarkup } from "../shared/ui-icons";
 import { setHtmlContent } from "../shared/html";
 import { hasTouchInput, visibleViewport } from "../shared/touch";
+import { isTopLayer, renderedParent, translationNodePath } from "./dom-roots";
 import { captureSelectionSource, isEditorSelection, replaceSelectionSource, selectionReplacementAvailable,
   selectionSourceConnected, selectionSourceRects, selectionSourceUnchanged, type SelectionSource } from "./selection-source";
+import { createRenderVisibilitySnapshot } from "./visibility";
 import type { VocabularyEntry, VocabularySnapshot } from "../shared/vocabulary";
 
 const HOST_ID = "wupage-selection-tools";
@@ -55,12 +57,16 @@ export class SelectionTranslationController {
   private touchSelection = hasTouchInput();
   private disposed = false;
   private selectionTimer?: number;
+  private positionFrame?: number;
+  private overlayScope?: AbortController;
+  private overlayParent?: HTMLElement;
 
   constructor(settings: SelectionTranslationSettings) {
     this.settings = settings;
     this.host = document.createElement("div");
     this.host.lang = t("interfaceLanguage");
     this.host.id = HOST_ID;
+    this.host.setAttribute("popover", "manual");
     this.host.style.cssText = "all:initial!important;display:block!important;position:fixed!important;inset:0!important;pointer-events:none!important;z-index:2147483646!important;";
     this.root = this.host.attachShadow({ mode: "open" });
     const style = document.createElement("style");
@@ -262,16 +268,20 @@ export class SelectionTranslationController {
     // Blurring a long single-line field can reset its internal horizontal scroll.
     // Its bounding box (our anchor) stays put, so keep the translation card open.
     if (this.selection?.kind === "control" && event.composedPath().includes(this.selection.element)) return;
-    if (this.touchSelection && !this.card.hidden && this.root.activeElement === this.word) this.onViewportChange();
-    else this.close();
+    if (!this.selection || this.positionFrame !== undefined) return;
+    this.positionFrame = window.requestAnimationFrame(() => {
+      this.positionFrame = undefined;
+      if (this.card.hidden) this.positionTriggers();
+      else if (!this.positionCard()) this.close();
+    });
   };
   private onResize = (event: Event): void => {
-    if (event.type === "pagehide" || !this.touchSelection) this.close();
+    if (event.type === "pagehide") this.close();
     else this.onViewportChange();
   };
   private onViewportChange = (): void => {
     if (!this.card.hidden) this.resizeSourceEditor();
-    else if (this.triggers.childElementCount) this.captureSelection();
+    else if (this.selection) this.positionTriggers();
   };
 
   private scheduleSelection(): void {
@@ -286,40 +296,101 @@ export class SelectionTranslationController {
     if (!selection || !query) { this.close(); return; }
     this.selection = selection; this.query = query;
     this.replacementInvalidated = false;
-    const rects = this.rects();
     this.triggers.replaceChildren();
-    if (!rects.length) return;
+    this.mountSelectionOverlay(selection);
+    this.positionTriggers();
+  }
+
+  private mountSelectionOverlay(selection: SelectionSource): void {
+    const start = selection.kind === "control" ? selection.element : selection.startNode;
+    const path = translationNodePath(start);
+    const parent = path.find((node): node is HTMLElement => node instanceof HTMLElement && isTopLayer(node));
+    this.overlayScope?.abort();
+    this.overlayScope = new AbortController();
+    const signal = this.overlayScope.signal;
+    // Scroll events from a component's internal scroller do not reach the document.
+    for (const node of path) if (node instanceof ShadowRoot) node.addEventListener("scroll", this.onScroll, { capture: true, signal });
+    if (parent) {
+      const dismiss = () => { if (!isTopLayer(parent)) this.close(); };
+      parent.addEventListener("close", dismiss, { signal });
+      parent.addEventListener("toggle", dismiss, { signal });
+    }
+    if (parent !== this.overlayParent || !this.host.isConnected) {
+      // Modal dialogs make their siblings inert, and auto popovers dismiss
+      // when the user clicks outside them.
+      this.overlayParent = parent;
+      (parent ?? document.documentElement).append(this.host);
+    }
+  }
+
+  private setOverlayVisible(visible: boolean): void {
+    if (!this.host.showPopover || !this.host.isConnected) return;
+    try {
+      if (visible && !this.host.matches(":popover-open")) this.host.showPopover();
+      if (!visible && this.host.matches(":popover-open")) this.host.hidePopover();
+    } catch { /* Keep the fixed-position fallback in embedded viewers. */ }
+  }
+
+  private positionTriggers(): void {
+    if (!this.selection) return;
+    if (!selectionSourceConnected(this.selection) || (this.overlayParent && !isTopLayer(this.overlayParent))) { this.close(); return; }
+    const rects = this.rects();
+    if (!rects.length) {
+      this.triggers.replaceChildren();
+      this.setOverlayVisible(false);
+      return;
+    }
     const last = rects[rects.length - 1];
+    const view = visibleViewport();
     this.triggers.classList.toggle("touch-triggers", this.touchSelection);
     this.host.style.setProperty("z-index", String(this.touchSelection ? 2147483647 : 2147483646), "important");
     if (this.touchSelection) {
-      const view = visibleViewport(), width = Math.max(0, Math.min(360, view.width - 24));
+      const width = Math.max(0, Math.min(360, view.width - 24));
       this.triggers.style.cssText = `left:${view.left + (view.width - width) / 2}px;top:${Math.max(view.top + 12, view.bottom - 76)}px;width:${width}px`;
-      const button = this.trigger("trigger-touch");
-      button.textContent = this.usesTranslation(query) ? t("translateSelection") : t("lookUp");
-      const preview = document.createElement("span"); preview.className = "selection-preview"; preview.textContent = query;
-      const dismiss = document.createElement("button"); dismiss.type = "button"; dismiss.className = "dismiss-trigger";
-      dismiss.setAttribute("aria-label", t("closeSelectionShortcut")); setHtmlContent(dismiss, uiIconMarkup("cross"));
-      dismiss.addEventListener("click", () => this.close());
-      this.triggers.append(preview, button, dismiss);
-    } else if (this.settings.style === "dot" || selection.kind === "control") {
+      if (!this.triggers.childElementCount) {
+        const button = this.trigger("trigger-touch");
+        button.textContent = this.usesTranslation(this.query) ? t("translateSelection") : t("lookUp");
+        const preview = document.createElement("span"); preview.className = "selection-preview"; preview.textContent = this.query;
+        const dismiss = document.createElement("button"); dismiss.type = "button"; dismiss.className = "dismiss-trigger";
+        dismiss.setAttribute("aria-label", t("closeSelectionShortcut")); setHtmlContent(dismiss, uiIconMarkup("cross"));
+        dismiss.addEventListener("click", () => this.close());
+        this.triggers.append(preview, button, dismiss);
+      }
+    } else if (this.settings.style === "dot" || this.selection.kind === "control") {
       this.triggers.removeAttribute("style");
-      const button = this.trigger("trigger-dot");
-      button.style.left = `${Math.max(8, Math.min(window.innerWidth - 36, last.right + 3))}px`;
-      button.style.top = `${Math.max(8, Math.min(window.innerHeight - 36, last.bottom - 8))}px`;
-      this.triggers.append(button);
-    } else { this.triggers.removeAttribute("style"); rects.forEach((rect, index) => {
-      const button = this.trigger("trigger-line");
-      button.style.left = `${rect.left}px`; button.style.top = `${rect.bottom - 5}px`; button.style.width = `${rect.width}px`;
-      button.tabIndex = index === 0 ? 0 : -1;
-      this.triggers.append(button);
-    }); }
+      const button = this.triggerAt(0, "trigger-dot");
+      button.style.left = `${Math.max(view.left + 8, Math.min(view.right - 36, last.right + 3))}px`;
+      button.style.top = `${Math.max(view.top + 8, Math.min(view.bottom - 36, last.bottom - 8))}px`;
+    } else {
+      this.triggers.removeAttribute("style");
+      while (this.triggers.childElementCount > rects.length) this.triggers.lastElementChild?.remove();
+      rects.forEach((rect, index) => {
+        const button = this.triggerAt(index, "trigger-line");
+        button.style.left = `${rect.left}px`; button.style.top = `${rect.bottom - 5}px`; button.style.width = `${rect.width}px`;
+        button.tabIndex = index === 0 ? 0 : -1;
+      });
+    }
+    this.setOverlayVisible(true);
+  }
+
+  private triggerAt(index: number, className: string): HTMLButtonElement {
+    const existing = this.triggers.children[index];
+    if (existing instanceof HTMLButtonElement) return existing;
+    const button = this.trigger(className);
+    this.triggers.append(button);
+    return button;
   }
 
   private rects(): DOMRect[] {
     if (!this.selection || !selectionSourceConnected(this.selection)) return [];
-    const rects = selectionSourceRects(this.selection).filter(rect => rect.width > 0 && rect.height > 0
-      && rect.bottom > 0 && rect.top < window.innerHeight && rect.right > 0 && rect.left < window.innerWidth);
+    const anchor = this.selection.kind === "control" ? this.selection.element : this.selection.range.commonAncestorContainer;
+    const element = anchor instanceof Element ? anchor
+      : anchor instanceof Text ? renderedParent(anchor) : anchor instanceof ShadowRoot ? anchor.host : null;
+    const view = visibleViewport();
+    const boxes = selectionSourceRects(this.selection);
+    const rects = (element ? createRenderVisibilitySnapshot().clipRenderedRects(element, boxes) : boxes)
+      .filter(rect => rect.width > 0 && rect.height > 0 && rect.bottom > view.top && rect.top < view.bottom
+        && rect.right > view.left && rect.left < view.right);
     const lines: DOMRect[] = [];
     for (const rect of rects) {
       const last = lines[lines.length - 1];
@@ -671,29 +742,36 @@ export class SelectionTranslationController {
   }
 
   private positionCard(): boolean {
+    if (!this.selection || !selectionSourceConnected(this.selection) || (this.overlayParent && !isTopLayer(this.overlayParent))) return false;
     const rects = this.rects();
     const view = visibleViewport();
-    if (!rects.length && (!this.touchSelection || !this.selection || !selectionSourceConnected(this.selection))) return false;
-    // Keyboard scrolling may move the source selection offscreen while its editor remains open.
-    const first = rects[0] ?? new DOMRect(view.left, view.top, 0, 0), last = rects[rects.length - 1] ?? first;
+    const first = rects[0], last = rects[rects.length - 1];
     this.card.classList.toggle("touch-card", this.touchSelection);
     this.card.style.maxHeight = `${Math.max(0, view.height - 24)}px`;
     this.card.style.maxWidth = `${Math.max(0, view.width - 24)}px`;
     const width = this.card.offsetWidth || Math.min(360, view.width - 24);
     const height = this.card.offsetHeight || 160;
-    const top = this.touchSelection ? view.bottom - height - 12
+    // Retain the last available position when the source scrolls out of view.
+    const top = this.touchSelection ? view.bottom - height - 12 : !last ? Number.parseFloat(this.card.style.top) || view.top + 12
       : last.bottom + 10 + height <= view.bottom - 12 ? last.bottom + 10 : first.top - height - 10;
-    this.card.style.left = `${Math.max(view.left + 12, Math.min(view.right - width - 12, this.touchSelection ? view.left + (view.width - width) / 2 : first.left))}px`;
+    const left = this.touchSelection ? view.left + (view.width - width) / 2 : first?.left ?? (Number.parseFloat(this.card.style.left) || view.left + 12);
+    this.card.style.left = `${Math.max(view.left + 12, Math.min(view.right - width - 12, left))}px`;
     this.card.style.top = `${Math.max(view.top + 12, Math.min(view.bottom - height - 12, top))}px`;
     return true;
   }
 
   private close(): void {
     window.clearTimeout(this.selectionTimer);
+    if (this.positionFrame !== undefined) window.cancelAnimationFrame(this.positionFrame);
+    this.positionFrame = undefined;
+    this.overlayScope?.abort();
     this.version++;
     if (this.root.activeElement instanceof HTMLElement) this.root.activeElement.blur();
     this.card.hidden = true;
     this.triggers.replaceChildren();
+    this.setOverlayVisible(false);
+    if (this.overlayParent || !this.host.isConnected) document.documentElement.append(this.host);
+    this.overlayParent = undefined;
     this.selection = undefined;
     this.resetTranslation();
     this.query = "";

@@ -24,6 +24,24 @@ audio.write('data', 36); audio.writeUInt32LE(3200, 40);
 for (let i = 0; i < 1600; i++) audio.writeInt16LE(Math.round(Math.sin(i * Math.PI * 2 * 440 / 8000) * 500), 44 + i * 2);
 
 const server = createServer(async (request, response) => {
+  if (request.url === '/overlays') {
+    response.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }).end(`<!doctype html>
+      <title>Selection overlay fixture</title>
+      <style>
+        body { margin: 0; min-height: 2200px; font: 20px system-ui; }
+        #scrollSource { margin: 360px 40px 0; }
+        .overlay { position: fixed; inset: 80px auto auto 80px; width: 560px; padding: 28px; margin: 0; background: white; }
+        .overlay button { display: block; margin-left: auto; }
+        #cssOverlay { z-index: 2147483647; }
+        .scroll-pane { max-height: 110px; overflow: auto; }
+        .scroll-pane div { height: 260px; }
+      </style>
+      <p id="scrollSource">slow translation</p>
+      <div id="cssOverlay" class="overlay" hidden><p>Select text in a fixed overlay.</p><button>Page action</button></div>
+      <div id="popover" class="overlay" popover><p>Select text in a native popover.</p><button>Page action</button></div>
+      <dialog id="modal" class="overlay"><div class="scroll-pane"><p>Select text in a native modal.</p><div></div></div><button>Page action</button></dialog>`);
+    return;
+  }
   if (request.url === '/field-frame') {
     response.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }).end('<input aria-label="Frame draft" value="before frame selected phrase after" style="width:90%;margin:30px">');
     return;
@@ -134,7 +152,7 @@ try {
   const card = page.locator(`${selector} .card`);
   async function select(id) {
     await page.locator(id).scrollIntoViewIfNeeded();
-    // Let the scroll event close the old card before capturing a new selection.
+    // Let the layout settle before capturing a selection at the new position.
     await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
     await page.locator(id).evaluate(element => {
       const range = document.createRange(); range.selectNodeContents(element);
@@ -148,6 +166,53 @@ try {
     await page.locator(`${selector} .trigger-dot,${selector} .trigger-line`).first().click();
     await card.waitFor();
   }
+  await page.goto(`${origin}/overlays`);
+  await select('#scrollSource');
+  const dot = page.locator(`${selector} .trigger-dot`);
+  const dotTop = (await dot.boundingBox()).y;
+  await page.evaluate(() => window.scrollBy(0, 100));
+  await page.waitForFunction(top => {
+    const trigger = document.querySelector('#wupage-selection-tools').shadowRoot.querySelector('.trigger-dot');
+    return trigger && Math.abs(trigger.getBoundingClientRect().top - (top - 100)) <= 1;
+  }, dotTop, { timeout: 2000 });
+  await page.evaluate(() => window.scrollTo(0, 700));
+  await dot.waitFor({ state: 'hidden' });
+  await page.evaluate(() => window.scrollTo(0, 100));
+  await dot.waitFor({ timeout: 2000 });
+  const startedOnScroll = context.waitForEvent('request', { predicate: request => request.url() === `${origin}/translate` });
+  await dot.click();
+  await startedOnScroll;
+  await page.evaluate(() => window.scrollTo(0, 700));
+  await card.locator('.selection-translation').waitFor({ timeout: 2000 });
+  assert.equal(await card.locator('.selection-translation').innerText(), '译文：slow translation');
+  await card.locator('.close').click();
+  checks.push('scrolling moves the selection trigger and keeps a pending or completed translation card open');
+
+  for (const [id, show, hide] of [
+    ['cssOverlay', element => { element.hidden = false; }, element => { element.hidden = true; }],
+    ['popover', element => element.showPopover(), element => element.hidePopover()],
+    ['modal', element => element.showModal(), element => element.close()]
+  ]) {
+    const overlay = page.locator(`#${id}`);
+    await overlay.evaluate(show);
+    await overlay.locator('p').click();
+    await select(`#${id} p`);
+    if (id === 'modal') {
+      const pane = overlay.locator('.scroll-pane');
+      await pane.evaluate(element => { element.scrollTop = 100; });
+      await dot.waitFor({ state: 'hidden', timeout: 2000 });
+      await pane.evaluate(element => { element.scrollTop = 0; });
+      await dot.waitFor({ timeout: 2000 });
+    }
+    await dot.click({ timeout: 2000 });
+    await card.locator('.selection-translation').waitFor({ timeout: 2000 });
+    assert.match(await card.locator('.selection-translation').innerText(), /译文：Select text in/);
+    await overlay.getByRole('button', { name: 'Page action' }).click({ timeout: 2000 });
+    await card.waitFor({ state: 'hidden' });
+    await overlay.evaluate(hide);
+  }
+  checks.push('selection and card controls stay clickable above fixed overlays, popovers and modal dialogs');
+  await page.goto(origin);
   // Native mouse selection and pointer activation, rather than only programmatic ranges.
   await page.locator('#first').dblclick({ position: { x: 25, y: 14 } });
   await page.locator(`${selector} .trigger-dot`).waitFor();

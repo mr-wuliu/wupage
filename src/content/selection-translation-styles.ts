@@ -1,5 +1,6 @@
 export const SELECTION_TRANSLATION_STYLES = `
 :host { color-scheme: var(--wp-color-scheme, light dark); --bg: var(--wp-selection-background, var(--wp-surface, #fff)); --fg: var(--wp-selection-foreground, var(--wp-foreground, #172b29)); --muted: color-mix(in srgb, var(--fg) 65%, var(--bg)); --line: color-mix(in srgb, var(--fg) 18%, var(--bg)); --soft: color-mix(in srgb, var(--accent) 8%, var(--bg)); --accent: var(--wp-selection-accent, var(--wp-accent, #116466)); }
+:host::backdrop { background: transparent; pointer-events: none; }
 *, *::before, *::after { box-sizing: border-box; }
 [hidden] { display: none !important; }
 button, select, textarea, a { -webkit-tap-highlight-color: transparent; }
