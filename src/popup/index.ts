@@ -740,7 +740,7 @@ function refreshMenuLayout(): void {
   popup.dataset.touch = String(touchControls);
   const primary = query<HTMLElement>(".touch-primary");
   primary.hidden = !touchControls;
-  if (touchControls) primary.append(pageToggleButton);
+  if (touchControls) primary.append(pageToggleButton, paragraphModeButton);
   const common = new Set(["pageToggle", "paragraphMode", "selectionTranslation", "imageTranslation"]);
   for (const element of document.querySelectorAll<HTMLElement>("[data-popup-menu-item]")) {
     element.toggleAttribute("data-touch-extra", !common.has(element.dataset.popupMenuItem!));

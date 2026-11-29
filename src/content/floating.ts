@@ -412,6 +412,7 @@ function createMenu(): void {
     <div class="wupage-menu-top">
     <div class="wupage-menu-header">
       <strong>WuPage</strong>
+      <button type="button" data-action="more" class="wupage-more-button" aria-expanded="false" hidden><span>${htmlMessage("moreFeatures")}</span>${uiIconMarkup("arrow-down-03")}</button>
       <button type="button" data-action="settings" aria-label="${htmlMessage("openSettings")}" title="${htmlMessage("openSettings")}">
         ${uiIconMarkup("settings")}
       </button>
@@ -445,7 +446,7 @@ function createMenu(): void {
         </div>
       </div>
     </div>
-    <label class="wupage-menu-field">
+    <label class="wupage-menu-field wupage-provider-field">
       <span class="wupage-field-label">${htmlMessage("translationService")}</span>
       <span class="wupage-provider-select">
         <select id="wupage-floating-provider" data-role="provider" aria-label="${htmlMessage("translationService")}" hidden></select>
@@ -499,9 +500,8 @@ function createMenu(): void {
       </button>
     </div>
     <p id="wupage-paragraph-mode-hint" class="wupage-menu-hint" hidden>${htmlMessage("onAnyPageHoldCtrlAndClickA")}</p>
-    <button type="button" data-action="more" class="wupage-more-button" aria-expanded="false" hidden><span>${htmlMessage("moreFeatures")}</span>${uiIconMarkup("arrow-down-03")}</button>
     <div class="wupage-translation-feedback">
-      <p data-role="translation-status" role="status" aria-live="polite" aria-atomic="true">${htmlMessage("clickTheFloatingButtonToTranslateThePage")}</p>
+      <p data-role="translation-status" data-idle role="status" aria-live="polite" aria-atomic="true">${htmlMessage("clickTheFloatingButtonToTranslateThePage")}</p>
       <button type="button" data-action="retranslate" hidden>${htmlMessage("translateAgain")}</button>
       <button type="button" data-action="doubao-settings" hidden>${htmlMessage("doubaoSignInAndConnectionCheck")}</button>
     </div>
@@ -1079,6 +1079,7 @@ export function refreshTranslationState(): void {
   }
   const status = menu.querySelector<HTMLElement>("[data-role='translation-status']");
   if (status) {
+    status.toggleAttribute("data-idle", !menuError && !busy && !state.error && !state.failed && !state.translated && !translationEnabled && retrySeconds === 0);
     status.dataset.tone = menuError || state.error || state.failed > 0 ? "error" : "normal";
     let message = menuError
       ?? (busy
