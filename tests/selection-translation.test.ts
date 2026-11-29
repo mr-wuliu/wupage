@@ -330,11 +330,27 @@ describe("selection dictionary UI", () => {
     expect(card().hidden).toBe(true);
     expect(sendRuntimeRequest).toHaveBeenLastCalledWith({ type: "STOP_DICTIONARY_AUDIO" });
   });
-  it("keeps the card open while copying its text and closes on an outside scroll", async () => {
+  it("keeps the card open while copying its text and scrolling the page", async () => {
     await show(); open(); await vi.waitFor(() => expect(root().querySelector(".meanings")).not.toBeNull());
     root().querySelector(".meanings")!.dispatchEvent(new MouseEvent("pointerdown", { bubbles: true, composed: true }));
     expect(card().hidden).toBe(false);
-    document.dispatchEvent(new Event("scroll")); expect(card().hidden).toBe(true);
+    vi.mocked(Range.prototype.getClientRects).mockReturnValue([] as unknown as DOMRectList);
+    document.dispatchEvent(new Event("scroll"));
+    await new Promise(resolve => requestAnimationFrame(resolve));
+    expect(card().hidden).toBe(false);
+    expect(root().querySelector(".meanings")).not.toBeNull();
+  });
+  it("moves the trigger with the selection and shows it again when it returns to view", async () => {
+    await show();
+    vi.mocked(Range.prototype.getClientRects).mockReturnValue([new DOMRect(100, 100, 70, 20)] as unknown as DOMRectList);
+    document.dispatchEvent(new Event("scroll"));
+    await vi.waitFor(() => expect(root().querySelector<HTMLElement>(".trigger-dot")?.style.top).toBe("112px"));
+    vi.mocked(Range.prototype.getClientRects).mockReturnValue([] as unknown as DOMRectList);
+    document.dispatchEvent(new Event("scroll"));
+    await vi.waitFor(() => expect(root().querySelector(".trigger-dot")).toBeNull());
+    vi.mocked(Range.prototype.getClientRects).mockReturnValue([new DOMRect(100, 60, 70, 20)] as unknown as DOMRectList);
+    document.dispatchEvent(new Event("scroll"));
+    await vi.waitFor(() => expect(root().querySelector<HTMLElement>(".trigger-dot")?.style.top).toBe("72px"));
   });
   it("renders dictionary strings as text rather than page markup", async () => {
     vi.mocked(sendRuntimeRequest).mockResolvedValue({ ...entry, word: '<img src=x onerror="alert(1)">', meanings: [{ partOfSpeech: "n.", definition: "<script>bad()</script>" }] });
@@ -413,7 +429,8 @@ describe("selection translation in form fields", () => {
     field.dispatchEvent(new Event("scroll", { bubbles: true }));
     expect(card().hidden).toBe(false);
     document.dispatchEvent(new Event("scroll"));
-    expect(card().hidden).toBe(true);
+    await new Promise(resolve => requestAnimationFrame(resolve));
+    expect(card().hidden).toBe(false);
   });
   it("refuses a changed draft even when its selected substring still matches", async () => {
     const field = await showControl(); const replace = await translated();

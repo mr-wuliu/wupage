@@ -15,6 +15,8 @@ interface RectLike {
 interface AncestorClip {
   x: boolean;
   y: boolean;
+  scrollX: boolean;
+  scrollY: boolean;
   parent: Element | null;
   marginX: number;
   marginY: number;
@@ -26,6 +28,7 @@ export interface RenderVisibilitySnapshot {
   isElementStyleVisible(element: Element): boolean;
   isTextNodeVisuallyRendered(node: Text): boolean;
   isElementVisuallyRendered(element: Element): boolean;
+  clipRenderedRects(element: Element, rects: DOMRect[]): DOMRect[];
   /**
    * Per-snapshot memo for caller-side element decisions such as skip selectors.
    * A snapshot describes one point in time, so anything derived from it stays
@@ -141,6 +144,7 @@ export function createRenderVisibilitySnapshot(onOccluded?: (blockers: Set<Eleme
     const margin = Number.parseFloat(style?.getPropertyValue?.("overflow-clip-margin")?.match(/(?:^|\s)([\d.]+)px\s*$/u)?.[1] ?? "0");
     const clip: AncestorClip = {
       x: containsPaint || clips && clipsOverflow(overflowX), y: containsPaint || clips && clipsOverflow(overflowY), parent,
+      scrollX: clips && scrollsOverflow(overflowX), scrollY: clips && scrollsOverflow(overflowY),
       marginX: overflowX === "clip" || containsPaint && overflowX === "visible" ? margin : 0,
       marginY: overflowY === "clip" || containsPaint && overflowY === "visible" ? margin : 0,
       paintParent: inTopLayer(element) ? null : parentOf(element),
@@ -173,6 +177,14 @@ export function createRenderVisibilitySnapshot(onOccluded?: (blockers: Set<Eleme
     },
     isElementVisuallyRendered(element: Element): boolean {
       return isRendered(element) && anyVisible(readElementRects(element), element);
+    },
+    clipRenderedRects(element: Element, rects: DOMRect[]): DOMRect[] {
+      if (!isRendered(element)) return [];
+      return rects.flatMap(rect => {
+        const clipped = clipToHiddenAncestors(rect, element, readElementRects, readAncestorClip, true);
+        return clipped && hasRenderedArea(clipped)
+          ? [new DOMRect(clipped.left, clipped.top, clipped.width, clipped.height)] : [];
+      });
     }
   };
 }
@@ -210,7 +222,8 @@ function clipToHiddenAncestors(
   rect: RectLike,
   host: Element,
   readElementRects: (element: Element) => RectLike[],
-  readAncestorClip: (element: Element) => AncestorClip
+  readAncestorClip: (element: Element) => AncestorClip,
+  includeScrollable = false
 ): RectLike | null {
   if (!host.ownerDocument.defaultView) return null;
   let visibleRect: RectLike | null = rect;
@@ -219,8 +232,8 @@ function clipToHiddenAncestors(
 
   while (ancestor && visibleRect) {
     const clip = readAncestorClip(ancestor);
-    const clipsX = clip.x;
-    const clipsY = clip.y;
+    const clipsX = clip.x || includeScrollable && clip.scrollX;
+    const clipsY = clip.y || includeScrollable && clip.scrollY;
     if (ancestor === overflowAncestor && (clipsX || clipsY)) {
       const bounds = readElementRects(ancestor)[0] ?? ancestor.getBoundingClientRect();
       visibleRect = intersectOnAxes(visibleRect, makeRect(bounds.top - clip.marginY, bounds.right + clip.marginX,
@@ -340,6 +353,10 @@ function isViewportBody(element: Element, readStyle: (element: Element) => CSSSt
 
 function clipsOverflow(value: string): boolean {
   return value === "hidden" || value === "clip";
+}
+
+function scrollsOverflow(value: string): boolean {
+  return value === "auto" || value === "scroll" || value === "overlay";
 }
 
 function intersectOnAxes(
