@@ -12,6 +12,7 @@
       <div class="popup-top">
         <header>
           <h1>WuPage</h1>
+          <button id="moreFeatures" type="button" class="secondary" aria-expanded="false" hidden><span data-i18n="moreFeatures">更多功能</span><span data-wupage-icon="arrow-down-03" aria-hidden="true"></span></button>
           <button id="openOptions" type="button" title="打开设置" aria-label="打开设置" data-i18n-title="openSettings" data-i18n-aria-label="openSettings"><span data-wupage-icon="settings" aria-hidden="true"></span></button>
         </header>
         <div class="touch-primary" hidden></div>
@@ -36,8 +37,8 @@
             </div>
           </div>
         </div>
-        <label data-i18n="translationService">
-          翻译服务
+        <label class="provider-field">
+          <span data-i18n="translationService">翻译服务</span>
           <select id="provider"></select>
         </label>
       </div>
@@ -85,7 +86,6 @@
         <button id="debug" data-popup-menu-item="debug" type="button" class="secondary">Debug</button>
         <button id="clearCache" data-popup-menu-item="clearCache" type="button" class="secondary" data-i18n="clearCache">清除缓存</button>
       </div>
-      <button id="moreFeatures" type="button" class="secondary" aria-expanded="false" hidden><span data-i18n="moreFeatures">更多功能</span><span data-wupage-icon="arrow-down-03" aria-hidden="true"></span></button>
       <span id="paragraphModeHint" class="field-description" hidden data-i18n="onAnyPageHoldCtrlAndClickA">所有网页生效；按住 Ctrl 点击段落翻译，再次点击恢复原文。</span>
       <p id="status" role="status"></p>
       <div id="fileAccessHelp" hidden>

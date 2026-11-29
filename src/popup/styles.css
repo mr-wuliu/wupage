@@ -507,13 +507,14 @@ button[aria-busy="true"]:disabled {
 .popup [hidden] { display: none !important; }
 .popup[data-touch="true"] { gap: 8px; padding-bottom: max(12px, env(safe-area-inset-bottom)); }
 .popup[data-touch="true"]:not([data-more-open]) [data-touch-extra] { display: none !important; }
-.popup[data-touch="true"] .touch-primary { display: grid; }
+.popup[data-touch="true"] .touch-primary { display: grid; gap: 6px; }
 .popup[data-touch="true"] .popup-top { gap: 8px; }
 .popup[data-touch="true"] button, .popup[data-touch="true"] select { min-height: 44px; touch-action: manipulation; }
 .popup[data-touch="true"] .wupage-provider-picker button { min-height: 44px !important; }
-.popup[data-touch="true"] #openOptions { width: 44px; }
+.popup[data-touch="true"] .provider-field { grid-template-columns: fit-content(40%) minmax(0, 1fr); align-items: center; gap: 8px; }
+.popup[data-touch="true"] #openOptions { flex: 0 0 44px; width: 44px; }
 .popup[data-touch="true"] #pageToggle { width: 100%; min-height: 48px; font-size: 16px; }
-.popup[data-touch="true"] #paragraphMode { grid-column: 1 / -1; min-height: 44px; }
+.popup[data-touch="true"] #paragraphMode { min-height: 44px; }
 .popup[data-touch="true"] #autoTranslation, .popup[data-touch="true"] #addAutoTranslationSite { width: 44px; }
 .popup[data-touch="true"] .language-value { min-height: 44px; line-height: 44px; }
 .popup[data-touch="true"] .ocr-model-action { width: 44px; }
@@ -523,5 +524,6 @@ button[aria-busy="true"]:disabled {
 .popup[data-touch="true"] .feature-toggles .ocr-help { flex-basis: 44px; }
 .popup[data-touch="true"] .feature-toggles .ocr-help-trigger { width: 44px; height: 44px; border: 0; }
 .popup[data-touch="true"] .wupage-provider-notice { margin: 0; padding: 2px 8px; }
-#moreFeatures { display: flex; align-items: center; justify-content: center; gap: 8px; }
-#moreFeatures svg { width: 14px; height: 14px; }
+#moreFeatures { display: flex; align-items: center; justify-content: center; gap: 6px; margin-inline-start: auto; font-size: 12px; }
+#moreFeatures svg { display: block; width: 14px; height: 14px; }
+#moreFeatures[aria-expanded="true"] svg { transform: rotate(180deg); }

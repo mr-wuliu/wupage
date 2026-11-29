@@ -81,8 +81,14 @@ try {
     assert(ballBounds.x >= 0 && ballBounds.x + ballBounds.width <= width && ballBounds.width >= 44, 'A docked touch ball keeps its full hit area on screen');
     await openMenu();
     const bounds = await menu.boundingBox(), primary = await menu.locator('[data-action="page-toggle"]').boundingBox();
+    const more = await menu.locator('[data-action="more"]').boundingBox();
+    const provider = await menu.locator('.wupage-provider-trigger').boundingBox();
+    const selection = await menu.locator('[data-action="selection-translation"]').boundingBox();
     assert(bounds.x >= 7 && bounds.x + bounds.width <= width - 7 && bounds.y >= 7 && bounds.y + bounds.height <= 633);
     assert(primary.y >= bounds.y && primary.y + primary.height <= bounds.y + bounds.height && primary.height >= 44);
+    assert(bounds.height <= 384, 'The collapsed menu leaves at least 40% of the viewport visible');
+    assert(more.height >= 44 && more.y < primary.y, 'More features shares the header without taking a separate row');
+    assert(provider.height >= 44 && provider.y + provider.height <= selection.y, 'The provider button must fit above the reading controls');
     assert.equal(await menu.evaluate(element => element.scrollWidth > element.clientWidth), false);
     assert.equal(await menu.locator('[data-action="context-menu-translation"]').isVisible(), false);
     assert.equal(await menu.locator('[data-action="paragraph-mode"]').isVisible(), true);
@@ -154,10 +160,14 @@ try {
   await popupTouch.send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 1 });
   await popup.waitForFunction(() => document.querySelector('.popup').dataset.touch === 'true');
   assert.equal(await popup.locator('#debug').isVisible(), false);
-  assert((await popup.locator('#pageToggle').boundingBox()).y < (await popup.locator('.language-field').boundingBox()).y);
+  const popupPageAction = await popup.locator('#pageToggle').boundingBox();
+  const popupParagraphAction = await popup.locator('#paragraphMode').boundingBox();
+  assert(popupPageAction.y < popupParagraphAction.y && popupParagraphAction.y < (await popup.locator('.language-field').boundingBox()).y);
   await popup.screenshot({ path: path.join(output, 'popup-320.png') });
   await popup.locator('#moreFeatures').tap(); assert.equal(await popup.locator('#debug').isVisible(), true);
   assert.equal(await popup.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);
+  await popup.locator('#moreFeatures').tap();
+  assert.equal(await popup.locator('#debug').isVisible(), false);
   // Switching providers exposes real model readiness without installing anything.
   await control.evaluate(async () => {
     const { data: settings } = await chrome.runtime.sendMessage({ type: 'GET_SETTINGS' });
@@ -165,7 +175,13 @@ try {
     provider.enabled = true; settings.activeProviderId = provider.id;
     await chrome.storage.local.set({ 'wupage.settings': settings });
   });
-  await popup.locator('#localProviderNotice[data-state="missing"] button').waitFor();
+  await popup.setViewportSize({ width: 320, height: 400 });
+  const manageModels = popup.locator('#localProviderNotice[data-state="missing"] button');
+  await manageModels.waitFor();
+  const manageBounds = await manageModels.boundingBox(), popupMore = await popup.locator('#moreFeatures').boundingBox();
+  assert(manageBounds.height >= 44 && manageBounds.y + manageBounds.height <= 400, 'Model management stays in view with more features collapsed');
+  assert(popupMore.height >= 44 && popupMore.y < (await popup.locator('#pageToggle').boundingBox()).y);
+  assert(await popup.evaluate(() => document.documentElement.scrollHeight <= innerHeight), 'The compact offline popup fits a short viewport');
   await popup.screenshot({ path: path.join(output, 'popup-offline.png') });
   assert.deepEqual(errors, []);
   const report = { passed: true, layouts, translationRequests: requests.length, paragraphPicking: true,
