@@ -88,7 +88,7 @@ try {
       await browser.capture(`${baseline ? 'baseline-' : ''}${label}-${width}-bilingual.png`);
       if (!baseline) {
         const callCount = calls.length;
-        for (const mode of ['bilingual','bilingual-accent','replace']) {
+        for (const mode of ['bilingual','bilingual-accent','emphasis','replace']) {
           settings.translationDisplayMode = mode; await runtime({ type: 'SAVE_SETTINGS', settings });
           await waitFor(() => browser.evaluate(`return [...document.querySelectorAll('.wupage-translation')].every(e=>e.dataset.wupageDisplayMode===${JSON.stringify(mode)})`), Boolean, mode);
           after = await inspect();
@@ -118,7 +118,7 @@ try {
           return source.innerHTML===html&&nodes.every(n=>n.isConnected);});`);
         assert.equal(restored,true,'original card content, attributes and nodes retained after hiding cached translations');
         settings.translationDisplayMode = 'bilingual'; await runtime({ type: 'SAVE_SETTINGS', settings });
-        checks.push(`${label}, ${width}px: card widths, text containment, one description, three modes, original DOM restoration`);
+        checks.push(`${label}, ${width}px: card widths, text containment, one description, four modes, original DOM restoration`);
       }
       reports.push({ label, width, before, after, calls: calls.slice(start) });
     }

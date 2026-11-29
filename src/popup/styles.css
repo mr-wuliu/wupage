@@ -88,6 +88,17 @@ label {
   color: var(--wp-muted, #4c5a61);
 }
 
+.display-mode-row {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 55%);
+  align-items: center;
+  gap: 8px;
+}
+
+.display-mode-row select {
+  min-width: 0;
+  text-overflow: ellipsis;
+}
+
 .language-field {
   display: grid;
   gap: 6px;

@@ -70,6 +70,11 @@ try {
   await waitFor(inspect, value => !value.loading && JSON.stringify(value.items) === JSON.stringify(custom), 'reopened popup');
   for (const width of [264, 330, 420]) {
     await browser.resize(width, 950); assert.equal((await inspect()).overflow, false); await browser.capture(`custom-popup-${width}.png`);
+    const mode = await browser.evaluate(`const select=document.querySelector('#translationDisplayMode'),label=select.previousElementSibling;
+      const a=label.getBoundingClientRect(),b=select.getBoundingClientRect();
+      return {left:a.right<=b.left,centered:Math.abs((a.top+a.bottom)-(b.top+b.bottom))<=2,
+        options:[...select.options].map(option=>option.value)};`);
+    assert.deepEqual(mode, { left: true, centered: true, options: ['replace', 'bilingual-accent', 'bilingual', 'emphasis'] });
   }
   await browser.api(`document.querySelector('[data-menu-add="debug"]').click();`);
   const appended = await browser.api(`return [...document.querySelectorAll('#popupMenuPreview [data-popup-menu-grid] [data-popup-menu-item]')].filter(e=>!e.hasAttribute('data-popup-menu-hidden')).at(-1).dataset.popupMenuItem;`);

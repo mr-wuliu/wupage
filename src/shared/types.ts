@@ -23,7 +23,8 @@ export type ProviderType =
   | "zhipu-glm"
   | "http-template";
 
-export type TranslationDisplayMode = "replace" | "bilingual" | "bilingual-accent";
+export const TRANSLATION_DISPLAY_MODE_VALUES = ["replace", "bilingual-accent", "bilingual", "emphasis"] as const;
+export type TranslationDisplayMode = typeof TRANSLATION_DISPLAY_MODE_VALUES[number];
 
 export interface ProviderBaseConfig {
   id: string;

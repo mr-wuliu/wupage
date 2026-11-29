@@ -51,7 +51,7 @@ describe("content translation styles", () => {
     expect(css).toMatch(/data-wupage-mode="code-comment"[^}]*color:\s*inherit/s);
     expect(css).toMatch(/data-wupage-preserve-whitespace="true"[^}]*white-space:\s*pre-wrap/s);
     expect(css).toMatch(/data-wupage-container="youtube-description"[^}]*display:\s*inline/s);
-    expect(css).toMatch(/youtube-description[^}]*:not\(\[data-wupage-display-mode="replace"\]\)::before[^}]*content:\s*"\\A"/s);
+    expect(css).toMatch(/youtube-description[^}]*:not\(\[data-wupage-display-mode="replace"\], \[data-wupage-display-mode="emphasis"\]\)::before[^}]*content:\s*"\\A"/s);
     expect(css).toMatch(/data-wupage-display-mode="replace"[^}]*font:\s*inherit/s);
     expect(css).toMatch(/\.wupage-replaced-source[^}]*display:\s*none\s*!important/s);
     expect(css).toMatch(/data-wupage-container="image-text"[^}]*display:\s*block/s);

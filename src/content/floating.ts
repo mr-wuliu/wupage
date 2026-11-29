@@ -452,7 +452,7 @@ function createMenu(): void {
       </span>
     </label>
     </div>
-    <label class="wupage-menu-field" data-touch-extra>
+    <label class="wupage-menu-field wupage-display-mode-row" data-touch-extra>
       <span class="wupage-field-label" id="wupage-display-mode-label">${htmlMessage("displayMode")}</span>
       <select id="wupage-floating-display-mode" data-role="display-mode" aria-labelledby="wupage-display-mode-label">
         ${TRANSLATION_DISPLAY_MODES.map((mode) =>

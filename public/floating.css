@@ -297,6 +297,17 @@
   font: inherit;
 }
 
+#wupage-floating-menu .wupage-display-mode-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 55%);
+  align-items: center;
+  gap: 8px;
+}
+
+#wupage-floating-menu .wupage-display-mode-row .wupage-field-label {
+  margin: 0;
+}
+
 #wupage-floating-menu .wupage-provider-select {
   all: initial;
   position: relative !important;
@@ -329,6 +340,7 @@
   font: inherit;
   font-size: 12px;
   appearance: none;
+  text-overflow: ellipsis;
   background-image: var(--wp-select-arrow);
   background-position: right 10px center;
   background-size: 10px 10px;

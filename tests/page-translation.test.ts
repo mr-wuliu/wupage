@@ -121,7 +121,7 @@ describe("viewport page translation", () => {
     expect(nested.querySelector("p")!.textContent).toBe("New nested component paragraph.");
   });
 
-  it.each(["replace", "bilingual", "bilingual-accent"] as const)("restores saved %s translations without new requests", async (translationDisplayMode) => {
+  it.each(["replace", "bilingual", "bilingual-accent", "emphasis"] as const)("restores saved %s translations without new requests", async (translationDisplayMode) => {
     document.body.innerHTML = `<main><p>Read <code>guide()</code> carefully.</p><input placeholder="Search documents"></main>`;
     const original = document.querySelector("main")!.textContent;
     translateNormally();

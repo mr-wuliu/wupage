@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { clearTranslations, collectParagraphTextSegments, refreshTranslationColors, renderTranslations } from "../src/content/dom";
-import { mapTranslationTextColor } from "../src/shared/translation-colors";
+import { getEffectiveBackgroundColor, getReadableTranslationColor, mapTranslationTextColor } from "../src/shared/translation-colors";
 import { structuredTranslation } from "./helpers/structured-translation";
 
 afterEach(() => {
@@ -64,6 +64,12 @@ describe("paragraph typography", () => {
 
 describe("custom bilingual colors", () => {
   const colors = { light: "#aa3344", dark: "#f3c97a" };
+  it("keeps a sibling translation legible on an unpainted dark canvas", () => {
+    document.body.innerHTML = '<div style="color-scheme:dark"></div>';
+    const background = getEffectiveBackgroundColor(document.body.firstElementChild!);
+    expect(getReadableTranslationColor("#bbddff", "#ffffff", background)).toBe("#bbddff");
+    expect(getReadableTranslationColor("#172026", "#ffffff", background)).toBe("#ffffff");
+  });
   it("selects colors using the webpage background, independently of interface mode", () => {
     expect(mapTranslationTextColor("rgb(30, 30, 30)", "rgb(255, 255, 255)", colors)).toBe("rgb(170, 51, 68)");
     expect(mapTranslationTextColor("rgb(240, 240, 240)", "rgb(23, 32, 38)", colors)).toBe("rgb(243, 201, 122)");

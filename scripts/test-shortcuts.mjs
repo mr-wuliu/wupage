@@ -98,7 +98,7 @@ try {
   await press('Alt+Shift+J'); await page.locator('.wupage-translation').filter({ hasText: '译文：' }).first().waitFor();
   const translated = calls.length;
   await press('Alt+Shift+M');
-  await page.waitForFunction(() => document.querySelector('.wupage-translation')?.getAttribute('data-wupage-display-mode') === 'bilingual-accent');
+  await page.waitForFunction(() => document.querySelector('.wupage-translation')?.getAttribute('data-wupage-display-mode') === 'emphasis');
   assert.equal(calls.length, translated);
   await press('Alt+Shift+J'); await page.waitForFunction(() => document.querySelectorAll('.wupage-translation').length === 0);
   checks.push('actual custom keystroke, old key disabled, page toggle and display reuse');

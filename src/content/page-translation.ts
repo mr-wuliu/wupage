@@ -1,5 +1,6 @@
 import { t } from "../shared/i18n";
-import type { ExtensionSettings, RuntimeRequest, TranslateBatchResponse, TranslationDisplayMode } from "../shared/types";
+import { TRANSLATION_DISPLAY_MODE_VALUES, type ExtensionSettings, type RuntimeRequest, type TranslateBatchResponse,
+  type TranslationDisplayMode } from "../shared/types";
 import {
   clearTranslationPlaceholders,
   clearTranslations,
@@ -197,7 +198,7 @@ export function updatePageTranslationSettings(settings: ExtensionSettings): void
     return;
   }
   const mode = settings.translationDisplayMode;
-  if (mode !== currentDisplayMode && (mode === "replace" || mode === "bilingual" || mode === "bilingual-accent")) {
+  if (mode !== currentDisplayMode && TRANSLATION_DISPLAY_MODE_VALUES.includes(mode)) {
     setPageTranslationDisplayMode(mode);
   }
 }

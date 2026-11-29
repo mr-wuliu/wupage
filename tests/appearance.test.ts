@@ -27,6 +27,13 @@ describe("appearance settings", () => {
     expect(normalizeSettings({}).appearance).toEqual(DEFAULT_APPEARANCE);
   });
 
+  it("normalizes the quote spacing and appearance for older and custom settings", () => {
+    expect(normalizeAppearance({ translationEmphasis: { emphasisBackground: 27, emphasisBorder: 0, emphasisPadding: 42.6 } })
+      .translationEmphasis).toEqual({ emphasisBackground: 25, emphasisBorder: 1, emphasisPadding: 43 });
+    expect(normalizeAppearance({ translationEmphasis: { emphasisPadding: "40" } }).translationEmphasis)
+      .toEqual(DEFAULT_APPEARANCE.translationEmphasis);
+  });
+
   it("validates saved palettes and rejects invalid CSS and conflicting IDs", () => {
     const result = normalizeAppearance({ mode: "invalid", lightSchemeId: "custom-ink", darkSchemeId: "paper", customSchemes: [
       { id: "paper", tone: "light" }, { id: "custom-ink", tone: "light", name: "  墨色  ", colors: {

@@ -365,6 +365,16 @@ label {
   max-width: 430px;
 }
 
+.display-mode-row {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 55%);
+  align-items: center;
+  gap: 8px;
+}
+
+.display-mode-row select {
+  min-width: 0;
+}
+
 .selection-translation-fields { min-width: 0; margin: 0; padding: 0; border: 0; }
 .selection-translation-fields:disabled { opacity: .55; }
 

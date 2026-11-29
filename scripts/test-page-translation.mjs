@@ -173,7 +173,7 @@ try {
   const listReports = [];
   for (const width of [1000, 390]) {
     await page.setViewportSize({ width, height: 900 });
-    for (const mode of ["bilingual", "bilingual-accent", "replace"]) {
+    for (const mode of ["bilingual", "bilingual-accent", "emphasis", "replace"]) {
       await control.evaluate(async mode => {
         const { data: settings } = await chrome.runtime.sendMessage({ type: "GET_SETTINGS" });
         await chrome.runtime.sendMessage({ type: "SAVE_SETTINGS", settings: { ...settings, translationDisplayMode: mode } });
@@ -235,7 +235,7 @@ try {
   const commentReports = [];
   for (const width of [1000, 390]) {
     await page.setViewportSize({ width, height: 900 });
-    for (const mode of ["bilingual", "bilingual-accent", "replace", "bilingual"]) {
+    for (const mode of ["bilingual", "bilingual-accent", "emphasis", "replace", "bilingual"]) {
       await control.evaluate(async mode => {
         const { data: settings } = await chrome.runtime.sendMessage({ type: "GET_SETTINGS" });
         await chrome.runtime.sendMessage({ type: "SAVE_SETTINGS", settings: { ...settings, translationDisplayMode: mode } });
@@ -322,7 +322,7 @@ try {
   assert.equal(await page.locator(".wupage-translation").count(), 6);
   const colorReports = [];
   const colorRequests = calls.length;
-  for (const mode of ["bilingual", "bilingual-accent", "replace", "bilingual-accent", "bilingual"]) {
+  for (const mode of ["bilingual", "bilingual-accent", "emphasis", "replace", "bilingual-accent", "bilingual"]) {
     await control.evaluate(async mode => {
       const { data: settings } = await chrome.runtime.sendMessage({ type: "GET_SETTINGS" });
       await chrome.runtime.sendMessage({ type: "SAVE_SETTINGS", settings: { ...settings, translationDisplayMode: mode } });
@@ -354,6 +354,7 @@ try {
         const darker = Math.min(luminance(translatedColor), luminance(background));
         return { name: paragraph.dataset.colorCase, originalColor, translatedColor,
           paintedColor: rgb(output.webkitTextFillColor),
+          layout: output.display, borderWidth: output.borderInlineStartWidth, tint: output.backgroundColor,
           difference: Math.hypot(...translatedColor.map((channel, index) => channel - originalColor[index])),
           contrast: (lighter + 0.05) / (darker + 0.05) };
       });
@@ -364,6 +365,11 @@ try {
         assert.ok(report.difference >= 48, `Accent must be visibly different: ${JSON.stringify(report)}`);
         assert.ok(report.contrast >= 4.5, `Accent must remain readable: ${JSON.stringify(report)}`);
       } else assert.deepEqual(report.translatedColor, report.originalColor, `${mode} must preserve source color: ${report.name}`);
+      if (mode === "emphasis") {
+        assert.equal(report.layout, "block", report.name);
+        assert.equal(report.borderWidth, "2px", report.name);
+        assert.notEqual(report.tint, "rgba(0, 0, 0, 0)", report.name);
+      }
     }
     assert.equal(calls.length, colorRequests, "Color mode changes must not request new translations");
     colorReports.push({ mode, cases: reports });

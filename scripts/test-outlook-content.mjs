@@ -90,7 +90,7 @@ try {
     const original = await page.locator('main').innerHTML();
     await send({ type: 'TRANSLATE_PAGE' });
     await waitTranslation('message', '邮件译文：');
-    for (const mode of ['replace', 'bilingual-accent', 'bilingual']) {
+    for (const mode of ['replace', 'bilingual-accent', 'bilingual', 'emphasis']) {
       settings.translationDisplayMode = mode;
       assert.equal((await control.evaluate(settings => chrome.runtime.sendMessage({ type: 'SAVE_SETTINGS', settings }), settings)).ok, true);
       await waitTranslation('message', '邮件译文：', mode);
@@ -112,7 +112,7 @@ try {
     await page.locator('#message').evaluate(element => { element.innerHTML = 'Please review the <strong>attached report</strong> before our next meeting.'; });
     await page.locator('#next-message').evaluate(element => element.remove());
     assert.equal(await page.locator('main').innerHTML(), original);
-    reports.push({ width, modes: 3, dynamicMessage: true, reusedBody: true, restored: true });
+      reports.push({ width, modes: 4, dynamicMessage: true, reusedBody: true, restored: true });
   }
   assert.ok(requests.some(text => text.includes('attached report')));
   assert.ok(!requests.some(text => /Locally excluded|Protected paragraph|Unsent reply|Hidden message/u.test(text)));

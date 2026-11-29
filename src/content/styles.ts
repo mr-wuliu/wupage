@@ -1,4 +1,5 @@
 import { onTranslationRoot, translationRoots } from "./dom-roots";
+import emphasisCss from "../shared/translation-emphasis.css?raw";
 
 const STYLE_ID = "wupage-translation-style";
 const styles = new WeakMap<Document | ShadowRoot, HTMLStyleElement>();
@@ -53,6 +54,13 @@ function ensureRootStyles(root: Document | ShadowRoot): void {
 }
 
 const CONTENT_CSS = `
+    [data-wupage-paragraph-expanded] {
+      block-size: auto !important;
+      max-block-size: none !important;
+      -webkit-line-clamp: unset !important;
+      line-clamp: none !important;
+    }
+
     .wupage-translation {
       position: static !important;
       float: none !important;
@@ -129,7 +137,7 @@ const CONTENT_CSS = `
       white-space: pre-wrap;
     }
 
-    .wupage-translation[data-wupage-container="youtube-description"]:not([data-wupage-display-mode="replace"])::before {
+    .wupage-translation[data-wupage-container="youtube-description"]:not([data-wupage-display-mode="replace"], [data-wupage-display-mode="emphasis"])::before {
       content: "\\A";
       white-space: pre;
     }
@@ -288,4 +296,5 @@ const CONTENT_CSS = `
         transform: rotate(360deg);
       }
     }
+    ${emphasisCss}
   `;

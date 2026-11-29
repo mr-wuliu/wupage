@@ -339,6 +339,55 @@ try {
   await site.locator('#wupage-paragraph-highlight').waitFor({ state: 'visible' });
   assert.equal(await site.locator('#dark .wupage-translation').count(), 1);
   checks.push('paragraph highlight switch removes both layers despite dark-mode color overrides, persists on reload, and preserves translation and restoration');
+
+  const mode = popup.locator('#translationDisplayMode');
+  await mode.selectOption('emphasis');
+  await site.waitForFunction(() => document.querySelector('#dark .wupage-translation')?.dataset.wupageEmphasisLayout === 'block');
+  await site.locator('#wupage-floating-ball').hover();
+  const floatingMode = site.locator('#wupage-floating-display-mode');
+  await floatingMode.waitFor();
+  assert.equal(await floatingMode.inputValue(), 'emphasis');
+  assert.ok(await floatingMode.evaluate(select => {
+    const label = select.previousElementSibling.getBoundingClientRect(), box = select.getBoundingClientRect();
+    return label.right <= box.left && Math.abs((label.top + label.bottom) - (box.top + box.bottom)) <= 2;
+  }));
+  const beforeStyleChange = translationCalls;
+  const readQuote = el => {
+    const style = getComputedStyle(el);
+    return { color: style.color, width: style.borderInlineStartWidth, padding: style.paddingBlockStart,
+      tint: style.backgroundColor, radius: style.borderRadius };
+  };
+  const defaultQuote = await paragraphTranslation.evaluate(readQuote);
+  assert.deepEqual([defaultQuote.color, defaultQuote.width, defaultQuote.padding], ['rgb(231, 239, 236)', '2px', '7.7px']);
+  assert.equal(defaultQuote.radius, '8.8px');
+  for (const [key, value] of [['emphasisBackground', '16'], ['emphasisBorder', '4'], ['emphasisPadding', '50']]) {
+    await options.locator('#' + key + 'Number').fill(value);
+    assert.equal(await options.locator('#' + key + 'Range').inputValue(), value);
+  }
+  const previews = await options.locator('.appearance-preview-emphasis').evaluateAll(elements =>
+    elements.map(el => { const style = getComputedStyle(el); return [style.borderInlineStartWidth, style.paddingBlockStart, style.backgroundColor, style.borderRadius]; }));
+  assert.deepEqual(previews.map(([width, pad]) => [width, pad]), [['4px', '6px'], ['4px', '6px']]);
+  assert.notEqual(previews[0][2], previews[1][2]);
+  assert.deepEqual(previews.map(([, , , radius]) => radius), ['6px', '6px']);
+  await paragraphTranslation.evaluate(el => { window.savedEmphasisOutput = el; });
+  await options.locator('a[href="#generalSettings"]').click();
+  await options.locator('#translationDisplayMode').selectOption('emphasis');
+  await options.locator('#save').click();
+  await site.waitForFunction(() => getComputedStyle(window.savedEmphasisOutput).borderInlineStartWidth === '4px');
+  const customQuote = await paragraphTranslation.evaluate(readQuote);
+  assert.deepEqual([customQuote.width, customQuote.padding], ['4px', '11px']);
+  assert.notEqual(customQuote.tint, defaultQuote.tint);
+  await site.locator('#dark').evaluate(el => { el.style.color = 'rgb(121, 244, 171)'; el.style.direction = 'rtl'; });
+  await site.waitForFunction(() => {
+    const style = getComputedStyle(window.savedEmphasisOutput);
+    return style.color === 'rgb(121, 244, 171)' && style.borderRightWidth === '4px' && style.borderRadius === '8.8px';
+  });
+  assert.equal(await paragraphTranslation.evaluate(el => el === window.savedEmphasisOutput), true);
+  assert.equal(translationCalls, beforeStyleChange);
+  await site.screenshot({ path: path.join(output, 'emphasis-page.png') });
+  await options.locator('a[href="#appearanceSettings"]').click();
+  await options.locator('#appearancePreview').screenshot({ path: path.join(output, 'emphasis-preview.png') });
+  checks.push('emphasis mode syncs between the popup and floating menu, previews on light and dark backgrounds, and restyles existing results in place');
   assert.deepEqual(errors, []);
   await fs.writeFile(path.join(output, 'report.json'), JSON.stringify({ passed: true, checks, errors }, null, 2));
   console.log(JSON.stringify({ passed: true, checks, output }, null, 2));

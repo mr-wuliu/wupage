@@ -4,10 +4,10 @@ import { normalizeElementExclusions } from "./element-exclusions";
 import { MAX_GLOSSARY_ENTRIES, MAX_GLOSSARY_GROUPS } from "./glossary";
 import { MAX_INPUT_TEMPLATES } from "./input-translation";
 import { BUILT_IN_PROVIDER_IDS, DEFAULT_SETTINGS } from "./defaults";
-import { COLOR_FIELDS, DEFAULT_APPEARANCE, FLOATING_SIZE_LIMITS, inputButtonColors, isHexColor } from "./appearance";
+import { COLOR_FIELDS, DEFAULT_APPEARANCE, FLOATING_SIZE_LIMITS, inputButtonColors, isHexColor, TRANSLATION_EMPHASIS_LIMITS } from "./appearance";
 import { LOCAL_BINDINGS } from "./local-shortcuts";
 import { LOCAL_SHORTCUTS, TRANSLATION_SHORTCUTS } from "./shortcuts";
-import type { ExtensionSettings, ProviderConfig } from "./types";
+import { TRANSLATION_DISPLAY_MODE_VALUES, type ExtensionSettings, type ProviderConfig } from "./types";
 import { parse as parseToml, stringify as stringifyToml, TomlError } from "smol-toml";
 import { shareableSettings, withoutSettingsKeys } from "./settings-backup-credentials";
 
@@ -243,7 +243,7 @@ const settingsShape = {
   statisticsEnabled: optional(boolean), contextMenuTranslationEnabled: optional(boolean), imageTranslationEnabled: optional(boolean),
   imageTranslationContextMenuEnabled: optional(boolean), imageTranslationFloatingEnabled: optional(boolean),
   ocr: optional(object({ mode: oneOf("builtin", "http"), endpoint: string, model: string, apiKey: string, modelRevision: string })),
-  translationDisplayMode: oneOf("replace", "bilingual", "bilingual-accent"), providers: array(provider, 1000),
+  translationDisplayMode: oneOf(...TRANSLATION_DISPLAY_MODE_VALUES), providers: array(provider, 1000),
   shortcuts: optional(object(fields(TRANSLATION_SHORTCUTS.map(entry => entry.name), string))),
   localShortcuts: optional(object(fields(LOCAL_BINDINGS.map(entry => entry.name), string))),
   shortcutEnabled: optional(object(fields([...TRANSLATION_SHORTCUTS, ...LOCAL_SHORTCUTS].map(entry => entry.name), boolean))),
@@ -269,6 +269,8 @@ const settingsShape = {
     siteLayouts: optional(array(object({ id: string, x: number(2, 98), bottom: number(2, 98), width: number(20, 96), fontSize: number(14, 48) }), 100)) })),
   appearance: optional(object({ mode: oneOf("system", "light", "dark"), floatingOpacity: number(0, 100),
     floatingSize: optional(number(FLOATING_SIZE_LIMITS.min, FLOATING_SIZE_LIMITS.max)),
+    translationEmphasis: optional(object(Object.fromEntries(Object.entries(TRANSLATION_EMPHASIS_LIMITS)
+      .map(([key, { min, max }]) => [key, optional(number(min, max))])))),
     paragraphHighlightEnabled: (v, p, s) => v === undefined ? DEFAULT_APPEARANCE.paragraphHighlightEnabled : boolean(v, p, s),
     lightSchemeId: string, darkSchemeId: string,
     popupMenu: object({ order: strings, hidden: strings, rows: array(strings) }),

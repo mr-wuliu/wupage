@@ -209,7 +209,7 @@
     "message": "翻译服务"
   },
   "displayMode": {
-    "message": "翻译模式"
+    "message": "显示模式"
   },
   "menuActions": {
     "message": "菜单功能"
@@ -500,10 +500,10 @@
     "message": "效果预览"
   },
   "lightPageTwoColorBilingual": {
-    "message": "浅色网页 · 双色对照"
+    "message": "浅色网页 · 双色"
   },
   "darkPageTwoColorBilingual": {
-    "message": "深色网页 · 双色对照"
+    "message": "深色网页 · 双色"
   },
   "paragraphHighlight": {
     "message": "段落翻译高亮"
@@ -548,7 +548,28 @@
     "message": "拖动排序 · 点击移除"
   },
   "originalColors": {
-    "message": "原色对照"
+    "message": "原色"
+  },
+  "emphasisDisplayMode": {
+    "message": "强调"
+  },
+  "emphasisDisplayModeDescription": {
+    "message": "保留原文，在下方用引用样式显示译文。紧凑的界面沿用行内布局。"
+  },
+  "emphasisAppearance": {
+    "message": "强调译文"
+  },
+  "emphasisAppearanceDescription": {
+    "message": "背景和边线随网页文字颜色调整。内边距随译文字号缩放。"
+  },
+  "emphasisBackground": {
+    "message": "背景浓度"
+  },
+  "emphasisBorder": {
+    "message": "边线宽度"
+  },
+  "emphasisPadding": {
+    "message": "内边距"
   },
   "addFeaturesFromTheList": {
     "message": "从右侧添加常用功能"
@@ -575,7 +596,7 @@
     "message": "它会回到这里，随时可以再添加。"
   },
   "removingAShortcutKeepsItsCurrentSettingLanguages": {
-    "message": "移除入口会保留功能的当前开关状态。语言、翻译服务、翻译模式与设置入口始终显示。"
+    "message": "移除入口会保留功能的当前开关状态。语言、翻译服务、显示模式与设置入口始终显示。"
   },
   "currentService": {
     "message": "当前服务"
@@ -4465,7 +4486,7 @@
     "message": "译文显示在原文下方，并沿用原文颜色"
   },
   "twoColorBilingual": {
-    "message": "双色对照"
+    "message": "双色"
   },
   "showTheTranslationBelowTheOriginalInA": {
     "message": "译文显示在原文下方，并用不同颜色区分"
@@ -5578,7 +5599,7 @@
     "message": "段落高亮"
   },
   "replaceDisplayMode": {
-    "message": "译文替换"
+    "message": "替换"
   },
   "doubaoChooseSupportedLanguage": {
     "message": "豆包暂不支持此目标语言，请选择列表中的其他语言。"

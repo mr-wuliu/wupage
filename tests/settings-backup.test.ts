@@ -94,6 +94,17 @@ describe("settings backup format", () => {
     expect(parseSettingsBackup(serializeSettingsBackup(backup)).settings.appearance?.paragraphHighlightEnabled).toBe(false);
   });
 
+  it("round-trips the emphasis mode and quote appearance", () => {
+    const settings = normalizeSettings({ ...fixture(), translationDisplayMode: "emphasis",
+      appearance: { translationEmphasis: { emphasisBackground: 12, emphasisBorder: 4, emphasisPadding: 60 } } });
+    const backup = createSettingsBackup(settings, "1.24.1", now);
+    expect(parseSettingsBackup(serializeSettingsBackup(backup)).settings).toMatchObject({
+      translationDisplayMode: "emphasis", appearance: {
+        translationEmphasis: { emphasisBackground: 12, emphasisBorder: 4, emphasisPadding: 60 }
+      }
+    });
+  });
+
   it("derives input button colors from the accent when importing an older palette", () => {
     const backup = createSettingsBackup(fixture(), "1.24.1", now);
     backup.settings.appearance!.customSchemes[0].colors.accent = "#b83468";

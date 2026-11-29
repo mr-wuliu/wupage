@@ -44,6 +44,7 @@ export interface AppearanceSettings {
   floatingOpacity: number;
   floatingSize: number;
   paragraphHighlightEnabled: boolean;
+  translationEmphasis: Record<keyof typeof TRANSLATION_EMPHASIS_LIMITS, number>;
   lightSchemeId: string;
   darkSchemeId: string;
   customSchemes: ColorScheme[];
@@ -123,10 +124,16 @@ export const BUILT_IN_SCHEMES: readonly ColorScheme[] = [
 ];
 
 export const FLOATING_SIZE_LIMITS = { min: 32, max: 64 } as const;
+export const TRANSLATION_EMPHASIS_LIMITS = {
+  emphasisBackground: { min: 0, max: 25 },
+  emphasisBorder: { min: 1, max: 5 },
+  emphasisPadding: { min: 0, max: 80 }
+} as const;
 
 export const DEFAULT_APPEARANCE: AppearanceSettings = {
   popupMenu: DEFAULT_POPUP_MENU,
   mode: "system", floatingOpacity: 100, floatingSize: 42, paragraphHighlightEnabled: true,
+  translationEmphasis: { emphasisBackground: 7, emphasisBorder: 2, emphasisPadding: 35 },
   lightSchemeId: "wupage-light", darkSchemeId: "wupage-dark", customSchemes: []
 };
 
@@ -170,6 +177,7 @@ export function normalizeAppearance(value: unknown): AppearanceSettings {
     popupMenu: normalizePopupMenu(input.popupMenu),
     mode: input.mode === "light" || input.mode === "dark" ? input.mode : "system",
     paragraphHighlightEnabled: input.paragraphHighlightEnabled !== false,
+    translationEmphasis: normalizeTranslationEmphasis(input.translationEmphasis),
     floatingOpacity: typeof input.floatingOpacity === "number" && Number.isFinite(input.floatingOpacity)
       ? Math.max(0, Math.min(100, Math.round(input.floatingOpacity))) : DEFAULT_APPEARANCE.floatingOpacity,
     floatingSize: typeof input.floatingSize === "number" && Number.isFinite(input.floatingSize)
@@ -178,6 +186,24 @@ export function normalizeAppearance(value: unknown): AppearanceSettings {
     darkSchemeId: all.find(entry => entry.id === input.darkSchemeId && entry.tone === "dark")?.id ?? DEFAULT_APPEARANCE.darkSchemeId,
     customSchemes
   };
+}
+
+function normalizeTranslationEmphasis(value: unknown): AppearanceSettings["translationEmphasis"] {
+  const input = record(value);
+  const emphasis = { ...DEFAULT_APPEARANCE.translationEmphasis };
+  for (const key of Object.keys(emphasis) as Array<keyof typeof emphasis>) {
+    const value = input[key];
+    if (typeof value !== "number" || !Number.isFinite(value)) continue;
+    const { min, max } = TRANSLATION_EMPHASIS_LIMITS[key];
+    emphasis[key] = Math.max(min, Math.min(max, Math.round(value)));
+  }
+  return emphasis;
+}
+
+export function setTranslationEmphasisProperties(style: CSSStyleDeclaration, emphasis: AppearanceSettings["translationEmphasis"]): void {
+  style.setProperty("--wp-emphasis-background", `${emphasis.emphasisBackground}%`);
+  style.setProperty("--wp-emphasis-border", `${emphasis.emphasisBorder}px`);
+  style.setProperty("--wp-emphasis-padding", `${emphasis.emphasisPadding / 100}em`);
 }
 
 export function getColorScheme(settings: AppearanceSettings, tone: AppearanceTone): ColorScheme {

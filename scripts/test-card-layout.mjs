@@ -221,7 +221,7 @@ try {
         window.dispatchEvent(new Event("scroll"));
       }, [title, summary]);
       await page.waitForTimeout(250);
-      for (const mode of ["replace", "bilingual", "bilingual-accent"]) {
+      for (const mode of ["replace", "bilingual", "bilingual-accent", "emphasis"]) {
         await setMode(mode);
         await waitForMode(mode);
         assert.equal(await page.locator(".fields > .wupage-translation").count(), 0);

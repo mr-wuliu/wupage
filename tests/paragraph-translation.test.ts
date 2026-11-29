@@ -30,7 +30,7 @@ const requests = () => vi.mocked(sendRuntimeRequest).mock.calls.map(([request]) 
 const targetAt = (selector: string) => findTranslatableParagraph(document.querySelector(selector))!;
 
 describe("paragraph translation clicks", () => {
-  it.each(["replace", "bilingual", "bilingual-accent"] as const)(
+  it.each(["replace", "bilingual", "bilingual-accent", "emphasis"] as const)(
     "keeps a restored paragraph in source view during %s page translation", async translationDisplayMode => {
       document.body.innerHTML = '<main><p id="paragraph">Read <em id="first">this complete guide</em> before continuing.</p><p id="other">This paragraph stays translated.</p></main>';
       const paragraph = document.querySelector("#paragraph")!;

@@ -61,7 +61,7 @@ try {
   await runtime({ type: 'SAVE_SETTINGS', settings });
   for (const width of [1200, 390]) {
     await browser.resize(width, 1000);
-    for (const mode of ['replace', 'bilingual', 'bilingual-accent']) {
+    for (const mode of ['replace', 'bilingual', 'bilingual-accent', 'emphasis']) {
       settings.translationDisplayMode = mode; await runtime({ type: 'SAVE_SETTINGS', settings });
       url = origin + '/' + width + '-' + mode; await browser.navigate(url);
       await until(async () => { await send('GET_TRANSLATION_STATE'); return true; }, 'extension ready');

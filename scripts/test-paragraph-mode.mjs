@@ -63,7 +63,8 @@ try {
   await popup.screenshot({ path: path.join(output, 'disconnected.png') });
   {
     assert.equal(await toggle.isEnabled(), true, 'connection failure does not disable the button');
-    assert.equal(await mode.locator('option').count(), 3);
+    assert.deepEqual(await mode.locator('option').evaluateAll(options => options.map(option => option.value)),
+      ['replace', 'bilingual-accent', 'bilingual', 'emphasis']);
     assert.ok((await popup.locator('#status').textContent()).includes('刷新网页后重试'));
     await toggle.click();
     await popup.waitForFunction(() => !document.querySelector('#paragraphMode').disabled && document.querySelector('#paragraphMode').getAttribute('aria-pressed') === 'false');
@@ -111,6 +112,33 @@ try {
       }
     }
     assert.equal(calls.length, 4, 'only the clicked paragraphs are sent');
+    await page.locator('main').evaluate(main => {
+      main.insertAdjacentHTML('afterbegin', '<div id="fixed-paragraph-wrap" style="width:320px;height:60px;overflow:hidden"><p id="fixed-paragraph" style="margin:0">A paragraph inside a fixed-height container needs enough room for its translation.</p></div>');
+    });
+    const fixedParagraph = page.locator('#fixed-paragraph');
+    await fixedParagraph.click({ modifiers: ['Control'] });
+    const fixedResult = page.locator('#fixed-paragraph-wrap .wupage-translation:not(.wupage-translation-pending)');
+    await fixedResult.waitFor();
+    const assertFixedResultFits = async () => assert.ok(await fixedResult.evaluate(result => {
+      const range = document.createRange();
+      range.selectNodeContents(result);
+      const bottom = range.getBoundingClientRect().bottom;
+      const wrap = document.querySelector('#fixed-paragraph-wrap');
+      return wrap.clientHeight > 60 && bottom <= wrap.getBoundingClientRect().bottom + 1
+        && bottom <= document.querySelector('#paragraph').getBoundingClientRect().top + 1;
+    }), 'the fixed wrapper makes room for the entire translation');
+    await assertFixedResultFits();
+    const beforeDisplayChange = calls.length;
+    await mode.selectOption('emphasis');
+    await fixedResult.and(page.locator('[data-wupage-display-mode="emphasis"]')).waitFor();
+    await assertFixedResultFits();
+    assert.equal(calls.length, beforeDisplayChange, 'changing display mode reuses the result after expansion');
+    await fixedResult.click({ modifiers: ['Control'] });
+    await fixedResult.waitFor({ state: 'detached' });
+    assert.equal(await page.locator('#fixed-paragraph-wrap').evaluate(wrap => wrap.clientHeight), 60);
+    await page.locator('#fixed-paragraph-wrap').evaluate(wrap => wrap.remove());
+    await mode.selectOption('bilingual-accent');
+    checks.push('Ctrl-click expands a clipped paragraph, keeps it visible when changing display style and restores its original height');
     await toggle.click();
     await page.waitForFunction(() => !document.documentElement.classList.contains('wupage-paragraph-mode'));
     await child.waitForFunction(() => !document.documentElement.classList.contains('wupage-paragraph-mode'));

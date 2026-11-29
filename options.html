@@ -95,11 +95,12 @@
                 </label>
               </div>
             </div>
-            <div class="grid">
-              <label class="display-mode-field" data-i18n="translationDisplayMode">译文显示模式
-                <select id="translationDisplayMode"></select>
-                <span id="translationDisplayModeDescription" class="field-description"></span>
+            <div class="display-mode-field">
+              <label class="display-mode-row">
+                <span data-i18n="displayMode">显示模式</span>
+                <select id="translationDisplayMode" aria-describedby="translationDisplayModeDescription"></select>
               </label>
+              <p id="translationDisplayModeDescription" class="field-description"></p>
             </div>
             <div class="general-toggles">
               <div class="image-feature" data-loading aria-busy="true">
@@ -344,8 +345,14 @@
                 <div id="appearancePreview" class="appearance-preview">
                   <div class="appearance-preview-toolbar"><span class="appearance-preview-brand">W<span>WuPage</span></span><span class="appearance-preview-chip"><span data-i18n="englishBadge">英</span><span data-wupage-icon="arrow-right" aria-hidden="true"></span><span data-i18n="chineseBadge">中</span></span></div>
                   <div class="appearance-preview-bilingual">
-                    <div class="appearance-preview-page appearance-preview-page-light"><span data-i18n="lightPageTwoColorBilingual">浅色网页 · 双色对照</span><p>Discover something wonderful.</p><p class="appearance-preview-translation-light">发现生活中的美好。</p></div>
-                    <div class="appearance-preview-page appearance-preview-page-dark"><span data-i18n="darkPageTwoColorBilingual">深色网页 · 双色对照</span><p>Discover something wonderful.</p><p class="appearance-preview-translation-dark">发现生活中的美好。</p></div>
+                    <div class="appearance-preview-page appearance-preview-page-light">
+                      <span data-i18n="lightPageTwoColorBilingual">浅色网页 · 双色</span><p>Discover something wonderful.</p><p class="appearance-preview-translation-light">发现生活中的美好。</p>
+                      <span class="appearance-preview-emphasis-label" data-i18n="emphasisDisplayMode">强调</span><p class="appearance-preview-emphasis" data-wupage-emphasis-layout="block">发现生活中的美好。</p>
+                    </div>
+                    <div class="appearance-preview-page appearance-preview-page-dark">
+                      <span data-i18n="darkPageTwoColorBilingual">深色网页 · 双色</span><p>Discover something wonderful.</p><p class="appearance-preview-translation-dark">发现生活中的美好。</p>
+                      <span class="appearance-preview-emphasis-label" data-i18n="emphasisDisplayMode">强调</span><p class="appearance-preview-emphasis" data-wupage-emphasis-layout="block">发现生活中的美好。</p>
+                    </div>
                   </div>
                   <div class="appearance-preview-paragraph" data-i18n="paragraphHighlight">段落翻译高亮 <span class="appearance-preview-selection-trigger" title="划词入口" data-i18n-title="selectionShortcut"></span><span class="appearance-preview-image-button" title="图片翻译入口" data-i18n-title="imageTranslationShortcut" data-i18n="image">译图</span></div>
                   <div class="appearance-preview-input">
@@ -387,7 +394,7 @@
                         <span class="menu-layout-preview-auto" data-i18n="auto">自动</span>
                       </div>
                       <div class="menu-layout-preview-label" data-i18n="translationService">翻译服务<div class="menu-layout-preview-field" data-i18n="translationService">翻译服务<span data-wupage-icon="arrow-down-03" aria-hidden="true"></span></div></div>
-                      <div class="menu-layout-preview-label" data-i18n="displayMode">翻译模式<div class="menu-layout-preview-field" data-i18n="originalColors">原色对照<span data-wupage-icon="arrow-down-03" aria-hidden="true"></span></div></div>
+                      <div class="menu-layout-preview-label menu-layout-preview-mode"><span data-i18n="displayMode">显示模式</span><div class="menu-layout-preview-field" data-i18n="originalColors">原色<span data-wupage-icon="arrow-down-03" aria-hidden="true"></span></div></div>
                       <div data-popup-menu-grid class="menu-layout-preview-grid" aria-describedby="popupMenuKeyboardHint"></div>
                       <p id="popupMenuPreviewEmpty" class="menu-preview-empty" hidden data-i18n="addFeaturesFromTheList">从右侧添加常用功能</p>
                       <div data-popup-menu-footer class="menu-layout-preview-footer" aria-label="固定底部链接" data-i18n-aria-label="pinnedFooterLinks"></div>

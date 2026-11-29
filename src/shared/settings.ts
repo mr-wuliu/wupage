@@ -11,7 +11,7 @@ import { normalizeServiceConfig, supportsServiceMode } from "./translation-servi
 import { normalizeVideoTranslation } from "./video";
 import { normalizeOcrSettings } from "./ocr-service";
 import { normalizeRequestTemplate, supportsRequestTemplate } from "./request-template";
-import type { ExtensionSettings, ProviderConfig } from "./types";
+import { TRANSLATION_DISPLAY_MODE_VALUES, type ExtensionSettings, type ProviderConfig } from "./types";
 import { normalizeFrameTranslation } from "./frame-session";
 import { normalizeGlossaryGroups } from "./glossary";
 import { ELEMENT_EXCLUSION_DEFAULTS_VERSION, migrateElementExclusionDefaults, normalizeElementInclusions } from "./element-exclusions";
@@ -144,7 +144,7 @@ function migrateTranslationApis(providers: ProviderConfig[], activeId: string): 
 }
 
 function isTranslationDisplayMode(value: unknown): value is ExtensionSettings["translationDisplayMode"] {
-  return value === "replace" || value === "bilingual" || value === "bilingual-accent";
+  return TRANSLATION_DISPLAY_MODE_VALUES.some(mode => mode === value);
 }
 
 function mergeProviders(

@@ -12,13 +12,18 @@ export const TRANSLATION_DISPLAY_MODES: ReadonlyArray<{
     get description() { return t("hideTheOriginalAndShowOnlyTheTranslation"); }
   },
   {
+    value: "bilingual-accent",
+    get label() { return t("twoColorBilingual"); },
+    get description() { return t("showTheTranslationBelowTheOriginalInA"); }
+  },
+  {
     value: "bilingual",
     get label() { return t("originalColors"); },
     get description() { return t("showTheTranslationBelowTheOriginalInThe"); }
   },
   {
-    value: "bilingual-accent",
-    get label() { return t("twoColorBilingual"); },
-    get description() { return t("showTheTranslationBelowTheOriginalInA"); }
+    value: "emphasis",
+    get label() { return t("emphasisDisplayMode"); },
+    get description() { return t("emphasisDisplayModeDescription"); }
   }
 ];

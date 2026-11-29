@@ -24,6 +24,7 @@ import {
 import { videoPlatform } from "../video/platforms";
 import { X_VIDEO_CONTROL_SELECTOR } from "../video/x-player";
 import { clearTranslationTypography, linkTranslationTypography } from "./translation-typography";
+import { fitParagraphTranslation, releaseParagraphLayout } from "./paragraph-layout";
 import { isNonProseElement, isTextTranslationOptedOut, isTranslationOptedOut, NON_PROSE_SELECTOR } from "./content-policy";
 import { componentShadowRoot, composedContains, composedParent, projectedSlot, queryTranslationElements,
   sameTranslationNodePath, textContainer, translationNodePath } from "./dom-roots";
@@ -248,6 +249,8 @@ const YOUTUBE_DESCRIPTION_SELECTOR = [
   "ytd-expandable-video-description-body-renderer .ytAttributedStringHost",
   "#description yt-formatted-string.content"
 ].join(",");
+const YOUTUBE_VIDEO_TITLE_SELECTOR = "ytd-watch-metadata #title h1";
+const youtubeDescriptionLines = new WeakMap<Element, ChildNode>();
 // Comment bodies use inline attributed strings in both YouTube renderers.
 // Their height/display describes the source text, not a compact UI label.
 const YOUTUBE_COMMENT_SELECTOR = "ytd-comment-view-model #content-text, ytd-comment-renderer #content-text";
@@ -284,6 +287,7 @@ let sourceTextById = new Map<string, string>();
 const renderedById = new Map<string, HTMLElement | Text>();
 const translatedTextById = new Map<string, string>();
 const segmentsShowingOriginal = new Set<string>();
+const paragraphSegmentIds = new Set<string>();
 let restoredParagraphText: WeakMap<Element, string> | undefined;
 const stableReplacementsById = new Map<string, StableReplacement>();
 const inlinePlans = new Map<string, InlineTranslationPlan>();
@@ -457,7 +461,9 @@ export function collectParagraphTextSegments(
     tracked.image !== element && !element.contains(tracked.image)
   );
   pruneTranslationResults();
-  return collectTextSegmentsFromRoot(element, translateCodeComments);
+  const segments = collectTextSegmentsFromRoot(element, translateCodeComments);
+  for (const { id } of segments) paragraphSegmentIds.add(id);
+  return segments;
 }
 
 export async function collectTextSegmentsProgressive(
@@ -609,6 +615,7 @@ export function invalidateStaleSegments(changedRoots: Element[] = []): string[] 
     preparedIds.delete(id);
     restoreStableReplacement(id);
     removeRenderedTranslation(id);
+    paragraphSegmentIds.delete(id);
     removePendingForId(id);
     for (const token of protectedTokensById.get(id) ?? []) {
       restoreProtectedSource(token);
@@ -1072,7 +1079,7 @@ export function renderTranslations(
       const anchor = plan.write(translation);
       if (anchor) {
         group.nodes.forEach(entry => { entry.replaced = true; entry.replacementValue = entry.node.data; });
-        renderedById.set(group.id, anchor);
+        rememberRenderedTranslation(group.id, block, anchor);
         block.setAttribute(TRANSLATED_ATTR, "true");
       }
       continue;
@@ -1094,13 +1101,12 @@ export function renderTranslations(
     element.setAttribute(TRANSLATION_TARGET_ATTR, targetId);
     block.setAttribute(TRANSLATED_ATTR, "true");
     if (displayMode === "replace" && renderStableReplacement(group.id, group.nodes, element)) {
-      renderedById.set(group.id, element);
       if (!isOutputVisible(element)) rollbackInvisibleTranslation(group.id, group.nodes, element);
+      else rememberRenderedTranslation(group.id, block, element);
       continue;
     }
     insertGroupedTranslation(group, element, displayMode);
     linkTranslationTypography(element, block);
-    renderedById.set(group.id, element);
     if (!isOutputVisible(element)) { rollbackInvisibleTranslation(group.id, group.nodes, element); continue; }
     if (displayMode === "replace") {
       replaceTrackedSource(group.nodes, group.id);
@@ -1109,6 +1115,7 @@ export function renderTranslations(
         group.block.classList.add(REPLACED_SOURCE_CLASS);
       }
     }
+    rememberRenderedTranslation(group.id, block, element);
   }
 
   for (const tracked of trackedNodes) {
@@ -1134,15 +1141,18 @@ export function renderTranslations(
     if (displayMode !== "replace") element.setAttribute("aria-hidden", "true");
     parent.setAttribute(TRANSLATED_ATTR, "true");
     if (displayMode === "replace" && renderStableReplacement(tracked.id, [tracked], element)) {
-      renderedById.set(tracked.id, element);
       if (!isOutputVisible(element)) rollbackInvisibleTranslation(tracked.id, [tracked], element);
+      else rememberRenderedTranslation(tracked.id, parent, element);
       continue;
     }
-    if (tracked.mode === "block" && parent.matches(HEADING_SELECTOR)) insertBlockTranslation(parent, element);
-    else tracked.node.after(element);
-    renderedById.set(tracked.id, element);
+    if (!insertYouTubeEmphasisTitle(parent, element, displayMode)) {
+      if (tracked.mode === "block" && parent.matches(HEADING_SELECTOR)) insertBlockTranslation(parent, element);
+      else tracked.node.after(element);
+    }
+    if (displayMode === "emphasis") linkTranslationTypography(element, parent);
     if (!isOutputVisible(element)) { rollbackInvisibleTranslation(tracked.id, [tracked], element); continue; }
     if (displayMode === "replace") replaceTrackedSource([tracked]);
+    rememberRenderedTranslation(tracked.id, parent, element);
   }
 
   for (const tracked of trackedAttributes) {
@@ -1173,6 +1183,7 @@ export function renderTranslations(
     applyTranslationTextAppearance(element, tracked.image.parentElement ?? tracked.image, displayMode);
     if (!renderInterleavedImageText(tracked, element, translation, displayMode)) {
       element.textContent = translation;
+      if (displayMode === "emphasis") element.dataset.wupageEmphasisLayout = "block";
     }
     insertImageTextTranslation(tracked, element);
     renderedById.set(tracked.id, element);
@@ -1263,6 +1274,7 @@ export function clearTranslations(): void {
 }
 
 export function hideTranslations(): void {
+  for (const id of paragraphSegmentIds) releaseParagraphLayout(id);
   clearTranslationTypography();
   restoreTrackedAttributesIn(document.documentElement);
   restoreReplacedSourcesIn(document.documentElement);
@@ -1316,6 +1328,8 @@ function clearNodeTracking(): void {
   sourceTextById = new Map();
   renderedById.clear();
   translatedTextById.clear();
+  for (const id of paragraphSegmentIds) releaseParagraphLayout(id);
+  paragraphSegmentIds.clear();
   segmentsShowingOriginal.clear();
   restoredParagraphText = undefined;
 }
@@ -1327,6 +1341,11 @@ function pruneTranslationResults(): void {
   }
   for (const id of preparedIds) if (!ids.has(id)) preparedIds.delete(id);
   for (const id of segmentsShowingOriginal) if (!ids.has(id)) segmentsShowingOriginal.delete(id);
+  for (const id of paragraphSegmentIds) {
+    if (ids.has(id)) continue;
+    releaseParagraphLayout(id);
+    paragraphSegmentIds.delete(id);
+  }
 }
 
 function collectImageTextSegments(
@@ -1416,6 +1435,7 @@ function renderInterleavedImageText(
     result.className = "wupage-image-text-result";
     result.textContent = translated[index];
     if (displayMode !== "replace") result.setAttribute("aria-hidden", "true");
+    if (displayMode === "emphasis") result.dataset.wupageEmphasisLayout = "block";
     if (displayMode === "bilingual-accent") {
       const channels = layout.foreground.match(/\d+/g)!.map(Number);
       const background = channels.reduce((sum, value) => sum + value, 0) > 384
@@ -1516,7 +1536,7 @@ function renderBoundTextReplacement(id: string, nodes: TrackedNode[], source: El
     tracked.replaced = true;
     if (tracked.node.data !== value) tracked.node.data = value;
   }
-  renderedById.set(id, first.node);
+  rememberRenderedTranslation(id, source, first.node);
   return true;
 }
 
@@ -1559,7 +1579,13 @@ export function isTranslationMutation(record: MutationRecord): boolean {
   return false;
 }
 
+function rememberRenderedTranslation(id: string, source: Element, output: HTMLElement | Text): void {
+  renderedById.set(id, output);
+  if (paragraphSegmentIds.has(id)) fitParagraphTranslation(id, source, output);
+}
+
 function removeRenderedTranslation(id: string): void {
+  releaseParagraphLayout(id);
   const rendered = renderedById.get(id);
   // Original Text nodes belong to the page and must keep their identity.
   if (rendered instanceof Element) rendered.remove();
@@ -1699,7 +1725,8 @@ function applyTranslationTextColor(
   displayMode: TranslationDisplayMode
 ): void {
   translationColorSources.set(translation, { source });
-  if (isCompactNavigationText(source) || isCompactControlText(source)) {
+  const compact = isCompactNavigationText(source) || isCompactControlText(source);
+  if (compact) {
     // Host menus commonly style every span as an icon or collapsed label.
     // Shield inserted text without changing the link, layout cell or icon.
     for (const [name, value] of [
@@ -1707,6 +1734,15 @@ function applyTranslationTextColor(
       ["visibility", "visible"], ["opacity", "1"], ["font", "inherit"],
       ["font-size", displayMode === "replace" ? "inherit" : "0.92em"], ["line-height", "inherit"]
     ]) translation.style.setProperty(name, value, "important");
+  }
+  if (displayMode === "emphasis") {
+    const mode = translation.dataset.wupageMode;
+    if (mode) {
+      const inline = compact || mode === "inline" || (mode === "code-comment" && source.closest(".react-code-text,.blob-code"));
+      translation.dataset.wupageEmphasisLayout = inline ? "inline" : "block";
+    }
+    setTranslationTextColor(translation, "inherit");
+    return;
   }
   const sourceStyle = window.getComputedStyle(source);
   const color = sourceStyle.color;
@@ -2638,12 +2674,41 @@ function insertBlockTranslation(block: Element, translation: Element): void {
   block.after(translation);
 }
 
+function insertYouTubeEmphasisTitle(source: Element, translation: HTMLElement, mode: TranslationDisplayMode): boolean {
+  if (mode !== "emphasis") return false;
+  const title = source.closest(YOUTUBE_VIDEO_TITLE_SELECTOR);
+  if (!title) return false;
+  // The native heading is line-clamped on narrow video pages.
+  translation.dataset.wupageMode = "block";
+  translation.dataset.wupageEmphasisLayout = "block";
+  title.after(translation);
+  return true;
+}
+
+function insertYouTubeDescriptionEmphasis(source: ChildNode, translation: HTMLElement): boolean {
+  const expander = source.parentElement?.closest("ytd-text-inline-expander#description-inline-expander #snippet")
+    ?.closest("ytd-text-inline-expander");
+  if (!expander) return false;
+  // The snippet is masked and measured by YouTube to position its More button.
+  // Preserve source order if translation batches finish out of order.
+  let anchor = expander;
+  for (let next = expander.nextElementSibling; next; next = next.nextElementSibling) {
+    const line = youtubeDescriptionLines.get(next);
+    if (!line || (source.compareDocumentPosition(line) & Node.DOCUMENT_POSITION_FOLLOWING)) break;
+    anchor = next;
+  }
+  youtubeDescriptionLines.set(translation, source);
+  anchor.after(translation);
+  return true;
+}
+
 function insertGroupedTranslation(
   group: TrackedGroup,
-  translation: Element,
+  translation: HTMLElement,
   displayMode: TranslationDisplayMode = "bilingual"
 ): void {
   const { block, insertionBefore, insertionAfter, mode } = group;
+  if (insertYouTubeEmphasisTitle(block, translation, displayMode)) return;
   // TikTok's expandable bodies clip their children and measure their height
   // for the More button. Keep generated siblings out of that measurement.
   if (tiktokCommentBody(block) === block) {
@@ -2658,12 +2723,17 @@ function insertGroupedTranslation(
   }
   if (group.authoredLines) {
     translation.setAttribute("data-wupage-container", "authored-lines");
+    if (displayMode === "emphasis") translation.dataset.wupageEmphasisLayout = "block";
     block.after(translation);
     return;
   }
   if (insertionAfter?.parentNode) {
     if (block.matches(YOUTUBE_DESCRIPTION_SELECTOR)) {
       translation.setAttribute("data-wupage-container", "youtube-description");
+      if (displayMode === "emphasis") {
+        translation.dataset.wupageEmphasisLayout = "block";
+        if (insertYouTubeDescriptionEmphasis(insertionAfter, translation)) return;
+      }
     }
     insertionAfter.after(translation);
     return;

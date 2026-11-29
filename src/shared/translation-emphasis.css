@@ -1,0 +1,32 @@
+[data-wupage-emphasis-layout] {
+  --wupage-emphasis-rule: color-mix(in srgb, currentColor 44%, transparent);
+  --wupage-emphasis-tint: color-mix(in srgb, currentColor var(--wp-emphasis-background, 7%), transparent);
+  background: var(--wupage-emphasis-tint) !important;
+}
+
+:is(.wupage-translation[data-wupage-display-mode="emphasis"], .wupage-image-text-result, .appearance-preview-emphasis)[data-wupage-emphasis-layout="block"] {
+  box-sizing: border-box;
+  display: block;
+  min-inline-size: 0;
+  max-inline-size: 100%;
+  margin-block: 0.3em 0.45em;
+  margin-inline: 0;
+  padding-block: var(--wp-emphasis-padding, 0.35em);
+  padding-inline: calc(var(--wp-emphasis-padding, 0.35em) * 1.5);
+  border-inline-start: var(--wp-emphasis-border, 2px) solid var(--wupage-emphasis-rule);
+  border-radius: clamp(6px, 0.4em, 12px);
+  overflow-wrap: anywhere;
+  word-break: normal;
+}
+
+[data-wupage-emphasis-layout="inline"] {
+  /* Keep controls, table cells and fixed code rows at their original height. */
+  box-shadow: inset 0 calc(-1 * var(--wp-emphasis-border, 2px)) var(--wupage-emphasis-rule);
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
+}
+
+@media (forced-colors: active) {
+  [data-wupage-emphasis-layout="block"] { --wupage-emphasis-rule: CanvasText; }
+  [data-wupage-emphasis-layout="inline"] { text-decoration: underline; }
+}
