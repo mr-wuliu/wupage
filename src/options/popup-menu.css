@@ -18,6 +18,7 @@
 .menu-layout-preview-direction { display: inline-flex; width: 18px; height: 18px; font-size: 18px; color: var(--wp-muted); }
 .menu-layout-preview-auto { padding: 8px; border: 2px dashed var(--wp-border); border-radius: 8px; background: var(--wp-surface); font-size: 11px; }
 .menu-layout-preview-label { display: grid; gap: 6px; color: var(--wp-muted); font-size: 11px; }
+.menu-layout-preview-mode { grid-template-columns: minmax(0, 1fr) minmax(0, 55%); align-items: center; gap: 8px; }
 .menu-layout-preview-field { display: flex; align-items: center; justify-content: space-between; padding: 10px 12px; border: 1px solid var(--wp-border); border-radius: 7px; color: var(--wp-foreground); background: var(--wp-surface); font-size: 13px; }
 .menu-layout-preview-field > [data-wupage-icon] { display: inline-flex; width: 16px; height: 16px; font-size: 16px; color: var(--wp-muted); }
 .menu-layout-preview-grid { position: relative; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px; }

@@ -160,7 +160,7 @@ describe("popup language controls", () => {
     expect(source.selectedOptions[0]?.textContent).toBe("自动检测");
     expect(target.value).toBe("zh-CN");
     expect(query<HTMLSelectElement>("#translationDisplayMode").selectedOptions[0]?.textContent)
-      .toBe("原色对照");
+      .toBe("原色");
     expect(query<HTMLButtonElement>("#pageToggle").textContent).toBe("翻译PDF");
     expect(query<HTMLButtonElement>("#pageToggle").closest("[data-popup-menu-grid]"))
       .toBe(query<HTMLButtonElement>("#paragraphMode").parentElement);

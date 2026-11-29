@@ -78,6 +78,23 @@ describe("YouTube description layout", () => {
     expect(host.innerHTML).toBe(originalHtml);
   });
 
+  it("places emphasized snippet lines after the expander in source order", async () => {
+    document.querySelector("#expanded")!.id = "snippet";
+    const expander = document.querySelector("#description-inline-expander")!;
+    const host = expander.querySelector(".ytAttributedStringHost")!;
+    const links = [...host.querySelectorAll("a")];
+    const segments = await collectTextSegmentsProgressive();
+    const results = segments.map(({ id }, index) => ({ id, text: `译文${index}` }));
+    renderTranslations(results.slice(3), "emphasis");
+    renderTranslations(results.slice(0, 3), "emphasis");
+    expect([...document.querySelectorAll(".wupage-translation[data-wupage-emphasis-layout='block']")]
+      .map(el => el.textContent)).toEqual(["译文0", "译文1", "译文2", "译文3", "译文4", "译文6", "译文7"]);
+    expect(expander.querySelectorAll(".wupage-translation")).toHaveLength(1);
+    expect([...host.querySelectorAll("a")]).toEqual(links);
+    clearTranslations();
+    expect(expander.nextElementSibling).toBeNull();
+  });
+
   it("supports paragraph translation, br boundaries and the legacy description renderer", () => {
     document.body.innerHTML = `<div id="description"><yt-formatted-string class="content">First line.<br>Second line.\r\n\r\nFinal line.</yt-formatted-string></div>`;
     const host = document.querySelector("yt-formatted-string")!;

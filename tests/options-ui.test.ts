@@ -63,7 +63,7 @@ describe("options provider controls", () => {
     expect(query<HTMLSelectElement>("#sourceLang").selectedOptions[0]?.textContent)
       .toBe("自动检测");
     expect(query<HTMLSelectElement>("#translationDisplayMode").selectedOptions[0]?.textContent)
-      .toBe("原色对照");
+      .toBe("原色");
     expect(query<HTMLSelectElement>("#pdfTranslationScope").value).toBe("nearby");
     expect(query<HTMLInputElement>("#pdfTranslationPageRadius").value).toBe("5");
     query<HTMLInputElement>("#pdfTranslationPageRadius").value = "2";

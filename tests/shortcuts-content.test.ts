@@ -97,15 +97,15 @@ describe("translation shortcut actions", () => {
     expect(mocks.hide).toHaveBeenCalledOnce(); expect(mocks.start).not.toHaveBeenCalled();
   });
   it("handles rapid mode changes sequentially without translating again", async () => {
-    await Promise.all([execute("cycle-display-mode"), execute("cycle-display-mode"), execute("cycle-display-mode")]);
-    expect(mocks.setMode.mock.calls).toEqual([["bilingual-accent"], ["replace"], ["bilingual"]]);
+    await Promise.all(Array.from({ length: 4 }, () => execute("cycle-display-mode")));
+    expect(mocks.setMode.mock.calls).toEqual([["emphasis"], ["replace"], ["bilingual-accent"], ["bilingual"]]);
     expect(settings.translationDisplayMode).toBe("bilingual");
     expect(mocks.setParagraph).toHaveBeenCalledWith(false); expect(mocks.start).not.toHaveBeenCalled();
   });
   it("allows a mode change to retry after a failed save", async () => {
     mocks.send.mockRejectedValueOnce(new Error("保存失败"));
     await execute("cycle-display-mode"); expect(notice()).toContain("保存失败");
-    await execute("cycle-display-mode"); expect(mocks.setMode).toHaveBeenCalledWith("bilingual-accent");
+    await execute("cycle-display-mode"); expect(mocks.setMode).toHaveBeenCalledWith("emphasis");
   });
   it("toggles paragraph mode and explains its click gesture", async () => {
     mocks.paragraph.mockReturnValue(false);

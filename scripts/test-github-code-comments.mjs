@@ -47,7 +47,7 @@ try {
     const page = await browser.newPage({ viewport: { width, height: 800 }, deviceScaleFactor: 1.25 });
     await page.setContent(html(layout));
     await page.addScriptTag({ path: bundle });
-    for (const mode of ["bilingual", "bilingual-accent", "replace"]) {
+    for (const mode of ["bilingual", "bilingual-accent", "emphasis", "replace"]) {
       const report = await page.evaluate(async ({ mode, layout }) => {
         WuPageTest.injectContentStyles();
         const root = document.querySelector("main");

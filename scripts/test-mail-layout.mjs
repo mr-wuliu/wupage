@@ -138,7 +138,7 @@ try {
       state=>state.untranslatedSubjects===0&&state.untranslatedPreviews===0&&state.flowingProse,'mail and flowing prose translations');
     await delay(300);
     const callCount=calls.length;
-    for(const mode of ['replace','bilingual','bilingual-accent']) {
+    for(const mode of ['replace','bilingual','bilingual-accent','emphasis']) {
       settings.translationDisplayMode=mode; await runtime({type:'SAVE_SETTINGS',settings});
       await waitFor(()=>browser.evaluate(`return [...document.querySelectorAll('.wupage-translation')].every(e=>e.dataset.wupageDisplayMode===${JSON.stringify(mode)})`),Boolean,mode);
       const after=await inspect(); await browser.capture(`${baseline?'baseline-':''}${width}-${mode}.png`);

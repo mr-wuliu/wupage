@@ -1,10 +1,23 @@
 import { resolve } from "node:path";
 import { mkdir, copyFile, readFile, writeFile } from "node:fs/promises";
-import { build as bundle } from "esbuild";
+import { build as bundle, type Plugin } from "esbuild";
 import { defineConfig } from "vite";
 import manifest from "./public/manifest.json";
 import { browserManifest } from "./build/manifest";
 import { verifyOcrRuntime } from "./build/ocr/verify";
+
+// Match Vite's raw CSS imports in the separately bundled content scripts.
+const rawStyles: Plugin = {
+  name: "raw-styles",
+  setup(build) {
+    build.onResolve({ filter: /\.css\?raw$/ }, ({ path, resolveDir }) => ({
+      path: resolve(resolveDir, path.slice(0, -"?raw".length)), namespace: "raw-styles"
+    }));
+    build.onLoad({ filter: /\.css$/, namespace: "raw-styles" }, async ({ path }) => ({
+      contents: await readFile(path, "utf8"), loader: "text", watchFiles: [path]
+    }));
+  }
+};
 
 export default defineConfig(({ mode }) => {
   const firefox = mode === "firefox";
@@ -30,11 +43,11 @@ export default defineConfig(({ mode }) => {
           await copyFile(resolve(__dirname, file), resolve(__dirname, outDir, file));
         }
         await bundle({ entryPoints: ["src/content/index.ts"], outfile: resolve(__dirname, outDir, "content.js"),
-          bundle: true, minify: true, sourcemap, format: "iife", platform: "browser", target });
+          bundle: true, minify: true, sourcemap, format: "iife", platform: "browser", target, plugins: [rawStyles] });
         await bundle({ entryPoints: ["src/content/frame-bootstrap.ts"], outfile: resolve(__dirname, outDir, "frame-bootstrap.js"),
           bundle: true, minify: true, sourcemap, format: "iife", platform: "browser", target });
         await bundle({ entryPoints: ["src/content/frame-content.ts"], outfile: resolve(__dirname, outDir, "frame-content.js"),
-          bundle: true, minify: true, sourcemap, format: "esm", platform: "browser", target });
+          bundle: true, minify: true, sourcemap, format: "esm", platform: "browser", target, plugins: [rawStyles] });
         await bundle({ entryPoints: ["src/video/page-bridge.ts"], outfile: resolve(__dirname, outDir, "video-page-bridge.js"),
           bundle: true, minify: true, sourcemap, format: "iife", platform: "browser", target });
         await bundle({ entryPoints: ["src/content/video-subtitles.ts"], outfile: resolve(__dirname, outDir, "video-content.js"),

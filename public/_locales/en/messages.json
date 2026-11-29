@@ -500,10 +500,10 @@
     "message": "Preview"
   },
   "lightPageTwoColorBilingual": {
-    "message": "Light page · Two-color bilingual"
+    "message": "Light page · Two-tone"
   },
   "darkPageTwoColorBilingual": {
-    "message": "Dark page · Two-color bilingual"
+    "message": "Dark page · Two-tone"
   },
   "paragraphHighlight": {
     "message": "Paragraph highlight"
@@ -548,7 +548,28 @@
     "message": "Drag to reorder · Click to remove"
   },
   "originalColors": {
-    "message": "Original colors"
+    "message": "Original"
+  },
+  "emphasisDisplayMode": {
+    "message": "Emphasis"
+  },
+  "emphasisDisplayModeDescription": {
+    "message": "Keep the original and show the translation below it in a quote-style block. Compact layouts display it inline."
+  },
+  "emphasisAppearance": {
+    "message": "Emphasis translation"
+  },
+  "emphasisAppearanceDescription": {
+    "message": "The background and border adapt to the page’s text colors. Padding scales with the translation’s font size."
+  },
+  "emphasisBackground": {
+    "message": "Background tint"
+  },
+  "emphasisBorder": {
+    "message": "Border width"
+  },
+  "emphasisPadding": {
+    "message": "Padding"
   },
   "addFeaturesFromTheList": {
     "message": "Add features from the list"
@@ -4465,7 +4486,7 @@
     "message": "Show the translation below the original in the same color"
   },
   "twoColorBilingual": {
-    "message": "Two-color bilingual"
+    "message": "Two-tone"
   },
   "showTheTranslationBelowTheOriginalInA": {
     "message": "Show the translation below the original in a different color"
@@ -5578,7 +5599,7 @@
     "message": "Paragraph highlight"
   },
   "replaceDisplayMode": {
-    "message": "Translation only"
+    "message": "Replace"
   },
   "doubaoChooseSupportedLanguage": {
     "message": "Doubao does not support this target language. Choose another from the list."

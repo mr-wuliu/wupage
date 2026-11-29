@@ -30,6 +30,9 @@
 .appearance-scheme-toolbar select { flex: 1; width: 0; min-width: 0; }
 .appearance-scheme-toolbar button { flex: 0 0 auto; }
 .appearance-color-grid { display: grid; gap: 10px; }
+.appearance-emphasis-controls { display: grid; grid-column: 1 / -1; gap: 8px; min-width: 0; margin: 4px 0 0; padding: 10px; }
+.appearance-emphasis-controls > .field-description { margin: 0; }
+.appearance-emphasis-controls .appearance-range-row { grid-template-columns: minmax(0, 1fr) minmax(40px, 1fr) 72px; }
 .appearance-color-row { position: relative; display: grid; grid-template-columns: minmax(56px, 1fr) 30px 80px 36px; gap: 8px; align-items: center; }
 .appearance-color-row label { font-size: 12px; }
 .appearance-opacity-toggle { display: grid; justify-items: center; gap: 2px; min-height: 38px; padding: 2px; border-radius: 6px; background: transparent; color: var(--wp-muted); font-size: 10px; font-weight: 400; }
@@ -95,6 +98,7 @@ button.appearance-delete { color: var(--wp-danger); background: var(--wp-danger-
 .appearance-preview-page-light { color: #27313a; background: #ffffff; }
 .appearance-preview-page-dark { color: #e7efec; background: #172026; }
 .appearance-preview-page > span { font-size: 10px; opacity: .7; }
+.appearance-preview-emphasis-label { display: block; margin-top: 10px; }
 .appearance-preview-page p { margin: 5px 0 0; line-height: 1.5; font-size: 12px; }
 .appearance-preview-paragraph { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; margin-bottom: 12px; padding: 8px 10px; border: 1px dashed var(--wp-paragraph-highlight); border-radius: 4px; background: color-mix(in srgb, var(--wp-paragraph-highlight) 5%, var(--wp-background)); font-size: 11px; }
 .appearance-preview-paragraph[data-highlight="false"] { border-color: transparent; background: transparent; }

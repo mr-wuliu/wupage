@@ -7,6 +7,9 @@ interface RgbaColor {
   a: number;
 }
 
+const WHITE = { r: 255, g: 255, b: 255, a: 1 };
+const BLACK = { r: 0, g: 0, b: 0, a: 1 };
+
 export function mapTranslationTextColor(
   sourceCssColor: string,
   backgroundCssColor: string,
@@ -16,12 +19,10 @@ export function mapTranslationTextColor(
   const background = parseCssColor(backgroundCssColor);
   if (!source || !background) return null;
 
-  const opaqueBackground = compositeColor(background, { r: 255, g: 255, b: 255, a: 1 });
+  const opaqueBackground = compositeColor(background, WHITE);
   const opaqueSource = compositeColor(source, opaqueBackground);
-  const black = { r: 0, g: 0, b: 0, a: 1 };
-  const white = { r: 255, g: 255, b: 255, a: 1 };
-  const darkBackground = contrastRatio(white, opaqueBackground) > contrastRatio(black, opaqueBackground);
-  const contrastColor = darkBackground ? white : black;
+  const darkBackground = contrastRatio(WHITE, opaqueBackground) > contrastRatio(BLACK, opaqueBackground);
+  const contrastColor = darkBackground ? WHITE : BLACK;
   const ensureContrast = (color: RgbaColor): RgbaColor => contrastRatio(color, opaqueBackground) >= 4.6
     ? color : mixUntilContrast(color, contrastColor, opaqueBackground, 4.6);
   const configured = colors ? parseCssColor(darkBackground ? colors.dark : colors.light) : null;
@@ -33,8 +34,8 @@ export function mapTranslationTextColor(
 
   if (configured && colorDistance(mapped, opaqueSource) < 48) {
     // Retain the chosen hue while keeping translation distinguishable from the source.
-    const darker = ensureContrast(mixColors(mapped, black, .28));
-    const lighter = ensureContrast(mixColors(mapped, white, .28));
+    const darker = ensureContrast(mixColors(mapped, BLACK, .28));
+    const lighter = ensureContrast(mixColors(mapped, WHITE, .28));
     mapped = colorDistance(darker, opaqueSource) > colorDistance(lighter, opaqueSource) ? darker : lighter;
   }
 
@@ -49,15 +50,37 @@ export function mapTranslationTextColor(
   return configured && configured.a < 1 ? `rgba(${channels}, ${configured.a})` : `rgb(${channels})`;
 }
 
+/** Preserve the local palette when a sibling translation is on a different surface. */
+export function getReadableTranslationColor(sourceCss: string, localCss: string, backgroundCss: string): string {
+  const source = parseCssColor(sourceCss);
+  const local = parseCssColor(localCss);
+  const background = parseCssColor(backgroundCss);
+  if (!background) return sourceCss;
+  const readable = (color: RgbaColor | null): boolean => !!color
+    && contrastRatio(compositeColor(color, background), background) >= 4.6;
+  if (readable(source)) return sourceCss;
+  if (readable(local)) return localCss;
+  return contrastRatio(WHITE, background) > contrastRatio(BLACK, background) ? "#ffffff" : "#000000";
+}
+
 export function getEffectiveBackgroundColor(source: Element): string {
   const layers: RgbaColor[] = [];
   let current: Element | null = source;
+  let result: RgbaColor = WHITE;
   while (current) {
-    const color = parseCssColor(window.getComputedStyle(current).backgroundColor);
+    const style = window.getComputedStyle(current);
+    const color = parseCssColor(style.backgroundColor);
     if (color && color.a > 0) layers.push(color);
-    current = current.parentElement;
+    if (color?.a === 1) break;
+    if (current === source) {
+      const schemes = style.colorScheme?.split(" ") ?? [];
+      if (schemes.includes("dark") && (!schemes.includes("light") || window.matchMedia?.("(prefers-color-scheme: dark)").matches)) {
+        result = { r: 18, g: 18, b: 18, a: 1 };
+      }
+    }
+    const root = current.getRootNode();
+    current = current.assignedSlot ?? current.parentElement ?? (root instanceof ShadowRoot ? root.host : null);
   }
-  let result: RgbaColor = { r: 255, g: 255, b: 255, a: 1 };
   for (const layer of layers.reverse()) result = compositeColor(layer, result);
   return `rgb(${Math.round(result.r)}, ${Math.round(result.g)}, ${Math.round(result.b)})`;
 }

@@ -1,9 +1,10 @@
 import { t } from "../shared/i18n";
-import { applyColorScheme, BUILT_IN_SCHEMES, COLOR_FIELDS, COLOR_GROUPS, DEFAULT_APPEARANCE, FLOATING_SIZE_LIMITS, getColorScheme,
+import { applyColorScheme, BUILT_IN_SCHEMES, COLOR_FIELDS, COLOR_GROUPS, DEFAULT_APPEARANCE, FLOATING_SIZE_LIMITS, getColorScheme, TRANSLATION_EMPHASIS_LIMITS,
   isHexColor, normalizeAppearance, schemeColor, type AppearanceMode, type AppearanceSettings, type AppearanceTone } from "../shared/appearance";
 import { setupAppearance } from "../shared/appearance-runtime";
 import { mapTranslationTextColor } from "../shared/translation-colors";
 import "./appearance.css";
+import "../shared/translation-emphasis.css";
 import { setupPopupMenuControls } from "./popup-menu";
 import { showActionStatus } from "./action-feedback";
 
@@ -57,7 +58,7 @@ export function setupAppearanceControls(root: HTMLElement): {
     query<HTMLElement>(".appearance-preview-translation-dark").style.color = mapTranslationTextColor("rgb(231, 239, 236)", "rgb(23, 32, 38)", palette)!;
   }
 
-  function floatingRange(key: "floatingOpacity" | "floatingSize", labelText: string, numberLabel: string,
+  function appearanceRange<K extends string>(settings: Record<K, number>, key: K, labelText: string, numberLabel: string,
     { min, max }: { min: number; max: number }, unit: string, hint?: string): HTMLElement {
     const row = document.createElement("div"); row.className = "appearance-range-row";
     const label = document.createElement("label"); label.htmlFor = `${key}Range`; label.textContent = labelText;
@@ -66,13 +67,13 @@ export function setupAppearanceControls(root: HTMLElement): {
     number.setAttribute("aria-label", numberLabel);
     if (hint) range.title = hint;
     for (const input of [range, number]) {
-      input.min = String(min); input.max = String(max); input.step = "1"; input.value = String(draft[key]);
+      input.min = String(min); input.max = String(max); input.step = "1"; input.value = String(settings[key]);
     }
     const suffix = document.createElement("span"); suffix.textContent = unit; suffix.setAttribute("aria-hidden", "true");
     const value = document.createElement("span"); value.className = "appearance-range-value"; value.append(number, suffix);
-    range.setAttribute("aria-valuetext", `${draft[key]}${unit}`);
+    range.setAttribute("aria-valuetext", `${settings[key]}${unit}`);
     function update(next: number): void {
-      draft[key] = next;
+      settings[key] = next;
       range.setAttribute("aria-valuetext", `${next}${unit}`);
       status.textContent = ""; paint();
     }
@@ -271,10 +272,24 @@ export function setupAppearanceControls(root: HTMLElement): {
     highlightToggle.append(highlightLabel, highlightInput, highlightControl);
     groups.get("translation")!.prepend(highlightToggle, highlightHint);
     groups.get("floating")!.append(
-      floatingRange("floatingOpacity", t("overallOpacity"), t("floatingButtonOpacityPercentage"), { min: 0, max: 100 }, "%",
+      appearanceRange(draft, "floatingOpacity", t("overallOpacity"), t("floatingButtonOpacityPercentage"), { min: 0, max: 100 }, "%",
         t("lowerValuesAreMoreTransparent100IsFully")),
-      floatingRange("floatingSize", t("floatingButtonSize"), t("floatingButtonSizeInPixels"), FLOATING_SIZE_LIMITS, "px")
+      appearanceRange(draft, "floatingSize", t("floatingButtonSize"), t("floatingButtonSizeInPixels"), FLOATING_SIZE_LIMITS, "px")
     );
+    const emphasis = document.createElement("fieldset");
+    emphasis.className = "appearance-emphasis-controls";
+    const legend = document.createElement("legend");
+    legend.textContent = t("emphasisAppearance");
+    const description = document.createElement("p");
+    description.className = "field-description";
+    description.textContent = t("emphasisAppearanceDescription");
+    emphasis.append(legend, description,
+      ...([
+        ["emphasisBackground", "%"], ["emphasisBorder", "px"], ["emphasisPadding", "%"]
+      ] as const).map(([key, unit]) => appearanceRange(draft.translationEmphasis, key, t(key), t(key),
+        TRANSLATION_EMPHASIS_LIMITS[key], unit))
+    );
+    groups.get("translation")!.append(emphasis);
     paint();
   }
 

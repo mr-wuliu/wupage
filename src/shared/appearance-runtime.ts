@@ -1,5 +1,5 @@
 import { SETTINGS_KEY } from "./defaults";
-import { getColorScheme, normalizeAppearance, setColorSchemeProperties, type ColorScheme } from "./appearance";
+import { getColorScheme, normalizeAppearance, setColorSchemeProperties, setTranslationEmphasisProperties, type ColorScheme } from "./appearance";
 import type { ExtensionSettings } from "./types";
 
 export function setupAppearance(value: unknown, { extensionPage = true, live = true, onChange }: {
@@ -20,6 +20,7 @@ export function setupAppearance(value: unknown, { extensionPage = true, live = t
     const tone = appearance.mode === "system" ? media?.matches ? "dark" : "light" : appearance.mode;
     const scheme = getColorScheme(appearance, tone);
     setColorSchemeProperties(style, scheme);
+    setTranslationEmphasisProperties(style, appearance.translationEmphasis);
     style.setProperty("--wp-floating-opacity", String(appearance.floatingOpacity / 100));
     style.setProperty("--wp-floating-size", `${appearance.floatingSize}px`);
     if (extensionPage) {

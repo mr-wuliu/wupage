@@ -391,7 +391,9 @@ describe("popup translation interactions", () => {
   it("keeps paragraph translation enabled when changing its display style", async () => {
     const toggle = document.querySelector<HTMLButtonElement>("#paragraphMode")!;
     const mode = document.querySelector<HTMLSelectElement>("#translationDisplayMode")!;
-    expect(Array.from(mode.options, option => option.value)).toEqual(["replace", "bilingual", "bilingual-accent"]);
+    expect(Array.from(mode.options, option => [option.value, option.textContent])).toEqual([
+      ["replace", "替换"], ["bilingual-accent", "双色"], ["bilingual", "原色"], ["emphasis", "强调"]
+    ]);
     toggle.click();
     await vi.waitFor(() => expect(toggle.getAttribute("aria-pressed")).toBe("true"));
     await vi.waitFor(() => expect(toggle.disabled).toBe(false));

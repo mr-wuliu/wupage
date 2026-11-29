@@ -52,7 +52,7 @@ describe("LaTeX2HTML article translation", () => {
     expect(document.querySelector('big .wupage-translation')).toBeNull();
   });
 
-  it.each(["bilingual", "bilingual-accent", "replace"] as const)("preserves inline formulas through %s, hide, resume and clear", async mode => {
+  it.each(["bilingual", "bilingual-accent", "emphasis", "replace"] as const)("preserves inline formulas through %s, hide, resume and clear", async mode => {
     document.body.innerHTML = `<h2>Model</h2>where ${formula("x")} and ${formula("y")} denote the inputs, see <a href="#ref">2</a>.<p></p>`;
     const original = document.body.innerHTML;
     const originalNodes = [...document.body.childNodes];
