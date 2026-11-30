@@ -2667,11 +2667,23 @@ function insertBlockTranslation(block: Element, translation: Element): void {
     block.append(translation);
     return;
   }
-  if (block.parentElement && isLayoutContainer(block.parentElement)) {
+  if ((block.parentElement && isLayoutContainer(block.parentElement)) || hasParagraphInlineInsets(block)) {
     block.append(translation);
     return;
   }
   block.after(translation);
+}
+
+function hasParagraphInlineInsets(block: Element): boolean {
+  if (!block.matches("p")) return false;
+  const style = window.getComputedStyle(block);
+  // A sibling bypasses the paragraph's responsive text edges. Keep flowing
+  // prose in its own box, while leaving clipped and positioned layouts alone.
+  return /^(?:block|flow-root)$/u.test(style.display)
+    && style.overflowX === "visible" && style.overflowY === "visible"
+    && !/^(?:absolute|fixed)$/u.test(style.position) && style.cssFloat === "none"
+    && [style.marginInlineStart, style.marginInlineEnd, style.paddingInlineStart, style.paddingInlineEnd,
+      style.borderInlineStartWidth, style.borderInlineEndWidth].some(value => Boolean(Number.parseFloat(value)));
 }
 
 function insertYouTubeEmphasisTitle(source: Element, translation: HTMLElement, mode: TranslationDisplayMode): boolean {
