@@ -40,6 +40,10 @@ export function isPortWatchCountdownValue(element: Element): boolean {
 
 export function isNonProseElement(element: Element): boolean {
   if (element.namespaceURI !== HTML_NAMESPACE || isPortWatchCountdownValue(element)) return true;
+  const hostname = element.ownerDocument.location?.hostname;
+  if ((hostname === "roadtovr.com" || hostname === "www.roadtovr.com")
+    // The clamped byline shares one row with a fixed-width date and comment badge.
+    && element.closest("body.single-post .author-row :is(.tdb-author-name, .tdb_single_date)")) return true;
   for (let current: Element | null = element; current; ) {
     if (current.closest(NON_PROSE_SELECTOR)) return true;
     const root = current.getRootNode();

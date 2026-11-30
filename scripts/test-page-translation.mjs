@@ -438,11 +438,69 @@ try {
   await page.waitForFunction(() => document.querySelector("#news-text .wupage-translation")?.textContent === "译文：A different report is now available.");
   await message({ type: "CLEAR_TRANSLATION" }, countdownUrl);
   assert.equal(await page.locator("#cd-status").textContent(), countdownStatus);
+
+  const articleUrl = "https://roadtovr.com/layout-fixture/";
+  await context.route(articleUrl, route => route.fulfill({ contentType: "text/html", body: `<!doctype html>
+    <meta charset="utf-8"><title>Article layout regression</title>
+    <style>
+      body { margin: 0; font: 18px/1.5 sans-serif; } main { max-width: 830px; margin: auto; }
+      .author-row { display: flex; align-items: center; gap: 8px; height: 43px; overflow: hidden; }
+      .tdb-author-name { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+      time { white-space: nowrap; } .comments { margin-inline-start: auto; }
+      .wp-block-paragraph { margin-inline: clamp(10px, 3vw, 30px); padding-inline: 4px 7px; }
+      figure { margin-inline: 0; aspect-ratio: 16 / 9; background: #def; }
+    </style><body class="single-post"><main><article>
+      <h1>Article title for readers</h1>
+      <div class="author-row"><a class="tdb-author-name" href="#author">Jordan Carter</a>
+        <div class="tdb_single_date"><time datetime="2026-11-19">November 19, 2026</time></div>
+        <a class="comments" href="#comments">15</a></div>
+      <p id="article-prose" class="wp-block-paragraph">The review covers <em>several new games</em> and includes
+        a <a href="#video">link to a trailer</a> for readers.</p>
+      <figure id="video" aria-label="Trailer"></figure>
+    </article></main>` }));
+  const setArticleMode = mode => control.evaluate(async mode => {
+    const { data: settings } = await chrome.runtime.sendMessage({ type: "GET_SETTINGS" });
+    await chrome.runtime.sendMessage({ type: "SAVE_SETTINGS", settings: { ...settings, translationDisplayMode: mode } });
+  }, mode);
+  await setArticleMode("bilingual");
+  await page.setViewportSize({ width: 1365, height: 900 });
+  await page.goto(articleUrl);
+  await page.waitForSelector("#wupage-floating-ball", { state: "attached" });
+  const articleOriginal = await page.locator("main").innerHTML();
+  const articleReadStart = calls.length;
+  const articleResult = await message({ type: "TRANSLATE_PAGE" }, articleUrl);
+  assert.equal(articleResult.ok, true, JSON.stringify(articleResult));
+  assert.equal(articleResult.data.failed, 0);
+  for (const mode of ["bilingual", "bilingual-accent", "emphasis"]) {
+    await setArticleMode(mode);
+    const rendered = page.locator(`.wupage-translation[data-wupage-display-mode="${mode}"]`)
+      .filter({ hasText: "The review covers" });
+    await rendered.waitFor();
+    for (const width of [1365, 390]) {
+      await page.setViewportSize({ width, height: 900 });
+      const geometry = await rendered.evaluate(output => {
+        const paragraph = document.getElementById("article-prose");
+        const box = paragraph.getBoundingClientRect();
+        const css = getComputedStyle(paragraph);
+        const text = output.getBoundingClientRect();
+        return { left: text.left - box.left - parseFloat(css.paddingLeft),
+          right: box.right - parseFloat(css.paddingRight) - text.right, withinParagraph: output.parentElement === paragraph };
+      });
+      assert(geometry.withinParagraph && Math.abs(geometry.left) < 1 && Math.abs(geometry.right) < 1,
+        `${mode} at ${width}px must follow the article paragraph insets: ${JSON.stringify(geometry)}`);
+    }
+    assert.equal(await rendered.locator("a").count(), 1, "The translated paragraph retains its inline link formatting");
+    assert.equal(await page.locator(".author-row .wupage-translation").count(), 0);
+  }
+  assert(calls.slice(articleReadStart).some(call => call.texts.some(text => text.includes("The review covers"))));
+  assert.equal(calls.slice(articleReadStart).some(call => call.texts.some(text => /Jordan Carter|November 19/u.test(text))), false);
+  await message({ type: "CLEAR_TRANSLATION" }, articleUrl);
+  assert.equal(await page.locator("main").innerHTML(), articleOriginal);
   assert.deepEqual(errors, []);
   const report = { browser: context.browser().version(), modes: modeReports, lists: listReports, comments: commentReports, colors: colorReports, placeholderRecovery: true, paragraphTranslation: true,
-    hiddenAndDraftTextExcluded: true, sourceRestored: true, staleResponseDiscarded: true, countdownStable: true, errors };
+    hiddenAndDraftTextExcluded: true, sourceRestored: true, staleResponseDiscarded: true, countdownStable: true, articleInsetsStable: true, errors };
   await fs.writeFile(path.join(output, "report.json"), JSON.stringify(report, null, 2));
-  console.log("PASS: built MV3 extension; 6 viewport/mode combinations, 6 list layouts, 8 comment layouts, inherited nowrap, 30 rendered color cases, protected text, drafts, Ctrl-click, source restoration, stale responses and stable countdowns");
+  console.log("PASS: built MV3 extension; 6 viewport/mode combinations, 6 list layouts, 8 comment layouts, inherited nowrap, 30 rendered color cases, protected text, drafts, Ctrl-click, source restoration, stale responses, stable countdowns and aligned article paragraphs");
 } finally {
   releaseSlow?.();
   await context?.close();
