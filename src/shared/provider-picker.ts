@@ -1,5 +1,5 @@
 import { t, htmlMessage } from "./i18n";
-import { ensureProviderIconStyles, providerIconMarkup } from "./provider-icons";
+import { providerIconMarkup } from "./provider-icons";
 import type { ProviderConfig } from "./types";
 import { uiIconMarkup } from "./ui-icons";
 import { htmlFragment, setHtmlContent } from "./html";
@@ -11,7 +11,6 @@ let listeningForDismissal = false;
 
 /** Enhance a native select while retaining its value, options and change events. */
 export function enhanceProviderSelect(select: HTMLSelectElement, providers: ProviderConfig[]): void {
-  ensureProviderIconStyles();
   listenForPickerDismissal();
   select.dataset.providerTypes = JSON.stringify(Object.fromEntries(providers.map(({ id, type }) => [id, type])));
   const refresh = pickers.get(select);

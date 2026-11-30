@@ -10,9 +10,8 @@ const output = path.join(root, ".npm-cache/github-code-comments");
 await fs.mkdir(output, { recursive: true });
 const bundle = path.join(output, "content.js");
 await build({
-  stdin: { contents: `export { collectTextSegmentsProgressive, renderTranslationPlaceholders, clearTranslations, renderTranslations, setTranslationDisplayMode } from "./src/content/dom";
-    export { injectContentStyles } from "./src/content/styles";`, resolveDir: root, loader: "ts" },
-  bundle: true, format: "iife", globalName: "WuPageTest", outfile: bundle
+  stdin: { contents: `export { collectTextSegmentsProgressive, renderTranslationPlaceholders, clearTranslations, renderTranslations, setTranslationDisplayMode } from "./src/content/dom";`, resolveDir: root, loader: "ts" },
+  bundle: true, format: "iife", globalName: "WuPageTest", outfile: bundle, loader: { ".css": "text" }
 });
 const moduleName = process.env.PLAYWRIGHT_MODULE || "playwright";
 const { chromium } = await import(path.isAbsolute(moduleName) ? pathToFileURL(moduleName).href : moduleName);
@@ -46,10 +45,11 @@ try {
   for (const width of [1800, 600]) for (const layout of ["flow", "virtual", "table"]) {
     const page = await browser.newPage({ viewport: { width, height: 800 }, deviceScaleFactor: 1.25 });
     await page.setContent(html(layout));
+    await page.addStyleTag({ path: path.join(root, "src/content/translation.css") });
+    await page.addStyleTag({ path: path.join(root, "src/shared/translation-emphasis.css") });
     await page.addScriptTag({ path: bundle });
     for (const mode of ["bilingual", "bilingual-accent", "emphasis", "replace"]) {
       const report = await page.evaluate(async ({ mode, layout }) => {
-        WuPageTest.injectContentStyles();
         const root = document.querySelector("main");
         const original = root.innerHTML;
         const rows = [...document.querySelectorAll('[id^="LC"]')];

@@ -37,14 +37,3 @@ export function providerIconMarkup(provider: Pick<ProviderConfig, "type"> | unde
   const markup = icon === "generic" || icon === "local" ? svg : svg.replace("<svg ", '<svg aria-hidden="true" focusable="false" ');
   return `<span class="wupage-provider-icon" data-provider-icon="${icon}" aria-hidden="true">${markup}</span>`;
 }
-
-export function ensureProviderIconStyles(): void {
-  if (document.getElementById("wupage-provider-icon-styles")) return;
-  const style = document.createElement("style");
-  style.id = "wupage-provider-icon-styles";
-  style.textContent = `
-    .wupage-provider-icon { all: initial !important; display: inline-flex !important; position: static !important; flex: 0 0 20px !important; width: 20px !important; height: 20px !important; align-items: center !important; justify-content: center !important; color: inherit !important; vertical-align: middle !important; pointer-events: none !important; }
-    .wupage-provider-icon svg { display: block !important; position: static !important; width: 20px !important; height: 20px !important; flex: none !important; margin: 0 !important; transform: none !important; }
-  `;
-  (document.head ?? document.documentElement).append(style);
-}

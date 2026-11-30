@@ -34,13 +34,14 @@
     },
     {
       "matches": ["http://*/*", "https://*/*"],
-      "css": ["provider-picker.css", "floating.css"],
+      "css": ["provider-picker.css", "provider-icons.css", "floating.css"],
       "js": ["content.js"],
       "run_at": "document_idle"
     },
     {
       "matches": ["http://*/*", "https://*/*"],
       "js": ["frame-bootstrap.js"],
+      "css": ["translation.css"],
       "all_frames": true,
       "match_about_blank": true,
       "match_origin_as_fallback": true,

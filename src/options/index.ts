@@ -12,7 +12,7 @@ import { setImageTranslationToggle } from "../shared/ocr-control";
 import { setupOcrSettings } from "./ocr-service";
 import { DEFAULT_OCR_SETTINGS } from "../shared/ocr-service";
 import { setupLocalModelControl } from "../local/control";
-import { ensureProviderIconStyles, providerIconMarkup } from "../shared/provider-icons";
+import { providerIconMarkup } from "../shared/provider-icons";
 import { setupAutoTranslationControls } from "./auto-translation";
 import { setupExcludedSites } from "./excluded-sites";
 import { setupElementRuleControls } from "./element-exclusions";
@@ -324,7 +324,6 @@ function renderLanguageOptions(
 }
 
 function renderProviderPicker(keepOpen: boolean): void {
-  ensureProviderIconStyles();
   const activeProvider = getEditingProvider();
   query<HTMLElement>("#providerTriggerIcon").innerHTML = providerIconMarkup(activeProvider);
   providerTriggerLabel.textContent = activeProvider.label;

@@ -28,6 +28,20 @@ const server = createServer(async (request, response) => {
   try {
     if (request.method !== 'POST') {
       const headers = { 'content-type': 'text/html; charset=utf-8' };
+      if (request.url === '/theme-menu') {
+        response.writeHead(200, { ...headers, 'Content-Security-Policy': "style-src 'nonce-theme-menu'" }).end(`<!doctype html><style nonce="theme-menu">#topmenu{display:flex}</style>
+          <nav id="topmenu"></nav><button id="refresh">Refresh menu</button>
+          <span class="wupage-translation" data-wupage-mode="block">Translated text</span>
+          <script>document.querySelector('#refresh').addEventListener('click', () => {
+            // LuCI Footstrap inspects page styles before populating its navigation.
+            const rules = [...document.querySelectorAll('style, link[rel~="stylesheet"]')]
+              .flatMap(node => node.sheet ? [...node.sheet.cssRules] : []);
+            if (rules.some(rule => rule.selectorText === '#topmenu')) {
+              document.querySelector('#topmenu').innerHTML = '<a href="#status">Status</a>';
+            }
+          });</script>`);
+        return;
+      }
       if (request.url === '/trusted-types') headers['Content-Security-Policy'] = "script-src 'nonce-resilience-fixture'; require-trusted-types-for 'script'; trusted-types 'none'";
       if (request.url === '/rejected-input') {
         response.writeHead(200, headers).end('<!doctype html><main><p>Only this fixture paragraph is rejected by the service.</p></main>');
@@ -112,6 +126,18 @@ try {
     math:document.querySelectorAll('.wupage-translation math').length,
     hidden:document.querySelectorAll('.wupage-replaced-source').length,
     text:document.querySelector('main')?.textContent,bodyWidth:document.documentElement.scrollWidth,viewport:innerWidth};`);
+  await open('theme-menu');
+  await waitFor(() => browser.evaluate('return !!document.querySelector("#wupage-floating-menu .wupage-provider-trigger");'), Boolean, 'provider picker initialization');
+  assert.deepEqual(await browser.evaluate(`return [
+    getComputedStyle(document.querySelector('.wupage-translation')).display,
+    getComputedStyle(document.querySelector('#wupage-floating-menu .wupage-provider-icon')).width
+  ];`), ['block', '20px'], 'extension styles apply under the page style policy');
+  // Run the handler in the page's own realm; the Firefox test driver can read extension sheets.
+  await browser.evaluate('document.querySelector("#refresh").click();');
+  assert.equal(await browser.evaluate('return document.querySelector("#topmenu a")?.textContent;'), 'Status', 'the page can read its styles and render its menu');
+  await browser.evaluate('document.querySelector("#topmenu a").click();');
+  assert.equal(await browser.evaluate('return location.hash;'), '#status');
+  checks.push('host stylesheet inspection and menu navigation with WuPage active');
   for (const width of [1200, 390]) {
     await browser.resize(width, 900);
     for (const mode of ['bilingual', 'bilingual-accent', 'replace']) {
@@ -161,8 +187,8 @@ try {
       text:r.querySelector('.wupage-translation')?.textContent,nested:r.querySelector('nested-card').shadowRoot.querySelector('.wupage-translation')?.textContent,
       width:document.documentElement.scrollWidth,viewport:innerWidth};`), value => value.nested?.startsWith('译文：'), 'nested component translation');
     assert.ok(!JSON.stringify(calls.slice(first)).includes('Private nested draft'), 'component editor excluded');
-    await browser.evaluate(`const root=document.querySelector('article-card').shadowRoot;root.querySelector('button').click();root.querySelector('#wupage-translation-style').remove();document.querySelector('#wupage-translation-style').textContent='';`);
-    await waitFor(() => browser.evaluate(`return !!document.querySelector('article-card').shadowRoot.querySelector('#wupage-translation-style') && document.querySelector('#wupage-translation-style').textContent.length>100;`), Boolean, 'styles repaired in document and component');
+    await browser.evaluate(`const root=document.querySelector('article-card').shadowRoot;root.querySelector('button').click();root.querySelector('#wupage-translation-style').remove();`);
+    await waitFor(() => browser.evaluate(`return !!document.querySelector('article-card').shadowRoot.querySelector('#wupage-translation-style');`), Boolean, 'component styles repaired');
     assert.equal(await browser.evaluate('return document.documentElement.dataset.componentClicks;'), '1');
     assert.equal(await browser.evaluate('return document.documentElement.scrollWidth<=innerWidth+1;'), true, 'component width stable');
     await send({ type: 'CLEAR_TRANSLATION' });

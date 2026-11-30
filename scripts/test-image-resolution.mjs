@@ -30,6 +30,7 @@ try {
     const errors = [];
     page.on("pageerror", error => errors.push(error.message));
     await page.setContent('<style>body{margin:20px;background:white}img{display:block;width:900px;height:auto}</style><img>');
+    await page.addStyleTag({ path: path.join(root, "public/floating.css") });
     await page.locator("img").evaluate(async (image, src) => { image.src = src; await image.decode(); }, imageUrl);
     await page.evaluate(() => {
       window.translationRequests = [];

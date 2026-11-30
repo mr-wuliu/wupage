@@ -11,7 +11,7 @@ import { clearPageTranslation, getPageTranslationState, hidePageTranslation, set
 import { sendRuntimeRequest } from "../src/content/runtime";
 import { collectParagraphTextSegments, renderTranslations } from "../src/content/dom";
 import { ProviderError } from "../src/shared/errors";
-import { injectContentStyles } from "../src/content/styles";
+import { loadTranslationStyles } from "./helpers/translation-styles";
 import { layoutDisplay } from "./helpers/layout-display";
 
 const settings: ExtensionSettings = {
@@ -344,18 +344,19 @@ describe("viewport page translation", () => {
     const translation = "世界各地の記者がお届けする最新のニュースと詳しい解説を紹介します。";
     const options = { ...settings, sourceLang: "en", targetLang: "ja", translationDisplayMode: "replace" as const };
     const hostObservers: MutationObserver[] = [];
+    let styles: HTMLStyleElement;
 
     beforeEach(() => {
       vi.useFakeTimers();
       vi.mocked(window.getComputedStyle).mockRestore();
-      injectContentStyles();
+      styles = loadTranslationStyles();
       vi.mocked(sendRuntimeRequest).mockResolvedValue({ translations: [translation], cached: 1 });
     });
 
     afterEach(() => {
       hostObservers.splice(0).forEach((observer) => observer.disconnect());
       vi.useRealTimers();
-      document.getElementById("wupage-translation-style")?.remove();
+      styles.remove();
     });
 
     function readSource(source: Element): string {

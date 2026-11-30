@@ -3,22 +3,40 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { injectContentStyles } from "../src/content/styles";
 import { discoverShadowRoots } from "../src/content/dom-roots";
+import manifest from "../public/manifest.json";
+
+function componentStyles(): HTMLStyleElement {
+  const host = document.createElement("div");
+  document.body.append(host);
+  const root = host.attachShadow({ mode: "open" });
+  injectContentStyles();
+  discoverShadowRoots(host);
+  return root.querySelector<HTMLStyleElement>("#wupage-translation-style")!;
+}
 
 describe("content translation styles", () => {
   afterEach(() => {
     vi.unstubAllGlobals();
     vi.useRealTimers();
     document.body.replaceChildren();
-    document.querySelector("#wupage-translation-style")?.remove();
   });
 
-  it("repairs removed or overwritten styles after a host refresh", async () => {
+  it("uses browser-managed document styles in top pages and embedded frames", () => {
     injectContentStyles();
-    const original = document.querySelector("#wupage-translation-style")!.textContent;
-    document.querySelector("#wupage-translation-style")!.remove();
-    await vi.waitFor(() => expect(document.querySelector("#wupage-translation-style")?.textContent).toBe(original));
-    document.querySelector("#wupage-translation-style")!.textContent = "";
-    await vi.waitFor(() => expect(document.querySelector("#wupage-translation-style")?.textContent).toBe(original));
+    expect(document.querySelector("style")).toBeNull();
+    expect(manifest.content_scripts.find(script => script.css?.includes("translation.css"))).toMatchObject({
+      all_frames: true, match_about_blank: true, match_origin_as_fallback: true
+    });
+  });
+
+  it("repairs removed or overwritten component styles after a host refresh", async () => {
+    const style = componentStyles();
+    const root = style.getRootNode();
+    const original = style.textContent;
+    style.remove();
+    await vi.waitFor(() => expect(style.parentNode).toBe(root));
+    style.textContent = "";
+    await vi.waitFor(() => expect(style.textContent).toBe(original));
   });
 
   it("repairs pending styles after ambient DOM constructors disappear", async () => {
@@ -42,8 +60,7 @@ describe("content translation styles", () => {
   });
 
   it("inherits source colors in every translation text mode", () => {
-    injectContentStyles();
-    const css = document.querySelector("#wupage-translation-style")?.textContent ?? "";
+    const css = componentStyles().textContent;
 
     expect(css).toMatch(/data-wupage-mode="block"[^}]*color:\s*inherit/s);
     expect(css).toMatch(/data-wupage-container="heading"[^}]*color:\s*inherit/s);

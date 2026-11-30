@@ -26,7 +26,7 @@ export default defineConfig(({ mode }) => {
   const target = firefox ? "firefox154" : "chrome120";
   const sourcemap = process.env.WUPAGE_SOURCEMAP === "1";
   return {
-    test: { setupFiles: ["./tests/helpers/browser-i18n.ts"], maxWorkers: 2 },
+    test: { setupFiles: ["./tests/helpers/browser-i18n.ts"], maxWorkers: 2, css: { include: [/\.css\?raw$/] } },
     plugins: [{
       name: "bundle-local-ocr-runtime",
       async closeBundle() {
@@ -39,6 +39,10 @@ export default defineConfig(({ mode }) => {
           action: { ...manifest.action, default_title: "WuPage 视频字幕预览版" }
         } : generated;
         await writeFile(resolve(__dirname, outDir, "manifest.json"), JSON.stringify(extensionManifest, null, 2) + "\n");
+        // Manifest styles stay outside the page's CSSOM. Shadow roots use the same two sources.
+        const translationStyles = await Promise.all(["src/content/translation.css", "src/shared/translation-emphasis.css"]
+          .map(file => readFile(resolve(__dirname, file), "utf8")));
+        await writeFile(resolve(__dirname, outDir, "translation.css"), translationStyles.join("\n"));
         for (const file of ["LICENSE", "NOTICE"]) {
           await copyFile(resolve(__dirname, file), resolve(__dirname, outDir, file));
         }

@@ -1,0 +1,23 @@
+.wupage-provider-icon {
+  all: initial !important;
+  display: inline-flex !important;
+  position: static !important;
+  flex: 0 0 20px !important;
+  width: 20px !important;
+  height: 20px !important;
+  align-items: center !important;
+  justify-content: center !important;
+  color: inherit !important;
+  vertical-align: middle !important;
+  pointer-events: none !important;
+}
+
+.wupage-provider-icon svg {
+  display: block !important;
+  position: static !important;
+  width: 20px !important;
+  height: 20px !important;
+  flex: none !important;
+  margin: 0 !important;
+  transform: none !important;
+}

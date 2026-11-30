@@ -135,17 +135,20 @@ describe("player subtitle controls", () => {
   });
 
   it("releases native caption suppression when disabled and permits later native CC changes", async () => {
+    const pageStyle = new CSSStyleSheet();
+    document.adoptedStyleSheets = [pageStyle];
     const captions = document.createElement("div"); captions.className = "vjs-text-track-display";
     video.parentElement!.append(captions);
     toggle().click(); await flush();
-    const style = document.querySelector("[data-wupage-video-style]")!;
     expect(captions.hasAttribute("data-wupage-video-native")).toBe(true);
-    expect(style.textContent).toContain("opacity: 0");
+    expect(document.adoptedStyleSheets).toHaveLength(2);
+    expect(document.adoptedStyleSheets[1].cssRules[0].cssText).toContain("opacity: 0");
     settingsListener({ [SETTINGS_KEY]: { newValue: { ...DEFAULT_SETTINGS, videoTranslation: { ...DEFAULT_SETTINGS.videoTranslation!, enabled: false } } } }, "local");
     expect(track.mode).toBe("showing");
     expect(captions.hasAttribute("data-wupage-video-native")).toBe(false);
     expect(video.hasAttribute("data-wupage-video-cues")).toBe(false);
-    expect(style.textContent).toBe("");
+    expect(document.adoptedStyleSheets).toEqual([pageStyle]);
+    document.adoptedStyleSheets = [];
     track.mode = "disabled"; await vi.advanceTimersByTimeAsync(500);
     expect(track.mode).toBe("disabled");
     track.mode = "showing"; await vi.advanceTimersByTimeAsync(500);
