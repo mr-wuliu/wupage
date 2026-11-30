@@ -33,11 +33,9 @@ const HOST_ID = "wupage-image-tools";
 const BUTTON_HIDE_DELAY = 500;
 const BUTTON_FADE_DURATION = 150;
 const SOURCE_MASK_ATTR = "data-wupage-image-source-mask";
-const SOURCE_STYLE_ID = "wupage-image-source-style";
 const maskedSources = new Map<HTMLElement, string | null>();
 const entries = new Map<HTMLImageElement, ImageEntry>();
 let host: HTMLDivElement | undefined;
-let sourceStyle: HTMLStyleElement | undefined;
 let root: ShadowRoot | undefined;
 let enabled = false;
 let floatingEnabled = true;
@@ -119,7 +117,6 @@ export function setImageTranslationEnabled(value: boolean, floating = true): voi
     scanTimer = undefined; frame = undefined;
     entries.forEach((entry) => { entry.generation += 1; cancelButtonHide(entry); });
     entries.clear(); host?.remove(); host = undefined; root = undefined;
-    sourceStyle?.remove(); sourceStyle = undefined;
     return;
   }
   touchControls = hasTouchInput();
@@ -149,13 +146,6 @@ export function setImageTranslationEnabled(value: boolean, floating = true): voi
 }
 
 function createHost(): void {
-  sourceStyle = document.createElement("style");
-  sourceStyle.id = SOURCE_STYLE_ID;
-  sourceStyle.textContent = `
-    img[${SOURCE_MASK_ATTR}="image"]{clip-path:inset(50%)!important}
-    [${SOURCE_MASK_ATTR}="background"]{background-image:none!important}
-  `;
-  document.documentElement.append(sourceStyle);
   host = document.createElement("div");
   host.id = HOST_ID;
   host.setAttribute("translate", "no");
@@ -189,7 +179,6 @@ function scheduleScan(): void {
 function scanImages(): void {
   if (!enabled || !root) return;
   if (host && !host.isConnected) document.documentElement.append(host);
-  if (sourceStyle && !sourceStyle.isConnected) document.documentElement.append(sourceStyle);
   for (const [image, entry] of entries) {
     if (!image.isConnected || entry.source !== imageSource(image) || isNonProseElement(image) || isTranslationOptedOut(image)
       || (!floatingEnabled && !entry.manual && !entry.busy && !entry.canvas)) {

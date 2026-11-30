@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   clearTranslationsIn,
   clearTranslationPlaceholders,
@@ -18,7 +18,7 @@ import {
   setTranslationDisplayMode,
   takeHiddenScanRoots
 } from "../src/content/dom";
-import { injectContentStyles } from "../src/content/styles";
+import { loadTranslationStyles } from "./helpers/translation-styles";
 import { structuredTranslation } from "./helpers/structured-translation";
 import { layoutDisplay } from "./helpers/layout-display";
 
@@ -398,16 +398,17 @@ describe("content DOM translation extraction", () => {
   describe("host-managed replacement recovery", () => {
     const original = "News and analysis from around the world.";
     const translated = "世界各地のニュースと解説をお届けします。";
+    let styles: HTMLStyleElement;
+    beforeEach(() => { styles = loadTranslationStyles(); });
 
     afterEach(() => {
       clearTranslations();
-      document.getElementById("wupage-translation-style")?.remove();
+      styles.remove();
     });
 
     function mount(style = ""): HTMLElement {
       stubLayout();
       vi.mocked(window.getComputedStyle).mockRestore();
-      injectContentStyles();
       document.body.innerHTML = `<main><p class="host-wrapper" style="${style}"><span class="host-source" style="display:block">${original}</span></p></main>`;
       return document.querySelector<HTMLElement>(".host-source")!;
     }

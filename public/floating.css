@@ -1,4 +1,7 @@
 /* Loaded by the browser so page dark-mode tools cannot rewrite these rules. */
+:root:has(> #wupage-image-tools) img[data-wupage-image-source-mask="image"] { clip-path: inset(50%) !important; }
+:root:has(> #wupage-image-tools) [data-wupage-image-source-mask="background"] { background-image: none !important; }
+
 #wupage-floating-hitbox {
   all: initial;
   --wp-ball-size: var(--wp-floating-size, 42px);

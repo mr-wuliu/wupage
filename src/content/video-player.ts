@@ -74,7 +74,8 @@ export class PlayerSubtitleController {
   private nativeFullscreenTrack?: TextTrack;
   private nativeFullscreenCue?: VTTCue;
   private hiddenCaptions = new Map<HTMLElement, string | null>();
-  private readonly nativeStyle = document.createElement("style");
+  private readonly nativeStyle = new CSSStyleSheet();
+  private nativeStyleRoot?: Document | ShadowRoot;
   private readonly cleanups: Array<() => void> = [];
   private saveQueue: Promise<void> = Promise.resolve();
   private settingsRevision = 0;
@@ -110,8 +111,11 @@ export class PlayerSubtitleController {
       this.originalPosition = { value: container.style.getPropertyValue("position"), priority: container.style.getPropertyPriority("position") };
       container.style.setProperty("position", "relative");
     }
-    this.nativeStyle.dataset.wupageVideoStyle = this.view.id;
-    container.append(this.nativeStyle, this.view.host);
+    this.nativeStyle.replaceSync(`
+      [data-wupage-video-native="${this.view.id}"] { opacity: 0 !important; }
+      video[data-wupage-video-cues="${this.view.id}"]::cue { color: transparent; background-color: transparent; text-shadow: none; }
+    `);
+    container.append(this.view.host);
     this.on(video, "timeupdate", () => this.tick()); this.on(video, "pause", () => this.tick()); this.on(video, "playing", () => this.tick());
     this.on(video, "seeking", () => { this.suppressUntil = Date.now() + 160; this.live?.reset(); this.clearCaption(); this.timeline?.update(video.currentTime - this.offset); });
     this.on(video, "seeked", () => { this.suppressUntil = Date.now() + 100; this.clearCaption(); });
@@ -461,9 +465,15 @@ export class PlayerSubtitleController {
   private hideNative(hide: boolean): void {
     // Suppression has the same lifetime as a visible replacement. Clearing the
     // rule also releases detached/rebuilt native layers with leftover markers.
-    const css = hide ? `[data-wupage-video-native="${this.view.id}"] { opacity: 0 !important; }
-      video[data-wupage-video-cues="${this.view.id}"]::cue { color: transparent; background-color: transparent; text-shadow: none; }` : "";
-    if (this.nativeStyle.textContent !== css) this.nativeStyle.textContent = css;
+    const root = hide ? this.container.getRootNode() : undefined;
+    if (this.nativeStyleRoot && this.nativeStyleRoot !== root) {
+      this.nativeStyleRoot.adoptedStyleSheets = this.nativeStyleRoot.adoptedStyleSheets.filter(sheet => sheet !== this.nativeStyle);
+      this.nativeStyleRoot = undefined;
+    }
+    if ((root instanceof Document || root instanceof ShadowRoot) && !root.adoptedStyleSheets?.includes(this.nativeStyle)) {
+      root.adoptedStyleSheets = [...(root.adoptedStyleSheets ?? []), this.nativeStyle];
+      this.nativeStyleRoot = root;
+    }
     if (hide && document.fullscreenElement !== this.video) this.video.setAttribute("data-wupage-video-cues", this.view.id);
     else if (this.video.getAttribute("data-wupage-video-cues") === this.view.id) this.video.removeAttribute("data-wupage-video-cues");
     const elements = hide ? captionElements(this.container, this.platform) : [];
@@ -748,6 +758,6 @@ export class PlayerSubtitleController {
       if (this.originalPosition.value) this.container.style.setProperty("position", this.originalPosition.value, this.originalPosition.priority);
       else this.container.style.removeProperty("position");
     }
-    this.imported = undefined; this.catalogue = undefined; this.view.dispose(); this.nativeStyle.remove();
+    this.imported = undefined; this.catalogue = undefined; this.view.dispose();
   }
 }
