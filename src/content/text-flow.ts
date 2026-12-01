@@ -1,3 +1,4 @@
+import { nexusCommentBody } from "./nexus-content";
 import { translationOwner } from "./translation-boundaries";
 import { tiktokCommentBody } from "./tiktok-content";
 import { TWITCH_MESSAGE_BODY_SELECTOR } from "./twitch-content";
@@ -18,6 +19,11 @@ export interface TextFlow {
   readonly container: Element;
   readonly nodes: readonly ChildNode[];
   readonly whole: boolean;
+}
+
+function isParagraphBreak(container: Element, count: number): boolean {
+  // Nexus Mods comment paragraphs use single BRs and need separate language detection.
+  return count >= 2 || (count === 1 && nexusCommentBody(container) !== null);
 }
 
 /** One synchronous layout snapshot; discard it after host mutations or a yield. */
@@ -82,7 +88,7 @@ export class TextFlowSnapshot {
       run = [];
     };
     const finishBreaks = () => {
-      if (breakCount >= 2) { divided = true; flush(); }
+      if (isParagraphBreak(container, breakCount)) { divided = true; flush(); }
       else run.push(...breaks);
       breaks = []; breakCount = 0;
     };
@@ -119,7 +125,7 @@ export class TextFlowSnapshot {
     for (const child of element.childNodes) {
       if (child instanceof Element && child.matches(OUTPUT)) continue;
       if (child instanceof Element && child.matches("br") && this.display(child) !== "none") {
-        if (++breaks >= 2) return false;
+        if (isParagraphBreak(element, ++breaks)) return false;
       } else if (!(child instanceof Text && !child.data.trim())) {
         breaks = 0;
         if (child instanceof Element && !this.isInlineTree(child)) return false;

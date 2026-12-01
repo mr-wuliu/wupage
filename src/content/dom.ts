@@ -34,6 +34,7 @@ import { injectContentStyles } from "./styles";
 import { isSteamContentCard, steamItemTitle, steamTextBlock } from "./steam-content";
 import { containsElementRuleBoundary, forcedTextRoot } from "./element-exclusions";
 import { isHackerNewsCommentChrome } from "./hacker-news-content";
+import { isNexusModsDocument, nexusCommentBody, NEXUS_COMMENT_SELECTOR } from "./nexus-content";
 import { isTwitchChatIdentity, twitchMessageBody } from "./twitch-content";
 import { tiktokCommentBody } from "./tiktok-content";
 
@@ -254,7 +255,6 @@ const youtubeDescriptionLines = new WeakMap<Element, ChildNode>();
 // Comment bodies use inline attributed strings in both YouTube renderers.
 // Their height/display describes the source text, not a compact UI label.
 const YOUTUBE_COMMENT_SELECTOR = "ytd-comment-view-model #content-text, ytd-comment-renderer #content-text";
-const NEXUS_COMMENT_SELECTOR = ".comment-content-text";
 const NEXUS_SUMMARY_SELECTOR = ".tile-content .desc";
 // Reddit distributes comment metadata through named shadow-DOM slots. A
 // translation added to that wrapper can become an unslotted avatar-column item.
@@ -2319,8 +2319,7 @@ function isStructuredListMetadata(element: Element): boolean {
 }
 
 function nexusProseRoot(element: Element): Element | null {
-  const hostname = element.ownerDocument.location?.hostname;
-  if (hostname !== "nexusmods.com" && !hostname?.endsWith(".nexusmods.com")) return null;
+  if (!isNexusModsDocument(element.ownerDocument)) return null;
   const known = element.closest(`${NEXUS_COMMENT_SELECTOR},${NEXUS_SUMMARY_SELECTOR}`);
   if (known) return known;
   // The newer mod cards use Tailwind's line clamp on the summary itself.
@@ -2361,7 +2360,7 @@ function decideSkipElement(
   if (isHackerNewsCommentChrome(element)) return true;
   if (isTwitchChatIdentity(element)) return true;
   if (element.closest(REDDIT_METADATA_SELECTOR)) return true;
-  if (twitchMessageBody(element) || tiktokCommentBody(element) || nexusProseRoot(element)?.matches(NEXUS_COMMENT_SELECTOR)) {
+  if (twitchMessageBody(element) || tiktokCommentBody(element) || nexusCommentBody(element)) {
     return hasSkippedAncestor(element, SIDEBAR_PROSE_SKIP_SELECTOR);
   }
   if (isInsideCodeBlock(element)) return false;
