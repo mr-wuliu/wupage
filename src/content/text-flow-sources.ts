@@ -1,5 +1,6 @@
 import { isNonProseElement, isTranslationOptedOut } from "./content-policy";
 import { containsElementRuleBoundary } from "./element-exclusions";
+import { nexusCommentBody } from "./nexus-content";
 import { TEXT_FLOW_SOURCE_SELECTOR, TextFlowSnapshot, type TextFlow } from "./text-flow";
 import { tiktokCommentBody } from "./tiktok-content";
 import { TWITCH_MESSAGE_BODY_SELECTOR } from "./twitch-content";
@@ -9,12 +10,17 @@ let pendingSources = new WeakMap<Node, Element>();
 let pendingMoves = new WeakMap<Node, { from: Element; to: Element }>();
 let cleanupQueued = false;
 // Specialized post/description readers already preserve their authored lines.
-const EXCLUDED = "pre,code,kbd,samp,nav,header,footer,aside,button,summary,label,h1,h2,h3,h4,h5,h6,a,[role='button'],[role='navigation'],"
+const EXCLUDED = "pre,code,kbd,samp,nav,header,footer,button,summary,label,h1,h2,h3,h4,h5,h6,a,[role='button'],[role='navigation'],"
   + ".highlight,.example-wrap,.blob-code,.react-code-text,"
   + "[role='tab'],[role='menuitem'],[tabindex],[onclick],[slot],.wupage-translation,"
   + "[data-testid='tweetText'],[id^='message-content-'],.ytAttributedStringHost,"
   + "ytd-comment-view-model,ytd-comment-renderer,#description,[data-wupage-scientific-source],.MATH,"
   + TWITCH_MESSAGE_BODY_SELECTOR + "," + TEXT_FLOW_SOURCE_SELECTOR;
+
+function isExcludedTextFlow(element: Element): boolean {
+  return Boolean(element.closest(EXCLUDED) || tiktokCommentBody(element)
+    || (element.closest("aside") && !nexusCommentBody(element)));
+}
 
 /** Adapt anonymous ranges to the existing renderer without cloning author nodes. */
 export function materializeTextFlow(unit: TextFlow): Element | null {
@@ -24,7 +30,7 @@ export function materializeTextFlow(unit: TextFlow): Element | null {
   const child = meaningful.length === 1 && meaningful[0];
   if (child instanceof Element && new TextFlowSnapshot().isWhole(child)) return child;
   const element = unit.container;
-  if (element.closest(EXCLUDED) || tiktokCommentBody(element) || isNonProseElement(element) || isTranslationOptedOut(element)
+  if (isExcludedTextFlow(element) || isNonProseElement(element) || isTranslationOptedOut(element)
     || containsElementRuleBoundary(element) || [...element.childNodes].some(node => node.nodeType === Node.COMMENT_NODE)
     || /^(?:(?:inline-)?(?:flex|grid|table)|table-(?:row|row-group|header-group|footer-group))$/u.test(getComputedStyle(element).display)
     || unit.nodes.some(node => node.parentNode !== element)) return null;
@@ -64,7 +70,7 @@ export function prepareTextFlowParagraphs(root: Element | ShadowRoot, directText
   ];
   for (const element of candidates.reverse()) {
     if (element.namespaceURI !== "http://www.w3.org/1999/xhtml" || !element.childNodes.length
-      || element.closest(EXCLUDED) || tiktokCommentBody(element)) continue;
+      || isExcludedTextFlow(element)) continue;
     for (const unit of snapshot.units(element)) if (!unit.whole) materializeTextFlow(unit);
   }
 }

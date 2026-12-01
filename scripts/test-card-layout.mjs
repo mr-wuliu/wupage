@@ -14,6 +14,11 @@ const moduleName = process.env.PLAYWRIGHT_MODULE || "playwright";
 const { chromium } = await import(path.isAbsolute(moduleName) ? pathToFileURL(moduleName).href : moduleName);
 const title = "A modular library for game extensions";
 const summary = "Lightweight tools for creating and sharing extensions with other players.";
+const nexusIntro = "我重新测试了这个模组，记录了这次更新后看到的变化。";
+const nexusEnglish = "The menu still needs to be refreshed after changing profiles.";
+const nexusEnglishTranslation = "切换配置后仍需刷新菜单。";
+const nexusReference = "Please check the guide before installing the update.";
+const nexusReferenceTranslation = "请在安装更新前查阅指南。";
 const listTranslations = [
   ["Lower your expectations for this puzzle", "降低你对这个谜题的期望"],
   ["Is there a special place for Hilbert's foundations of geometry?", "希尔伯特的《几何基础》在几何学基础中是否享有特殊地位？"],
@@ -30,7 +35,8 @@ const translations = [[title, "游戏扩展模块库"], [summary, "用于创建�
   ["Optimized for: Balance", "针对：平衡进行了优化"], ["Mod posts", "模组评论"],
   ["The configuration guide explains every option and gives several ways to get started.", "配置指南介绍了各项选项和几种入门方法。"],
   ["The latest update includes a new interface and several improvements to existing controls.", "最新更新带来了新界面，并改进了多项现有控件。"],
-  ["This update works well.", "这次更新运行良好。"], ["The replies now load without delay.", "现在回复会立即加载。"], ...listTranslations];
+  ["This update works well.", "这次更新运行良好。"], ["The replies now load without delay.", "现在回复会立即加载。"],
+  [nexusEnglish, nexusEnglishTranslation], [nexusReference, nexusReferenceTranslation], ...listTranslations];
 const server = createServer((request, response) => {
   const chinese = request.url === "/zh";
   response.setHeader("content-type", "text/html; charset=utf-8");
@@ -134,11 +140,26 @@ try {
     settings.translationDisplayMode = "replace";
     await chrome.runtime.sendMessage({ type: "SAVE_SETTINGS", settings });
   });
-  await worker.evaluate(translations => {
+  await worker.evaluate(({ translations, nexusIntro }) => {
     const originalFetch = globalThis.fetch;
     globalThis.cardRequests = [];
+    const escape = text => text.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;')
+      .replaceAll('"', '&quot;').replaceAll("'", '&#39;');
+    const translate = source => {
+      for (const [original, target] of translations) source = source.replaceAll(escape(original), escape(target));
+      return source;
+    };
     globalThis.fetch = async (url, init) => {
       const parsed = new URL(url);
+      if (parsed.origin === "https://edge.microsoft.com" && parsed.pathname === "/translate/translatetext") {
+        // The service can detect the mixed comment (or its contextual batch) as
+        // the target language and return its English paragraphs unchanged.
+        const texts = JSON.parse(init.body).map(source => ({
+          translations: [{ text: source.includes(nexusIntro) && /⟪WUPAGE(?:BREAK|SEGMENT)\d+⟫/u.test(source)
+            ? source : translate(source) }]
+        }));
+        return Response.json(texts);
+      }
       if (parsed.hostname === "translate.googleapis.com") return new Response(parsed.pathname.includes("/translate_a/element.js")
         ? "_loadJs('https://translate.googleapis.com/_/translate_http/_/js/k=fixture/m=el_main')"
         : `({'x-goog-api-key':'${'A'.repeat(39)}'})`);
@@ -149,24 +170,23 @@ try {
       // including its embedded English descriptions. Individual items translate.
       const translated = sources.map(source => {
         if (source.startsWith("<pre><a i=0>Page title: 模组列表")) return source;
-        const escape = text => text.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;')
-          .replaceAll('"', '&quot;').replaceAll("'", '&#39;');
-        for (const [original, target] of translations) source = source.replaceAll(escape(original), escape(target));
-        return source;
+        return translate(source);
       });
       return new Response(JSON.stringify([translated]), {
         headers: { "Content-Type": "application/json" }
       });
     };
-  }, translations);
+  }, { translations, nexusIntro });
   const page = await context.newPage();
   page.setDefaultTimeout(10_000);
   control.setDefaultTimeout(10_000);
   const identity = verifyBrowserIdentity(target, await page.evaluate(() => navigator.userAgent));
-  const setMode = mode => control.evaluate(async mode => {
+  const setMode = (mode, providerId) => control.evaluate(async ({ mode, providerId }) => {
     const { data: settings } = await chrome.runtime.sendMessage({ type: "GET_SETTINGS" });
-    await chrome.runtime.sendMessage({ type: "SAVE_SETTINGS", settings: { ...settings, translationDisplayMode: mode } });
-  }, mode);
+    settings.translationDisplayMode = mode;
+    if (providerId) settings.activeProviderId = providerId;
+    await chrome.runtime.sendMessage({ type: "SAVE_SETTINGS", settings });
+  }, { mode, providerId });
   const waitForMode = mode => page.waitForFunction(mode => [...document.querySelectorAll(".wupage-translation")]
     .every(node => node.dataset.wupageDisplayMode === mode), mode);
   const errors = [];
@@ -341,16 +361,24 @@ try {
     </style><main><nav role="tablist"><a role="tab" href="?tab=posts" aria-selected="true">Mod posts</a></nav>
     <article class="tile-content"><p class="desc">The configuration guide explains every option and gives several ways to get started.</p></article>
     <article class="mod-card"><div class="line-clamp-2">The latest update includes a new interface and several improvements to existing controls.</div></article>
+    <div id="comment-container"><ol><li class="comment"><div class="comment-content" id="mixed-comment">
+      <div class="comment-content-text">${nexusIntro}<br>${nexusEnglish}<br>这条设置对新建存档也有效。<br><strong><a id="nexus-guide" href="/guide">${nexusReference}</a></strong></div>
+    </div></li></ol></div>
     <aside><ul id="posts"><li><h3>Comment author</h3><div class="comment-content-text">This update works well.<br>The replies now load without delay.</div></li></ul></aside></main>` }));
   await page.goto(nexusUrl);
   await page.waitForSelector("#wupage-floating-ball", { state: "attached" });
-  await setMode("bilingual");
+  await setMode("bilingual", "microsoft-web-translate");
+  const mixedComment = page.locator("#mixed-comment");
+  const mixedOriginal = await mixedComment.innerText();
   const messageNexus = type => worker.evaluate(async ({ url, type }) => {
     const [tab] = await chrome.tabs.query({ url });
     return chrome.tabs.sendMessage(tab.id, { type });
   }, { url: nexusUrl, type });
   const translatedNexus = await messageNexus("TRANSLATE_PAGE");
   assert.equal(translatedNexus.ok, true, JSON.stringify(translatedNexus));
+  const commentTranslations = mixedComment.locator(".wupage-translation");
+  assert.deepEqual(await commentTranslations.allTextContents(), [nexusEnglishTranslation, nexusReferenceTranslation]);
+  assert.equal(await mixedComment.locator(".comment-content-text > br").count(), 3);
   assert.equal(await page.locator('[role="tab"] .wupage-translation').textContent(), "模组评论");
   for (const [selector, text] of [[".desc", "配置指南介绍了各项选项和几种入门方法。"], [".line-clamp-2", "最新更新带来了新界面，并改进了多项现有控件。"]]) {
     const source = page.locator(selector);
@@ -358,7 +386,15 @@ try {
     assert.equal(await result.textContent(), text);
     assert.ok((await result.boundingBox()).y >= (await source.boundingBox()).y + (await source.boundingBox()).height);
   }
-  assert.match(await page.locator('.comment-content-text + .wupage-translation').innerText(), /这次更新运行良好。\s+现在回复会立即加载。/u);
+  assert.deepEqual(await page.locator("#posts .wupage-translation").allTextContents(), ["这次更新运行良好。", "现在回复会立即加载。"]);
+  await setMode("replace");
+  await waitForMode("replace");
+  const guide = page.locator("#nexus-guide");
+  assert.equal(await guide.getAttribute("href"), "/guide");
+  assert.ok((await mixedComment.innerText()).includes(nexusEnglishTranslation));
+  assert.ok((await guide.innerText()).includes(nexusReferenceTranslation));
+  await setMode("bilingual");
+  await waitForMode("bilingual");
   const beforeUpdate = await page.locator('#posts').innerHTML();
   await page.locator('#posts').evaluate(posts => posts.insertAdjacentHTML('beforeend',
     '<li><h3>Another author</h3><div class="comment-content-text">The replies now load without delay.</div></li>'));
@@ -367,7 +403,8 @@ try {
   assert.ok((await page.locator('#posts').innerHTML()).startsWith(beforeUpdate));
   await messageNexus("CLEAR_TRANSLATION");
   assert.equal(await page.locator('main .wupage-translation').count(), 0);
-  reports.push({ site: "Nexus Mods", cases: ["anchor tabs", "clamped summaries", "multiline and dynamic comment bodies"] });
+  assert.equal(await mixedComment.innerText(), mixedOriginal);
+  reports.push({ site: "Nexus Mods", cases: ["anchor tabs", "clamped summaries", "mixed-language and dynamic comment bodies", "hard breaks, links and source restoration"] });
   const requests = await worker.evaluate(() => globalThis.cardRequests);
   assert.ok(requests.some(source => source.startsWith("<pre><a i=0>Page title: 模组列表")), "Exercise combined language detection");
   assert.ok(requests.includes(`<pre>${summary}</pre>`), "Retry the untranslated description independently");
