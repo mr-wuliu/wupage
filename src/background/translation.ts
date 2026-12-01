@@ -3,6 +3,7 @@ import { anySignal } from "../shared/abort";
 import { CACHE_PREFIX } from "../shared/defaults";
 import { sha256 } from "../shared/hash";
 import { getEffectiveProviderPerformance, isLlmProvider } from "../shared/performance";
+import { translationProviderParameters } from "../shared/translation-identity";
 import type {
   ExtensionSettings,
   ProviderConfig,
@@ -32,8 +33,6 @@ const MAX_DEBUG_TASKS = 100;
 const MAX_LLM_BATCH_ITEMS = 16;
 /** Bumping this invalidates every persisted translation. */
 const CACHE_KEY_VERSION = 5;
-/** Proxy fields that only affect scheduling or presentation, never the text. */
-const CACHE_KEY_IGNORED_FIELDS = ["label", "enabled", "performanceMode", "chunkSize", "concurrency"] as const;
 
 export interface TranslationTaskOptions {
   signal?: AbortSignal;
@@ -89,7 +88,7 @@ async function translateConfigured(
   // Scheduling and presentation fields stay out of the fingerprint: renaming a
   // provider or tuning its concurrency must not discard the whole cache.
   const cacheProviderId = useCache
-    ? `${providerId}.${await sha256(JSON.stringify({ version: CACHE_KEY_VERSION, provider: cacheStableProviderConfig(providerConfig), sourceLang: request.sourceLang ?? "auto",
+    ? `${providerId}.${await sha256(JSON.stringify({ version: CACHE_KEY_VERSION, provider: translationProviderParameters(providerConfig), sourceLang: request.sourceLang ?? "auto",
       ...(providerConfig.type === "google-web-translate" && providerConfig.serviceMode !== "api" ? { googleContextVersion: 2 } : {}),
       ...(providerConfig.type === "firefox-local" ? { models: LOCAL_MODELS.map(({ id, version }) => [id, version]) } : {}),
       ...(providerConfig.type === "doubao-web" ? { doubaoProtocolVersion: DOUBAO_PROTOCOL_VERSION, translateService: "1" } : {}),
@@ -516,12 +515,6 @@ async function readCachedTranslations(keys: string[]): Promise<Record<string, un
 
 function asCachedTranslation(value: unknown): string | undefined {
   return typeof value === "string" && value.trim() ? value : undefined;
-}
-
-function cacheStableProviderConfig(providerConfig: ProviderConfig): Record<string, unknown> {
-  const stable: Record<string, unknown> = { ...providerConfig };
-  for (const field of CACHE_KEY_IGNORED_FIELDS) delete stable[field];
-  return stable;
 }
 
 async function cacheKey(

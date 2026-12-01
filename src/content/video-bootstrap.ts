@@ -6,9 +6,22 @@ const FIRST_POLL_MS = 500;
 /** Poll backoff ceiling; a page without a player still needs a slow heartbeat. */
 const MAX_POLL_MS = 15000;
 
-// Video controls remain independent of whole-page/paragraph translation. A
-// video-only module keeps text-only iframes on the lightweight bootstrap.
-export function initEmbeddedVideoSubtitles(): void {
+type VideoModule = typeof import("./video-subtitles");
+let videoModule: Promise<VideoModule> | undefined;
+
+function loadVideoModule(): Promise<VideoModule> {
+  return videoModule ??= Promise.resolve().then(async () => {
+    const module: VideoModule = await import(/* @vite-ignore */ chrome.runtime.getURL("video-content.js"));
+    if (hasExtensionContext()) await module.initEmbeddedVideoSubtitles();
+    return module;
+  }).catch(error => { videoModule = undefined; throw error; });
+}
+
+export async function openVideoSubtitles(): Promise<{ opened: boolean }> {
+  return (await loadVideoModule()).openVideoSubtitles();
+}
+
+export function initVideoDiscovery(): void {
   let loading: Promise<void> | undefined;
   let timer: ReturnType<typeof setTimeout> | undefined;
   let poll: ReturnType<typeof setTimeout> | undefined;
@@ -34,10 +47,9 @@ export function initEmbeddedVideoSubtitles(): void {
     if (!queryVideoRoots(document, root => observer.observe(root, { childList: true, subtree: true })).length) return;
     // getURL can throw synchronously if the extension is reloaded. Keep it in
     // the promise chain along with module loading and listener registration.
-    loading = Promise.resolve().then(() => import(/* @vite-ignore */ chrome.runtime.getURL("video-content.js"))).then(async module => {
+    loading = loadVideoModule().then(module => {
       if (!hasExtensionContext()) { stopWatching(); return; }
-      await module.initEmbeddedVideoSubtitles();
-      chrome.runtime.onMessage.addListener((request, _sender, respond) => {
+      if (window !== window.top) chrome.runtime.onMessage.addListener((request, _sender, respond) => {
         if (request.type !== "OPEN_VIDEO_SUBTITLES") return;
         void module.openVideoSubtitles().then((data: { opened: boolean }) => respond({ ok: true, data }),
           (error: unknown) => respond({ ok: false, error: String(error) }));
@@ -73,7 +85,7 @@ export function initEmbeddedVideoSubtitles(): void {
   document.addEventListener("playing", schedule, true);
   window.addEventListener("pagehide", event => {
     stopWatching();
-    if (event.persisted && !loading) window.addEventListener("pageshow", () => initEmbeddedVideoSubtitles(), { once: true });
+    if (event.persisted && !loading) window.addEventListener("pageshow", initVideoDiscovery, { once: true });
   }, { once: true });
   discover();
   schedulePoll();

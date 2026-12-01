@@ -71,16 +71,17 @@ export class LiveSubtitleTranslator {
     return { source: this.visibleText, translation: "" };
   }
 
-  update(value: string): void {
+  /** Returns whether this update notified the view synchronously. */
+  update(value: string): boolean {
     value = value.replace(/\s+/gu, " ").trim();
-    if (this.disposed) return;
+    if (this.disposed) return false;
     this.visibleText = value;
-    if (value === this.text) return;
+    if (value === this.text) return false;
     const previous = this.text, now = Date.now();
     // A rendered ASR window can drop its first words before translation returns.
     // Retain verified overlap so later requests still contain the whole thought.
     if (value && previous && continues(previous, value)) value = accumulatedCaption(previous, value);
-    if (value === previous) return;
+    if (value === previous) return false;
     this.text = value; this.lastChanged = now;
     clearTimeout(this.timer); clearTimeout(this.emptyTimer);
     if (!value) {
@@ -98,6 +99,7 @@ export class LiveSubtitleTranslator {
       this.schedule();
     }
     this.changed();
+    return true;
   }
 
   reset(): void {

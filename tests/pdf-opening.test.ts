@@ -129,6 +129,35 @@ describe("PDF source opening", () => {
     expect(getDocument).toHaveBeenCalledOnce();
   });
 
+  it.each(["parser", "text extraction"])("keeps the current editable reader when a replacement fails during %s", async stage => {
+    const current = getDocument.getMockImplementation()!();
+    await launch("https://example.com/current.pdf", false);
+    await vi.waitFor(() => expect(document.querySelector("#documentName")?.textContent).toBe("current.pdf"));
+    const row = document.querySelector("#pages .page-row")!;
+    const editor = document.createElement("div");
+    editor.contentEditable = "true";
+    editor.textContent = "Unsaved edit";
+    row.querySelector(".translation-text-layer")!.append(editor);
+    const discard = vi.fn(async () => {});
+    getDocument.mockImplementationOnce(() => ({
+      promise: stage === "parser" ? Promise.reject(new Error("Invalid replacement"))
+        : Promise.resolve({ numPages: 1, getPage: async () => ({ getTextContent: async () => { throw new Error("Invalid replacement"); } }) }),
+      destroy: discard
+    }));
+    submitUrl("https://example.com/broken.pdf");
+    await vi.waitFor(() => expect(document.querySelector("#statusToast")?.textContent).toContain("Invalid replacement"));
+    expect(discard).toHaveBeenCalledOnce();
+    expect(current.destroy).not.toHaveBeenCalled();
+    expect(document.querySelector("#pages .page-row")).toBe(row);
+    expect(editor.isConnected && editor.textContent).toBe("Unsaved edit");
+    expect(document.querySelector("#documentName")?.textContent).toBe("current.pdf");
+    expect(document.querySelector<HTMLButtonElement>("#translateDocument")!.disabled).toBe(false);
+    expect(document.querySelector<HTMLButtonElement>("#downloadDocument")!.disabled).toBe(false);
+    submitUrl("https://example.com/valid.pdf");
+    await vi.waitFor(() => expect(document.querySelector("#documentName")?.textContent).toBe("valid.pdf"));
+    expect(current.destroy).toHaveBeenCalledOnce();
+  });
+
   async function mockDocumentPages(count: number): Promise<void> {
     const documentProxy = await getDocument.getMockImplementation()!().promise;
     const sample = await documentProxy.getPage(1);

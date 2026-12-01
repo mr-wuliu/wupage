@@ -46,16 +46,32 @@ export default defineConfig(({ mode }) => {
         for (const file of ["LICENSE", "NOTICE"]) {
           await copyFile(resolve(__dirname, file), resolve(__dirname, outDir, file));
         }
+        // Manifest scripts share one copy of RE2 in their isolated world. Some
+        // browsers give imported content modules a separate global object.
+        const engineFile = "region-regex.js";
+        await bundle({ stdin: { contents: 'globalThis.__wupageRegionRegex ??= () => require("re2js").RE2JS;', resolveDir: __dirname },
+          outfile: resolve(__dirname, outDir, engineFile), bundle: true, minify: true, sourcemap, format: "iife", platform: "browser", target });
+        const sharedRegex = (module: boolean): Plugin => ({
+          name: "shared-content-regex",
+          setup(build) {
+            build.onResolve({ filter: /^\.\/region-regex$/ }, () => ({ path: "region-regex", namespace: "content-regex" }));
+            build.onLoad({ filter: /.*/, namespace: "content-regex" }, () => ({
+              contents: (module ? `if (!globalThis.__wupageRegionRegex) await import("./${engineFile}");\n` : "")
+                + "export const regionRegexEngine = () => globalThis.__wupageRegionRegex();"
+            }));
+            build.onResolve({ filter: /^\.\/region-regex\.js$/, namespace: "content-regex" }, args => ({ path: args.path, external: true }));
+          }
+        });
         await bundle({ entryPoints: ["src/content/index.ts"], outfile: resolve(__dirname, outDir, "content.js"),
-          bundle: true, minify: true, sourcemap, format: "iife", platform: "browser", target, plugins: [rawStyles] });
+          bundle: true, minify: true, sourcemap, format: "iife", platform: "browser", target, plugins: [rawStyles, sharedRegex(false)] });
         await bundle({ entryPoints: ["src/content/frame-bootstrap.ts"], outfile: resolve(__dirname, outDir, "frame-bootstrap.js"),
-          bundle: true, minify: true, sourcemap, format: "iife", platform: "browser", target });
+          bundle: true, minify: true, sourcemap, format: "iife", platform: "browser", target, plugins: [sharedRegex(false)] });
         await bundle({ entryPoints: ["src/content/frame-content.ts"], outfile: resolve(__dirname, outDir, "frame-content.js"),
-          bundle: true, minify: true, sourcemap, format: "esm", platform: "browser", target, plugins: [rawStyles] });
+          bundle: true, minify: true, sourcemap, format: "esm", platform: "browser", target, plugins: [rawStyles, sharedRegex(true)] });
         await bundle({ entryPoints: ["src/video/page-bridge.ts"], outfile: resolve(__dirname, outDir, "video-page-bridge.js"),
           bundle: true, minify: true, sourcemap, format: "iife", platform: "browser", target });
         await bundle({ entryPoints: ["src/content/video-subtitles.ts"], outfile: resolve(__dirname, outDir, "video-content.js"),
-          bundle: true, minify: true, sourcemap, format: "esm", platform: "browser", target });
+          bundle: true, minify: true, sourcemap, format: "esm", platform: "browser", target, plugins: [sharedRegex(true)] });
         const output = resolve(__dirname, outDir, "ocr-runtime");
         await mkdir(output, { recursive: true });
         await bundle({ entryPoints: ["src/ocr/sandbox.ts"], outfile: resolve(output, "engine.js"), bundle: true, minify: true, format: "iife", platform: "browser", target, external: ["fs", "path"],

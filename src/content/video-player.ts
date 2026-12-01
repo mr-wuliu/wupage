@@ -19,6 +19,7 @@ import { MAX_SUBTITLE_CUES, MAX_SUBTITLE_FILE_BYTES, nativeSubtitleCues, parseSu
 import { LiveSubtitleTranslator } from "../video/live-subtitles";
 import { playerControlDock, playerControlObstacles, playerControlScope, playerControlsVisible, playerContains, type PlayerControlDock } from "../video/player-controls";
 import { hasXFullscreenControl, isXVideoHost, xPlayerScope } from "../video/x-player";
+import { activeTranslationProvider } from "../shared/translation-identity";
 
 interface ExportTrack {
   cues: SubtitleCue[];
@@ -404,10 +405,12 @@ export class PlayerSubtitleController {
         }
       }
       if (this.timeline) this.timeline.update(this.video.currentTime - this.offset);
-      else { this.enableRenderedCaptions(); this.live?.update(renderedCaption(this.container, this.platform)); }
+      else {
+        this.enableRenderedCaptions();
+        if (!this.live?.update(renderedCaption(this.container, this.platform))) this.paint();
+      }
       if (this.platform?.bridge && this.source === "auto" && !this.imported && !this.advertising()
         && Date.now() - this.lastCatalogue > (this.platform.id === "youtube" ? 3500 : 20_000)) void this.readPageTrack(this.epoch);
-      this.paint();
     } catch (error) {
       this.phase = "error"; this.state(error instanceof Error ? error.message : t("subtitlesTemporarilyUnavailableTryAgain"));
     }
@@ -535,7 +538,7 @@ export class PlayerSubtitleController {
 
   private translationIdentity(settings: ExtensionSettings): string {
     return JSON.stringify([settings.sourceLang, settings.targetLang, settings.activeProviderId,
-      settings.providers.find(provider => provider.id === settings.activeProviderId), this.preferredSource(settings),
+      activeTranslationProvider(settings), this.preferredSource(settings),
       glossaryIdentity(settings.glossaryGroups, location.href)]);
   }
 

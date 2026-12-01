@@ -208,10 +208,21 @@ try{
   for(const text of document.protectedText??[])assert.ok(!requests.slice(requestStart).some(input=>input.texts.some(source=>source.includes(text))),document.id+' preserved text must not reach the translator: '+text);
   const pages=await browser.evaluate('return document.querySelectorAll(".page-row").length;');
   const pageChecks=[];
-  for(let number=1;number<=pages;number++){
+  const showPage=async number=>{
    await browser.evaluate(`document.querySelector('article[data-page="${number}"]').scrollIntoView({block:'start'});`);
    await wait(()=>browser.evaluate(`return !!document.querySelector('article[data-page="${number}"] .canvas-shell.is-rendered');`),Boolean,'render page');
    await wait(()=>browser.evaluate(`return document.querySelector('article[data-page="${number}"] .translation-prompt').hidden;`),Boolean,'translated or retained page displayed');
+  };
+  const inspectRegions=async (regions,inspect)=>{
+   const result=[];
+   for(const page of new Set(regions.map(region=>region.page))){
+    await showPage(page);
+    result.push(...await inspect(regions.filter(region=>region.page===page)));
+   }
+   return result;
+  };
+  for(let number=1;number<=pages;number++){
+   await showPage(number);
    await new Promise(resolve=>setTimeout(resolve,100));
    const quality=await browser.evaluate(`return (${inspectPdfPageQuality.toString()})(${number},${JSON.stringify(document.preservedRegions??[])});`);
    pageChecks.push(quality);
@@ -227,10 +238,12 @@ try{
   if(qualityProblems.length&&process.argv.includes('--allow-safe-rejection')&&document.id!=='fixture'){
    assert.ok(qualityProblems.every(problem=>problem.collision||problem.problems?.every(value=>value==='overflow')),
     document.id+' only explicitly detected layout failures can be safely rejected');
-   const marked=await browser.evaluate(`return [...document.querySelectorAll('[data-layout-overflow],[data-layout-collision]')].map(block=>block.dataset.blockId);`);
-   for(const problem of qualityProblems)for(const id of problem.collision??[problem.id])assert.ok(marked.includes(id),document.id+' unmarked layout failure: '+id);
-   const count=await browser.evaluate('return document.querySelectorAll(".translation-layout-warning:not([hidden])").length;');
-   assert.ok(count>0,'reader must explain unsafe layout');
+   for(const page of pageChecks.filter(page=>qualityProblems.some(problem=>problem.page===page.page))){
+    for(const problem of qualityProblems.filter(problem=>problem.page===page.page)){
+     for(const id of problem.collision??[problem.id])assert.ok(page.marked.includes(id),document.id+' unmarked layout failure: '+id);
+    }
+    assert.ok(page.warning,'reader must explain unsafe layout on page '+page.page);
+   }
    const before=requests.length;
    await browser.evaluate('document.querySelector("#downloadDocument").click();');
    await wait(()=>browser.evaluate('return {status:document.querySelector("#statusToast").textContent,disabled:document.querySelector("#downloadDocument").disabled};'),
@@ -241,19 +254,9 @@ try{
    continue;
   }
   assert.deepEqual(qualityProblems,[],document.id+' page quality');
-  const layout=await browser.evaluate(`return Array.from(document.querySelectorAll('.translation-block')).map(block=>({
-   id:block.dataset.blockId,text:block.querySelector('.translation-block-text').textContent,overflow:!!block.dataset.layoutOverflow,
-   size:parseFloat(block.querySelector('.translation-block-text').style.fontSize),preferred:Number(block.dataset.preferredFontSize)}));`);
-  if(layout.some(block=>block.overflow)){
-   const details=await browser.evaluate(`return Array.from(document.querySelectorAll('[data-layout-overflow]')).map(block=>{
-    const text=block.querySelector('.translation-block-text'),layer=block.parentElement,original=block.closest('.page-row').querySelector('.original-text-layer');
-    return {id:block.dataset.blockId,geometry:block.style.cssText,textStyle:text.style.cssText,computed:getComputedStyle(text).font,
-     width:text.clientWidth,height:text.clientHeight,scrollWidth:text.scrollWidth,scrollHeight:text.scrollHeight,layer:layer.style.cssText,
-     coordinateScale:layer.dataset.coordinateScale,original:original.style.cssText};});`);
-   await fs.writeFile(path.join(output,document.id+'-overflow.json'),JSON.stringify(details,null,2));
-  }
-  assert.equal(layout.filter(block=>block.overflow).length,0,document.id+' readable layout: '+JSON.stringify(layout.filter(block=>block.overflow)));
+  const layout=pageChecks.flatMap(page=>page.blocks);
   if(document.id==='fixture'){
+   await showPage(6);
    const wrappedLayout=await browser.evaluate(`const row=document.querySelector('article[data-page="6"]');
     const canvas=row.querySelector('.translated-panel > .canvas-shell > canvas'),box=canvas.getBoundingClientRect();
     const sx=box.width/600,sy=box.height/800;
@@ -271,7 +274,7 @@ try{
     'wrapped abstract is translated as one paragraph');
    assert.ok(requests.every(input=>input.texts.every(text=>!text.includes('■'))),'section marker stays out of translation');
   }
-  const tableLabels = await browser.evaluate(`return ${JSON.stringify(document.tableLabels ?? [])}.map(label=>{
+  const tableLabels = await inspectRegions(document.tableLabels ?? [], labels=>browser.evaluate(`return ${JSON.stringify(labels)}.map(label=>{
    const row=document.querySelector('article[data-page="'+label.page+'"]');
    const canvas=row.querySelector('.translated-panel > .canvas-shell > canvas');
    const [width,height]=row.querySelector('.original-panel .canvas-shell').style.aspectRatio.split('/').map(Number);
@@ -285,9 +288,9 @@ try{
      && (box.right-rect.left)/sx<=label.x+label.width+0.5 && (box.top-rect.top)/sy>=top-0.5
      && (box.bottom-rect.top)/sy<=top+label.height+0.5 && Math.hypot(...color.slice(0,3).map((v,i)=>v-bg[i]))>80;
    })};
-  });`);
+  });`));
   assert.ok(tableLabels.every(label=>label.visible),document.id+' readable table labels: '+JSON.stringify(tableLabels.filter(label=>!label.visible)));
-  const preservedRegions = (await browser.evaluate(`return ${JSON.stringify(document.preservedRegions ?? [])}.map(region=>{
+  const preservedRegions = (await inspectRegions(document.preservedRegions ?? [], regions=>browser.evaluate(`return ${JSON.stringify(regions)}.map(region=>{
    const row=document.querySelector('article[data-page="'+region.page+'"]');
    const original=row.querySelector('.original-panel canvas'),translated=row.querySelector('.translated-panel > .canvas-shell > canvas');
    const [width,height]=row.querySelector('.original-panel .canvas-shell').style.aspectRatio.split('/').map(Number),scale=original.width/width;
@@ -298,7 +301,7 @@ try{
     differences++;if(changed.length<5)changed.push({x:x+(i/4)%w,y:y+Math.floor(i/4/w),before:Array.from(before.slice(i,i+3)),after:Array.from(after.slice(i,i+3))});
    }
    return {...region,differences,changed,pixelsChecked:w*h,sourcePixels:Array.from(before)};
-  });`)).map(({sourcePixels,...region})=>({...region,sourceHash:createHash('sha256').update(Buffer.from(sourcePixels)).digest('hex')}));
+  });`))).map(({sourcePixels,...region})=>({...region,sourceHash:createHash('sha256').update(Buffer.from(sourcePixels)).digest('hex')}));
   for(const region of preservedRegions)assert.ok(region.differences<=Math.floor(region.pixelsChecked*(region.maximumDifferentRatio||0)),document.id+' preserved region on page '+region.page+': '+JSON.stringify(region));
   if(document.sourceId){
    const original=checks.find(check=>check.document===document.sourceId);
@@ -307,6 +310,7 @@ try{
   if(document.pages)assert.equal(pages,document.pages,'corpus page count');
   let watermarkPixels;
   if(document.id==='fixture'){
+   await showPage(9);
    watermarkPixels=await browser.evaluate(`const row=document.querySelector('article[data-page="9"]');
     const sample=canvas=>{const scale=canvas.width/600,data=canvas.getContext('2d').getImageData(Math.floor(80*scale),Math.floor(200*scale),Math.floor(450*scale),Math.floor(400*scale)).data;let dark=0,red=0;
      for(let i=0;i<data.length;i+=4){if(Math.max(data[i],data[i+1],data[i+2])<120)dark++;if(data[i]>180&&data[i]-data[i+1]>15&&Math.abs(data[i+1]-data[i+2])<15)red++;}return {dark,red};};

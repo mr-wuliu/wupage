@@ -28,6 +28,7 @@ export function validateTranslationLayout(layer: HTMLElement, repair = false): {
       let a = regions[first], b = regions[second];
       if (!overlaps(a, b)) continue;
       if (a.bounds.top > b.bounds.top) [a, b] = [b, a];
+      if (a.block.dataset.userEdited) continue;
       const scale = a.bounds.height / Number.parseFloat(a.block.style.height);
       const top = Math.min(...b.rects.map(rect => rect.top));
       const height = (top - a.bounds.top - tolerance) / scale;

@@ -227,6 +227,27 @@ describe("tab-wide document sessions", () => {
     expect(await f.action("start")).toMatchObject({ active: true, translated: 1 });
     expect(await f.action("stop")).toMatchObject({ active: false });
   });
+
+  it("keeps the generation and broadcasts new limits when editing provider scheduling", async () => {
+    const f = await fixture();
+    let changed!: (changes: Record<string, chrome.storage.StorageChange>, area: string) => void;
+    Object.assign(f.api.storage, { onChanged: { addListener: (listener: typeof changed) => { changed = listener; } } });
+    f.manager.install();
+    await f.register(0); await f.register(1); await f.action("start");
+    const { id } = await f.snapshot();
+    const next = structuredClone(f.settings());
+    Object.assign(next.providers.find(provider => provider.id === next.activeProviderId)!, {
+      label: "Renamed", performanceMode: "custom", chunkSize: 450, concurrency: 1
+    });
+    f.deliveries.length = 0;
+    changed({ "wupage.settings": { newValue: next } }, "local");
+    await vi.waitFor(() => expect(f.deliveries.filter(({ request }) => request.type === "FRAME_APPLY")).toHaveLength(2));
+    expect((await f.snapshot()).id).toBe(id);
+    for (const { request } of f.deliveries) if (request.type === "FRAME_APPLY") {
+      expect(request.reuseResults).toBe(true);
+      expect(request.snapshot.settings.providers).toEqual(next.providers);
+    }
+  });
   it("retries a failed settings read on the next session request", async () => {
     const f = await fixture();
     f.readSettings.mockRejectedValueOnce(new Error("Storage temporarily unavailable"));

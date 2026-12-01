@@ -95,13 +95,44 @@ try {
 
   const edited = reader.locator('article[data-page="20"] .translation-block-text').first();
   await edited.fill("手动校对的译文");
+  const editedBlock = edited.locator("..");
+  const geometry = node => [node.style.left, node.style.top, node.style.width, node.style.height,
+    node.querySelector(".translation-block-text").style.fontSize].map(parseFloat);
+  const initialGeometry = await editedBlock.evaluate(geometry);
+  await editedBlock.evaluate(block => {
+    for (const tool of ["move", "resize"]) {
+      block.querySelector(".translation-block-" + tool).dispatchEvent(new PointerEvent("pointerdown", { button: 0, clientX: 100, clientY: 100 }));
+      window.dispatchEvent(new PointerEvent("pointermove", { clientX: 112, clientY: 108 }));
+      window.dispatchEvent(new PointerEvent("pointerup"));
+    }
+    block.querySelector(".translation-block-font-increase").click();
+  });
+  const editedGeometry = await editedBlock.evaluate(geometry);
+  assert.ok(editedGeometry.every((value, index) => value > initialGeometry[index]), "move, resize and font controls edited the block");
+  await reader.locator("#fileInput").setInputFiles({ name: "broken.pdf", mimeType: "application/pdf", buffer: Buffer.from("%PDF-invalid") });
+  await reader.waitForFunction(() => document.querySelector("#statusToast").dataset.tone === "error" && document.querySelector("#loadingOverlay").hidden);
+  assert.equal(await reader.locator("#documentName").textContent(), "scope.pdf");
+  assert.equal(await reader.locator(".page-row").count(), 40);
+  assert.equal(await edited.textContent(), "手动校对的译文");
+  assert.deepEqual(await editedBlock.evaluate(geometry), editedGeometry);
   await scrollTo(25);
   await waitIdle(16);
+  await reader.waitForFunction(() => [...document.querySelectorAll('article[data-page="20"] canvas')].every(canvas => !canvas.width && !canvas.height));
+  assert.equal(await edited.count(), 0, "the offscreen text editor is also released");
+  const deleted = reader.locator('article[data-page="25"] .translation-block-delete').first();
+  await deleted.evaluate(button => button.click());
   assert.equal(calls[11], 26, "The current page is already translated, so its nearest missing page goes first");
   await scrollTo(20);
   await reader.waitForTimeout(400);
   assert.equal(calls.length, 16);
   assert.equal(await edited.textContent(), "手动校对的译文");
+  const restoredGeometry = await editedBlock.evaluate(geometry);
+  assert.ok(restoredGeometry.every((value, index) => Math.abs(value - editedGeometry[index]) < 0.05), "the editor restores the user's layout");
+  await scrollTo(25);
+  await reader.waitForFunction(() => document.querySelector('article[data-page="25"] .original-panel .canvas-shell.is-rendered'));
+  assert.equal(await deleted.count(), 0, "a deleted block stays deleted when the page is rebuilt");
+  await scrollTo(20);
+  await edited.waitFor();
   await reader.screenshot({ path: path.join(output, "reading-translated.png") });
 
   // Jump through one viewport to another in the same frame. Only the settled range is submitted.
@@ -149,6 +180,7 @@ try {
   await exportDocument("full-translated.pdf");
   assert.equal(calls.length, 40, "Export must translate every remaining page");
   assert.equal(new Set(calls).size, 40, "Export must reuse completed translations");
+  await scrollTo(20);
   assert.equal(await edited.textContent(), "手动校对的译文");
   const lastPage = reader.locator('article[data-page="40"]');
   assert.equal(await lastPage.locator(".original-panel canvas").evaluate(canvas => canvas.width), 0,

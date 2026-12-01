@@ -1,4 +1,4 @@
-import { RE2JS } from "re2js";
+import { regionRegexEngine } from "./region-regex";
 import { hasSitePatternProtocol, matchesSitePattern, normalizeSitePattern } from "./auto-translation";
 import { t } from "./i18n";
 
@@ -35,7 +35,8 @@ function parse(input: string): CompiledPattern {
     try {
       const end = input.lastIndexOf("/");
       if (end <= 1 || !["", "i"].includes(input.slice(end + 1))) throw new Error();
-      const regex = RE2JS.compile(input.slice(1, end), input.endsWith("/i") ? RE2JS.CASE_INSENSITIVE : 0);
+      const engine = regionRegexEngine();
+      const regex = engine.compile(input.slice(1, end), input.endsWith("/i") ? engine.CASE_INSENSITIVE : 0);
       if (regex.programSize() > 10000) throw new Error();
       return { pattern: input, matches: url => regex.test(url.href) };
     } catch { throw new Error(t("invalidRegionSiteRegex")); }
@@ -92,6 +93,6 @@ function parse(input: string): CompiledPattern {
   } };
 }
 
-function glob(pattern: string): RE2JS {
-  return RE2JS.compile(`^${pattern.split("*").map(part => part.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&")).join(".*")}$`);
+function glob(pattern: string) {
+  return regionRegexEngine().compile(`^${pattern.split("*").map(part => part.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&")).join(".*")}$`);
 }
