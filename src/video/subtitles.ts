@@ -124,6 +124,7 @@ export function serializeSrt(cues: readonly SubtitleCue[], offset = 0): string {
 
 const MAX_BATCH_CUES = 8;
 const MAX_BATCH_CHARS = 3000;
+const MAX_LOOKAHEAD_CUES = 128;
 type TranslateSubtitles = (texts: string[], signal?: AbortSignal) => Promise<string[]>;
 
 function storeTranslations(cache: Map<string, string>, texts: string[], result: string[]): void {
@@ -170,6 +171,12 @@ export class SubtitleTranslator {
   private sourceCues?: SubtitleCue[];
   private sourceLength = -1;
   private sentences: SubtitleCue[] = [];
+  private endIndex = new Float64Array(0);
+  private firstLeaf = 1;
+  private nextCue = 0;
+  private activeCues: SubtitleCue[] = [];
+  private windowStart = Infinity;
+  private windowEnd = -Infinity;
   private time = 0;
   private busy = false;
   private disposed = false;
@@ -191,7 +198,7 @@ export class SubtitleTranslator {
   }
 
   current(progressive = false): { source: string; translation: string } {
-    const active = this.readSentences().filter(cue => cue.start <= this.time && cue.end > this.time).slice(0, 8);
+    const active = this.readWindow().slice(0, 8);
     const texts = [...new Set(active.map(cue => cue.text))];
     return { source: progressive ? [...new Set(active.map(cue => revealedSubtitle(cue, this.time)))].filter(Boolean).join("\n") : texts.join("\n"),
       translation: texts.every(text => this.cache.has(text)) ? texts.map(text => this.cache.get(text)!).join("\n") : "" };
@@ -199,7 +206,7 @@ export class SubtitleTranslator {
 
   /** Media time, not request completion time, controls long-caption paging. */
   progress(): number {
-    const active = this.readSentences().filter(cue => cue.start <= this.time && cue.end > this.time).slice(0, 8);
+    const active = this.readWindow().slice(0, 8);
     if (!active.length) return 0;
     const start = Math.min(...active.map(cue => cue.start)), end = Math.max(...active.map(cue => cue.end));
     return Math.max(0, Math.min(1, (this.time - start) / (end - start)));
@@ -210,11 +217,19 @@ export class SubtitleTranslator {
   retry(): void { this.error = ""; this.update(this.time); }
   dispose(): void { this.disposed = true; this.controller?.abort(); this.cache.clear(); }
 
-  private readSentences(): SubtitleCue[] {
+  private readWindow(): SubtitleCue[] {
     const cues = this.readCues();
     if (cues !== this.sourceCues || cues.length !== this.sourceLength) {
       this.sourceCues = cues; this.sourceLength = cues.length;
-      this.sentences = subtitleSentences(cues, true);
+      this.sentences = subtitleSentences(cues, true).sort((left, right) => left.start - right.start);
+      // Each subtree records its latest end. A seek past one long caption
+      // can skip thousands of expired shorter captions that overlapped it.
+      this.firstLeaf = 1;
+      while (this.firstLeaf < this.sentences.length) this.firstLeaf *= 2;
+      this.endIndex = new Float64Array(this.firstLeaf * 2).fill(-Infinity);
+      this.sentences.forEach((cue, index) => { this.endIndex[this.firstLeaf + index] = cue.end; });
+      for (let i = this.firstLeaf - 1; i > 0; i--) this.endIndex[i] = Math.max(this.endIndex[2 * i], this.endIndex[2 * i + 1]);
+      this.windowEnd = -Infinity;
       // Keep completed translations for the whole current track, including
       // cues that already left the playback window.
       if (this.cache.size) {
@@ -222,17 +237,44 @@ export class SubtitleTranslator {
         for (const text of this.cache.keys()) if (!texts.has(text)) this.cache.delete(text);
       }
     }
-    return this.sentences;
+    if (this.time >= this.windowStart && this.time < this.windowEnd) return this.activeCues;
+    let low = 0, high = this.sentences.length;
+    while (low < high) {
+      const mid = Math.floor((low + high) / 2);
+      if (this.sentences[mid].start <= this.time) low = mid + 1;
+      else high = mid;
+    }
+    this.nextCue = low;
+    this.windowStart = this.time;
+    this.windowEnd = this.sentences[low]?.start ?? Infinity;
+    this.activeCues = [];
+    const collect = (node: number, first: number, end: number): void => {
+      if (first >= this.nextCue || this.endIndex[node] <= this.time || this.activeCues.length >= MAX_LOOKAHEAD_CUES) return;
+      if (end - first === 1) {
+        const cue = this.sentences[first];
+        this.activeCues.push(cue);
+        this.windowEnd = Math.min(this.windowEnd, cue.end);
+      } else {
+        const middle = (first + end) / 2;
+        collect(2 * node, first, middle);
+        collect(2 * node + 1, middle, end);
+      }
+    };
+    collect(1, 0, this.firstLeaf);
+    return this.activeCues;
   }
 
   private async pump(): Promise<void> {
     if (this.disposed || this.busy || this.error) return;
-    const cues = this.readSentences();
-    const active = cues.filter(cue => cue.start <= this.time && cue.end > this.time);
-    const future = cues.filter(cue => cue.start > this.time && cue.start <= this.time + 45);
+    const upcoming = [...this.readWindow()];
+    for (let index = this.nextCue; upcoming.length < MAX_LOOKAHEAD_CUES && index < this.sentences.length; index++) {
+      const cue = this.sentences[index];
+      if (cue.start > this.time + 45) break;
+      upcoming.push(cue);
+    }
     const texts: string[] = [];
     let size = 0;
-    for (const cue of [...active, ...future].slice(0, 128)) {
+    for (const cue of upcoming) {
       if (this.cache.has(cue.text) || texts.includes(cue.text)) continue;
       if (texts.length && (size + cue.text.length > MAX_BATCH_CHARS || texts.length >= MAX_BATCH_CUES)) break;
       texts.push(cue.text); size += cue.text.length;

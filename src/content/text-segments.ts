@@ -11,6 +11,7 @@ export interface TextSegment {
 export interface ProgressiveScanOptions {
   signal?: AbortSignal;
   onSegments?: (segments: TextSegment[]) => void;
+  onYield?: () => void;
   onPendingRoots?: (roots: Element[]) => void;
   observeChanges?: boolean;
 }

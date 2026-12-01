@@ -122,6 +122,29 @@ describe("host content boundaries", () => {
 });
 
 describe("content DOM translation extraction", () => {
+  it("renders one paragraph on a long page without searching the other groups' source nodes", async () => {
+    document.body.innerHTML = "<main>" + Array.from({ length: 160 }, (_, index) =>
+      `<p>Paragraph ${index} <em>contains</em> several nodes.</p>`).join("") + "</main>";
+    stubLayout();
+    const segments = await collectTextSegmentsProgressive();
+    expect(segments).toHaveLength(160);
+    const segment = segments[80];
+    const includes = Array.prototype.includes;
+    let sourceNodeLookups = 0;
+    const spy = vi.spyOn(Array.prototype, "includes").mockImplementation(function (this: unknown[], item, fromIndex) {
+      if (item?.node instanceof Text && item.sourceParent instanceof Element) sourceNodeLookups++;
+      return includes.call(this, item, fromIndex);
+    });
+    try {
+      renderTranslationPlaceholders([segment]);
+      renderTranslations([{ id: segment.id, text: "本段译文。" }]);
+    } finally { spy.mockRestore(); }
+    expect(sourceNodeLookups).toBeLessThan(10);
+    expect(document.querySelectorAll(".wupage-translation")).toHaveLength(1);
+    const output = document.querySelector<HTMLElement>(".wupage-translation")!;
+    expect(output.textContent).toBe("本段译文。");
+    expect(output.dataset.wupageTranslationTarget).toBe(document.querySelectorAll("p")[80].dataset.wupageTargetId);
+  });
   it("skips protected tags when the document exposes lowercase tag names", async () => {
     document.body.innerHTML = '<p>Readable article paragraph.</p><kbd>Skipped keyboard contents</kbd><samp>Skipped sample output</samp>';
     // XHTML uses lowercase tagName values; retain the test document's browsing context for layout.

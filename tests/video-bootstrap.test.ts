@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { initEmbeddedVideoSubtitles } from "../src/content/video-bootstrap";
+import { initVideoDiscovery } from "../src/content/video-bootstrap";
 
 beforeEach(() => {
   vi.useFakeTimers();
@@ -12,7 +12,7 @@ afterEach(() => {
 });
 
 it("stops a dormant frame's polling before a late video can use the invalid runtime", async () => {
-  initEmbeddedVideoSubtitles();
+  initVideoDiscovery();
   expect(vi.getTimerCount()).toBe(1);
   Object.defineProperty(chrome.runtime, "id", { value: undefined });
   document.body.innerHTML = '<video width="640" height="360"></video>';
@@ -30,7 +30,7 @@ it("catches synchronous getURL failure if reload happens while a module is start
     Object.defineProperty(chrome.runtime, "id", { value: undefined });
     throw new Error("Extension context invalidated.");
   });
-  initEmbeddedVideoSubtitles();
+  initVideoDiscovery();
   await vi.advanceTimersByTimeAsync(1000);
   expect(chrome.runtime.getURL).toHaveBeenCalledOnce();
   expect(vi.getTimerCount()).toBe(0);

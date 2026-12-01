@@ -81,6 +81,25 @@ describe("player subtitle controls", () => {
     expect(download).toHaveBeenCalledOnce();
   });
 
+  it("finishes an in-flight export after renaming and tuning the active provider", async () => {
+    let finish!: (value: { translations: string[]; cached: number }) => void;
+    const runtime = vi.mocked(sendRuntimeRequest).getMockImplementation()!;
+    vi.mocked(sendRuntimeRequest).mockImplementation(request => request.type === "TRANSLATE_VIDEO_SUBTITLES"
+      ? new Promise(resolve => { finish = resolve; }) : runtime(request));
+    const download = vi.spyOn(controller.view, "downloadSubtitles").mockImplementation(() => {});
+    root().querySelector<HTMLButtonElement>(".export")!.click();
+    await flush();
+    const settings = structuredClone(DEFAULT_SETTINGS);
+    Object.assign(settings.providers.find(entry => entry.id === settings.activeProviderId)!, {
+      label: "Renamed", performanceMode: "custom", chunkSize: 300, concurrency: 1
+    });
+    settingsListener({ [SETTINGS_KEY]: { newValue: settings } }, "local");
+    finish({ translations: ["你好", "稍后"], cached: 0 });
+    await flush();
+    expect(download).toHaveBeenCalledOnce();
+    expect(vi.mocked(sendRuntimeRequest).mock.calls.some(([request]) => request.type === "CANCEL_VIDEO_SUBTITLES")).toBe(false);
+  });
+
   it("stops after an extension reload, restores native captions and releases old listeners", async () => {
     toggle().click(); await flush();
     expect(track.mode).toBe("hidden");

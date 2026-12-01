@@ -8,7 +8,7 @@ import { sendRuntimeRequest } from "./runtime";
 import { frameIsRendered, installFrameVisibilityBridge } from "./frame-visibility";
 import { SETTINGS_KEY } from "../shared/defaults";
 import type { ExtensionSettings } from "../shared/types";
-import { initEmbeddedVideoSubtitles } from "./video-bootstrap";
+import { initVideoDiscovery } from "./video-bootstrap";
 import { observeParagraphMode } from "../shared/paragraph-mode";
 import { supportsHtmlContent } from "../shared/html";
 import { configureElementRules } from "./element-exclusions";
@@ -21,7 +21,7 @@ const visibility = html ? installFrameVisibilityBridge() : { ready: Promise.reso
 if (window === window.top && html) initInputTranslation();
 if (window !== window.top && html && !scope.__wupageFrameBootstrap) {
   scope.__wupageFrameBootstrap = true;
-  initEmbeddedVideoSubtitles();
+  initVideoDiscovery();
   const documentKey = createDocumentKey();
   let identify: () => FrameDocumentIdentity = () => ({ documentKey });
   let current: FrameSessionSnapshot | undefined;

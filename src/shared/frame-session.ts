@@ -1,4 +1,5 @@
 import { t } from "./i18n";
+import { activeTranslationProvider } from "./translation-identity";
 import type { ExtensionSettings, TranslationDisplayMode } from "./types";
 
 export interface DocumentTranslationState {
@@ -114,7 +115,7 @@ export function frameExclusion(settings: ExtensionSettings, topUrl: string, fram
 /** Everything affecting translated source/results; presentation changes reuse results. */
 export function frameTranslationIdentity(settings: ExtensionSettings): string {
   return JSON.stringify([settings.sourceLang, settings.targetLang, settings.activeProviderId,
-    settings.providers.find(provider => provider.id === settings.activeProviderId), settings.translateCodeComments,
+    activeTranslationProvider(settings), settings.translateCodeComments,
     normalizeFrameTranslation(settings.frameTranslation)]);
 }
 

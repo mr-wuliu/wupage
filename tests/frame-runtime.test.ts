@@ -7,7 +7,7 @@ import type { RuntimeRequest } from "../src/shared/types";
 
 const f = vi.hoisted(() => ({
   local: { active: false }, visible: false,
-  configure: vi.fn(), start: vi.fn(), hide: vi.fn(), notify: vi.fn(), send: vi.fn(), state: vi.fn(), mode: vi.fn()
+  configure: vi.fn(), start: vi.fn(), hide: vi.fn(), notify: vi.fn(), send: vi.fn(), state: vi.fn(), mode: vi.fn(), update: vi.fn()
 }));
 vi.mock("../src/content/runtime", () => ({ sendRuntimeRequest: f.send }));
 vi.mock("../src/content/dom", () => ({ hasPageTranslations: () => f.visible }));
@@ -17,6 +17,7 @@ vi.mock("../src/content/page-translation", () => ({
   getLocalPageTranslationState: f.state,
   hideLocalPageTranslation: f.hide, startLocalPageTranslation: f.start,
   notifyCoordinatedPageState: f.notify, setLocalPageTranslationDisplayMode: f.mode,
+  updateLocalPageTranslationSettings: f.update,
   setPageRequestIdentity: vi.fn(), subscribePageTranslationState: vi.fn()
 }));
 import { installFrameRuntime } from "../src/content/frame-runtime";
@@ -43,6 +44,17 @@ describe("document session control ordering", () => {
   });
   afterEach(() => { vi.clearAllTimers(); vi.useRealTimers(); vi.restoreAllMocks(); vi.resetAllMocks(); vi.unstubAllGlobals(); });
   const controls = () => f.configure.mock.calls.at(-1)![0] as PageTranslationCoordinator;
+
+  it("applies scheduling changes to an active frame without restarting its generation", async () => {
+    const runtime = installFrameRuntime("embedded", { top: false });
+    const initial = snapshot(2, true);
+    await runtime.apply(initial);
+    const settings = { ...initial.settings, chunkSize: 400, concurrency: 1 };
+    await runtime.apply({ ...initial, revision: 3, settings });
+    expect(f.update).toHaveBeenCalledWith(settings);
+    expect(f.start).toHaveBeenCalledOnce();
+    expect(f.hide).not.toHaveBeenCalled();
+  });
 
   it("updates visible paragraph translations when the inactive page session changes display mode", async () => {
     const runtime = installFrameRuntime("embedded", { top: false });

@@ -10,6 +10,8 @@ import { SETTINGS_KEY } from "../shared/defaults";
 import { ProviderError } from "../shared/errors";
 import { elementRuleIdentity } from "../shared/element-exclusions";
 import { glossaryIdentity, glossaryWebsite } from "../shared/glossary";
+import { activeTranslationProvider } from "../shared/translation-identity";
+import { getEffectiveProviderPerformance } from "../shared/performance";
 
 const PREFIX = "wupage.frame-session.";
 class FrameConnectionError extends Error {}
@@ -239,7 +241,9 @@ export class FrameSessionManager {
         const tab: TabSession = { id: stored?.id ?? crypto.randomUUID(), revision: Math.max(Date.now() * 1000, stored?.revision ?? 0),
           topDocument: stored?.topDocument ?? "", topUrl: stored?.topUrl ?? "",
           active: stored?.active === true,
-          paused: stored?.paused?.identity === this.providerIdentity(settings) ? stored.paused : undefined,
+          paused: stored?.paused && (stored.paused.identity === this.providerIdentity(settings)
+            || stored.paused.identity === JSON.stringify(settings.providers.find(provider => provider.id === settings.activeProviderId)))
+            ? { ...stored.paused, identity: this.providerIdentity(settings) } : undefined,
           settings, frames: new Map<number, Frame>(), documents: new Map<number, AbortController>(),
           controller: new AbortController(), queue: [], running: 0, lastFrame: -1, controlVersion: 0, settingsRevision: 0, retired: false };
         await this.restoreFrames(tabId, tab);
@@ -307,7 +311,7 @@ export class FrameSessionManager {
     }
   }
   private providerIdentity(settings: ExtensionSettings): string {
-    return JSON.stringify(settings.providers.find(provider => provider.id === settings.activeProviderId));
+    return JSON.stringify(activeTranslationProvider(settings));
   }
   private async pauseProvider(source: TabSession, error: ProviderError): Promise<void> {
     const identity = this.providerIdentity(source.settings);
@@ -484,6 +488,8 @@ export class FrameSessionManager {
     });
     const changed = glossaryChanged || frameTranslationIdentity(tab.settings) !== frameTranslationIdentity(settings);
     const modeChanged = tab.settings.translationDisplayMode !== settings.translationDisplayMode;
+    const before = getEffectiveProviderPerformance(tab.settings), after = getEffectiveProviderPerformance(settings);
+    const schedulingChanged = tab.active && (before.chunkSize !== after.chunkSize || before.concurrency !== after.concurrency);
     const rulesChanged = elementRuleIdentity(tab.settings) !== elementRuleIdentity(settings);
     if (rulesChanged) for (const frame of tab.frames.values()) {
       if (elementRuleIdentity(tab.settings, frame.url) === elementRuleIdentity(settings, frame.url)) continue;
@@ -491,7 +497,7 @@ export class FrameSessionManager {
     }
     tab.settings = settings;
     if (changed && tab.active) this.resetGeneration(tab);
-    if (changed || modeChanged || rulesChanged) {
+    if (changed || modeChanged || rulesChanged || schedulingChanged) {
       tab.revision++; await this.persist(tabId, tab); await this.applyAll(tabId, tab, !changed); this.publish(tabId, tab);
     }
   }

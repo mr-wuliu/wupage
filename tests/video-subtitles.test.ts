@@ -35,6 +35,33 @@ describe("subtitle files", () => {
 });
 
 describe("subtitle translation scheduling", () => {
+  it("keeps overlapping cues across forward and backward seeks in a long track", async () => {
+    const track = Array.from({ length: 10000 }, (_, i) => ({ start: i * 3, end: i * 3 + 2, text: `Line ${i}.` }));
+    track[20].end = 25000;
+    const session = new SubtitleTranslator(() => track, async texts => texts, vi.fn());
+    for (const [time, expected] of [[24000, "Line 20.\nLine 8000."], [24002, "Line 20."],
+      [60, "Line 20."], [57, "Line 19."], [25000, "Line 8333."]] as const) {
+      session.update(time);
+      await flush();
+      expect(session.current()).toEqual({ source: expected, translation: expected });
+      expect(session.progress()).toBeGreaterThanOrEqual(0);
+    }
+    const filter = Array.prototype.filter;
+    let fullTrackScans = 0;
+    const spy = vi.spyOn(Array.prototype, "filter").mockImplementation(function (this: unknown[], predicate, receiver) {
+      if (this.length === track.length) fullTrackScans++;
+      return filter.call(this, predicate, receiver);
+    });
+    try {
+      for (const time of [25000.1, 25000.2, 25000.3]) {
+        session.update(time);
+        session.current(true);
+        session.progress();
+      }
+    } finally { spy.mockRestore(); }
+    expect(fullTrackScans).toBe(0);
+    session.dispose();
+  });
   it("translates a complete sentence once and shows the same bilingual unit across its original cue times", async () => {
     const fragments = [
       { start: 0, end: 1, text: "This tool can" }, { start: 1, end: 2, text: "save you a lot" },

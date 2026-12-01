@@ -60,6 +60,7 @@ export function createEditableTranslationBlock(
   }
   else text.textContent = options.text;
   text.addEventListener("input", () => {
+    block.dataset.userEdited = "true";
     refreshTranslationBlockOverflow(block);
     options.onTextChange?.(readFormulaText(text));
   });
@@ -80,6 +81,7 @@ export function createEditableTranslationBlock(
   const increaseButton = createControl("translation-block-font-increase", t("increaseFontSize"), "plus");
   for (const [button, direction] of [[decreaseButton, -1], [increaseButton, 1]] as const) {
     button.addEventListener("click", () => {
+      block.dataset.userEdited = "true";
       const size = numericStyle(text.style.fontSize);
       const minimum = Number(layer.dataset.coordinateScale) || 1;
       setTranslationFontSize(block, Math.max(minimum, size + direction * (options.fontSizeStep ?? 1)));
@@ -263,6 +265,22 @@ function setGeometry(element: HTMLElement, geometry: TranslationBlockGeometry): 
   element.style.height = `${geometry.height}px`;
 }
 
+export function readTranslationBlockEdit(block: HTMLElement, scale: number) {
+  const text = block.querySelector<HTMLElement>(".translation-block-text")!;
+  return {
+    left: numericStyle(block.style.left) / scale, top: numericStyle(block.style.top) / scale,
+    width: numericStyle(block.style.width) / scale, height: numericStyle(block.style.height) / scale,
+    fontSize: numericStyle(text.style.fontSize) / scale, paddingTop: numericStyle(text.style.paddingTop) / scale
+  };
+}
+
+export function restoreTranslationBlockEdit(block: HTMLElement, edit: ReturnType<typeof readTranslationBlockEdit>, scale: number): void {
+  setGeometry(block, { left: edit.left * scale, top: edit.top * scale, width: edit.width * scale, height: edit.height * scale });
+  setTranslationFontSize(block, edit.fontSize * scale);
+  block.querySelector<HTMLElement>(".translation-block-text")!.style.paddingTop = `${edit.paddingTop * scale}px`;
+  block.dataset.userEdited = "true";
+}
+
 function bindPointerGesture(
   handle: HTMLElement,
   block: HTMLElement,
@@ -289,6 +307,7 @@ function bindPointerGesture(
 
     block.classList.add("is-interacting");
     const onMove = (moveEvent: PointerEvent): void => {
+      block.dataset.userEdited = "true";
       const deltaX = (moveEvent.clientX - startX) / scale;
       const deltaY = (moveEvent.clientY - startY) / scale;
       if (mode === "move") {

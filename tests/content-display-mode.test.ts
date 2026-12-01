@@ -6,7 +6,7 @@ import { initImageTranslation } from "../src/content/image-translation";
 import { setupAppearance } from "../src/shared/appearance-runtime";
 import { initSelectionTranslation } from "../src/content/selection-translation";
 import { initKeyboardShortcuts } from "../src/content/keyboard-shortcuts";
-import { initVideoSubtitles } from "../src/content/video-subtitles";
+import { initVideoDiscovery } from "../src/content/video-bootstrap";
 
 const { updateSettings, getPageState, hasTranslations } = vi.hoisted(() => ({
   updateSettings: vi.fn(), getPageState: vi.fn(), hasTranslations: vi.fn()
@@ -26,7 +26,7 @@ vi.mock("../src/content/styles", () => ({ injectContentStyles: vi.fn() }));
 vi.mock("../src/content/auto-translation", () => ({ initAutoTranslation: vi.fn() }));
 vi.mock("../src/content/selection-translation", () => ({ initSelectionTranslation: vi.fn() }));
 vi.mock("../src/content/keyboard-shortcuts", () => ({ initKeyboardShortcuts: vi.fn() }));
-vi.mock("../src/content/video-subtitles", () => ({ initVideoSubtitles: vi.fn(), openVideoSubtitles: vi.fn() }));
+vi.mock("../src/content/video-bootstrap", () => ({ initVideoDiscovery: vi.fn(), openVideoSubtitles: vi.fn() }));
 vi.mock("../src/shared/appearance-runtime", () => ({ setupAppearance: vi.fn(() => ({ update: vi.fn() })) }));
 vi.mock("../src/content/runtime", () => ({ addRuntimeMessageListener: vi.fn(), sendRuntimeRequest: vi.fn(async () => undefined) }));
 
@@ -41,7 +41,7 @@ describe("saved page settings updates", () => {
     expect(initFloatingBall).toHaveBeenCalledOnce();
     expect(initSelectionTranslation).toHaveBeenCalledOnce();
     expect(initKeyboardShortcuts).toHaveBeenCalledOnce();
-    expect(initVideoSubtitles).toHaveBeenCalledOnce();
+    expect(initVideoDiscovery).toHaveBeenCalledOnce();
     expect(chrome.storage.onChanged.addListener).toHaveBeenCalledOnce();
     expect(warning).toHaveBeenCalledOnce();
     warning.mockRestore();

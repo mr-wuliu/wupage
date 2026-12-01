@@ -213,7 +213,7 @@ describe("viewport page translation", () => {
     translateNormally();
     let options: ExtensionSettings = { ...settings, providers: [{ type: "google-web-translate", id: settings.activeProviderId, label: "First provider" }] };
     await startPageTranslation(options);
-    for (const patch of [{ targetLang: "ja" }, { sourceLang: "en" }, { providers: [{ type: "google-web-translate" as const, id: settings.activeProviderId, label: "Updated provider" }] }]) {
+    for (const patch of [{ targetLang: "ja" }, { sourceLang: "en" }, { providers: [{ type: "microsoft-web-translate" as const, id: settings.activeProviderId, label: "First provider" }] }]) {
       hidePageTranslation();
       options = { ...options, ...patch };
       expect((await startPageTranslation(options)).cached).toBe(0);
@@ -243,6 +243,20 @@ describe("viewport page translation", () => {
     finishOld({ translations: ["Cancelled response"], cached: 0 });
     await new Promise((resolve) => setTimeout(resolve, 0));
     expect(document.body.textContent).not.toContain("Cancelled response");
+  });
+
+  it("keeps translated paragraphs when the provider is renamed or its batch limits change", async () => {
+    document.body.innerHTML = "<main><p>Original paragraph.</p></main>";
+    translateNormally();
+    const provider = { type: "google-web-translate" as const, id: settings.activeProviderId, label: "First" };
+    await startPageTranslation({ ...settings, providers: [provider] });
+    const updated = { ...settings, providers: [{ ...provider, label: "Renamed", performanceMode: "custom" as const, chunkSize: 300, concurrency: 1 }] };
+    const original = document.querySelector(".wupage-translation");
+    updatePageTranslationSettings(updated);
+    expect(document.querySelector(".wupage-translation")).toBe(original);
+    hidePageTranslation();
+    expect((await startPageTranslation(updated)).cached).toBe(1);
+    expect(sendRuntimeRequest).toHaveBeenCalledOnce();
   });
 
   it("pauses the page queue on a login error and restores completed work when the user retries", async () => {
@@ -632,6 +646,32 @@ describe("viewport page translation", () => {
     expect(getPageTranslationState().active).toBe(false);
     expect(sendRuntimeRequest).not.toHaveBeenCalled();
     vi.unstubAllGlobals();
+  });
+
+  it("dispatches the first visible paragraph before scanning finishes and discards a recycled source", async () => {
+    document.body.innerHTML = '<main><p data-top="20">First visible paragraph.</p>'
+      + Array.from({ length: 160 }, (_, index) => `<p data-top="10000">Offscreen paragraph ${index}.</p>`).join("") + "</main>";
+    let resume!: () => void;
+    const gate = new Promise<void>(resolve => { resume = resolve; });
+    let waiting = false, clock = 0;
+    vi.spyOn(performance, "now").mockImplementation(() => (clock += 15));
+    vi.stubGlobal("scheduler", { yield: () => {
+      if (!vi.mocked(sendRuntimeRequest).mock.calls.length) return Promise.resolve();
+      waiting = true;
+      return gate;
+    } });
+    translateNormally();
+    try {
+      const done = startPageTranslation(settings);
+      await vi.waitFor(() => expect(waiting).toBe(true));
+      expect(sendRuntimeRequest).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ texts: ["First visible paragraph."] }));
+      document.querySelector("p")!.textContent = "Replacement paragraph.";
+      resume();
+      const result = await done;
+      expect(result).toMatchObject({ translated: 1, failed: 0 });
+      expect(sendRuntimeRequest).toHaveBeenCalledTimes(2);
+      expect(document.querySelector(".wupage-translation")?.textContent).toBe("译文：Replacement paragraph.");
+    } finally { resume(); vi.unstubAllGlobals(); }
   });
 
   it("keeps retrying hidden text until it becomes visible", async () => {

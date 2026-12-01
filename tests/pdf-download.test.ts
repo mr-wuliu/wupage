@@ -45,10 +45,17 @@ describe("PDF full document download", () => {
     });
     vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(null);
     vi.stubGlobal("IntersectionObserver", class {
+      private readonly observed = new Set<Element>();
       constructor(callback: (entries: Array<Pick<IntersectionObserverEntry, "target" | "isIntersecting">>) => void) {
-        showPreview = target => callback([{ target, isIntersecting: true }]);
+        showPreview = visible => {
+          const target = [...this.observed].find(element => element.contains(visible));
+          if (!target) throw new Error("No observed PDF preview contains the visible element");
+          callback([{ target, isIntersecting: true }]);
+        };
       }
-      observe() {} unobserve() {} disconnect() {}
+      observe(target: Element) { this.observed.add(target); }
+      unobserve(target: Element) { this.observed.delete(target); }
+      disconnect() { this.observed.clear(); }
     });
     vi.stubGlobal("ResizeObserver", class {
       observe() {} disconnect() {}

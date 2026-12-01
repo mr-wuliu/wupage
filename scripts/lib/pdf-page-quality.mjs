@@ -39,5 +39,7 @@ export function inspectPdfPageQuality(pageNumber, protectedRegions = []) {
       top: height - region.y - region.height, bottom: height - region.y };
     for (const block of blocks) if (block.rects.some(rect => intersects(rect, bounds))) protectedOverlaps.push({ id: block.id, region });
   }
-  return { page: pageNumber, width, height, blocks, collisions, protectedOverlaps };
+  const marked = [...row.querySelectorAll('[data-layout-overflow],[data-layout-collision]')].map(block => block.dataset.blockId);
+  return { page: pageNumber, width, height, blocks, collisions, protectedOverlaps, marked,
+    warning: Boolean(row.querySelector('.translation-layout-warning:not([hidden])')) };
 }

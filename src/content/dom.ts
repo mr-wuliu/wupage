@@ -271,17 +271,40 @@ const IMMUTABLE_INLINE_SELECTOR = "[translate='no' i],.notranslate,math";
 
 let trackedNodes: TrackedNode[] = [];
 let trackedByText = new WeakMap<Text, TrackedNode>();
+type TranslationBinding = TrackedNode | TrackedGroup | TrackedAttribute | TrackedImageText;
+const bindingsById = new Map<string, TranslationBinding>();
+const pendingById = new Map<string, HTMLElement>();
 function trackTextNodes(...nodes: TrackedNode[]): void {
   for (const node of nodes) {
     node.sourceOwner = translationOwner(node.sourceParent);
     node.forceRoot = forcedTextRoot(node.sourceParent) ?? undefined;
     trackedByText.set(node.node, node);
+    bindingsById.set(node.id, node);
     trackedNodes.push(node);
   }
 }
 let trackedGroups: TrackedGroup[] = [];
 let trackedAttributes: TrackedAttribute[] = [];
 let trackedImageTexts: TrackedImageText[] = [];
+function trackGroup(group: TrackedGroup): void {
+  trackedGroups.push(group);
+  for (const node of group.nodes) bindingsById.delete(node.id);
+  bindingsById.set(group.id, group);
+}
+
+function batchBindings(ids: Iterable<string>) {
+  const groups: TrackedGroup[] = [], nodes: TrackedNode[] = [];
+  const attributes: TrackedAttribute[] = [], images: TrackedImageText[] = [];
+  for (const id of ids) {
+    const binding = bindingsById.get(id);
+    if (!binding) continue;
+    if ("nodes" in binding) groups.push(binding);
+    else if ("node" in binding) nodes.push(binding);
+    else if ("image" in binding) images.push(binding);
+    else attributes.push(binding);
+  }
+  return { groups, nodes, attributes, images };
+}
 let protectedTokensById = new Map<string, ProtectedToken[]>();
 let sourceTextById = new Map<string, string>();
 const renderedById = new Map<string, HTMLElement | Text>();
@@ -622,6 +645,7 @@ export function invalidateStaleSegments(changedRoots: Element[] = []): string[] 
     }
     protectedTokensById.delete(id);
     sourceTextById.delete(id);
+    bindingsById.delete(id);
     deferredBlockTexts.delete(id);
     translatedTextById.delete(id);
     segmentsShowingOriginal.delete(id);
@@ -674,20 +698,15 @@ function directSourceTextNodes(source: Element): Text[] {
 // it. Preserve the logical result and stop editing the host's measured contents.
 function recoverRewrittenReplacementSegments(): Set<string> {
   const recovered = new Set<string>();
-  const groups = new Map(trackedGroups.map((group) => [group.id, group]));
-  const groupedNodes = new Set(trackedGroups.flatMap((group) => group.nodes));
-  const candidates = new Map<string, TrackedNode[]>();
-  for (const group of trackedGroups) candidates.set(group.id, group.nodes);
-  for (const node of trackedNodes) {
-    if (!groupedNodes.has(node)) candidates.set(node.id, [node]);
-  }
-  for (const [id, oldNodes] of candidates) {
-    const output = renderedById.get(id);
-    if (output instanceof Text) continue;
+  // Rebinding can replace an entry in renderedById during this pass.
+  for (const [id, output] of [...renderedById]) {
+    if (output instanceof Text || output.getAttribute("data-wupage-display-mode") !== "replace") continue;
+    const binding = bindingsById.get(id);
+    if (!binding || !("nodes" in binding || "node" in binding)) continue;
+    const group = "nodes" in binding ? binding : undefined;
+    const oldNodes = "node" in binding ? [binding] : binding.nodes;
     const translation = translatedTextById.get(id);
-    if (!translation || output?.getAttribute("data-wupage-display-mode") !== "replace"
-      || (!stableReplacementsById.has(id) && !oldNodes.some((node) => node.replaced))) continue;
-    const group = groups.get(id);
+    if (!translation || (!stableReplacementsById.has(id) && !oldNodes.some((node) => node.replaced))) continue;
     const stable = stableReplacementsById.get(id);
     if (stable && (!stable.container.isConnected || stable.source.parentElement !== stable.container
       || (output.isConnected && output.parentElement !== stable.container))) continue;
@@ -713,9 +732,9 @@ function recoverRewrittenReplacementSegments(): Set<string> {
       const old = new Set(oldNodes);
       trackedNodes = trackedNodes.filter((node) => !old.has(node));
       trackTextNodes(...rebound);
-      if (group) group.nodes = rebound;
+      if (group) { group.nodes = rebound; bindingsById.set(id, group); }
       else if (rebound.length > 1) {
-        trackedGroups.push({ id, nodes: rebound, block: source, mode: rebound[0].mode });
+        trackGroup({ id, nodes: rebound, block: source, mode: rebound[0].mode });
       }
     }
     recovered.add(id);
@@ -1009,7 +1028,8 @@ function collectTextSegmentsFromRoot(
         // tree can be represented without touching independent content.
         readSourceText(segment.id);
         preparedIds.add(segment.id);
-        const group = trackedGroups.find(entry => entry.id === segment.id);
+        const binding = bindingsById.get(segment.id);
+        const group = binding && "nodes" in binding ? binding : undefined;
         const tokens = protectedTokensById.get(segment.id);
         if (group && !group.authoredLines && !tokens?.some(token => token.sourceNode instanceof Text)
           && !group.insertionBefore && !group.insertionAfter) {
@@ -1034,16 +1054,9 @@ export function renderTranslations(
   const currentFlows = new TextFlowSnapshot();
   const counts = new Map<string, number>();
   translations.forEach(({ id }) => counts.set(id, (counts.get(id) ?? 0) + 1));
-  const groupsById = new Map(trackedGroups.map(group => [group.id, group]));
-  const nodesById = new Map<string, TrackedNode[]>();
-  for (const node of trackedNodes) {
-    if (!counts.has(node.id) || groupsById.has(node.id)) continue;
-    const nodes = nodesById.get(node.id) ?? [];
-    nodes.push(node); nodesById.set(node.id, nodes);
-  }
   translations = translations.flatMap(({ id, text }) => {
     if (counts.get(id) !== 1 || typeof text !== "string" || !text.trim()
-      || (!sourceTextById.has(id) && !deferredBlockTexts.has(id)) || !isTranslationBindingCurrent(id, groupsById, nodesById, currentFlows)) {
+      || (!sourceTextById.has(id) && !deferredBlockTexts.has(id)) || !isTranslationBindingCurrent(id, currentFlows)) {
       removePendingForId(id);
       return [];
     }
@@ -1065,7 +1078,8 @@ export function renderTranslations(
     if (!segmentsShowingOriginal.has(id)) translationById.set(id, text);
   }
 
-  for (const group of trackedGroups) {
+  const batch = batchBindings(translationById.keys());
+  for (const group of batch.groups) {
     const translation = translationById.get(group.id);
     const block = group.block;
     if (!translation || block.closest(`.${TRANSLATION_CLASS}`)) continue;
@@ -1118,8 +1132,7 @@ export function renderTranslations(
     rememberRenderedTranslation(group.id, block, element);
   }
 
-  for (const tracked of trackedNodes) {
-    if (trackedGroups.some((group) => group.nodes.includes(tracked))) continue;
+  for (const tracked of batch.nodes) {
     const translation = translationById.get(tracked.id);
     const parent = textContainer(tracked.node);
     if (!translation || !parent || parent.closest(`.${TRANSLATION_CLASS}`)) continue;
@@ -1155,7 +1168,7 @@ export function renderTranslations(
     rememberRenderedTranslation(tracked.id, parent, element);
   }
 
-  for (const tracked of trackedAttributes) {
+  for (const tracked of batch.attributes) {
     const translation = translationById.get(tracked.id);
     if (!translation || isSameTranslation(tracked.id, translation)) continue;
     tracked.element.setAttribute(tracked.name, translation);
@@ -1163,7 +1176,7 @@ export function renderTranslations(
     tracked.translatedValue = translation;
   }
 
-  for (const tracked of trackedImageTexts) {
+  for (const tracked of batch.images) {
     const translation = translationById.get(tracked.id);
     if (!translation || !tracked.image.isConnected) continue;
     removePendingForId(tracked.id);
@@ -1188,8 +1201,11 @@ export function renderTranslations(
     insertImageTextTranslation(tracked, element);
     renderedById.set(tracked.id, element);
   }
-  return translations.filter(({ id, text }) => segmentsShowingOriginal.has(id) || renderedById.has(id) || isSameTranslation(id, text)
-    || trackedAttributes.some(attribute => attribute.id === id && attribute.translatedValue !== undefined)).map(({ id }) => id);
+  return translations.filter(({ id, text }) => {
+    const binding = bindingsById.get(id);
+    return segmentsShowingOriginal.has(id) || renderedById.has(id) || isSameTranslation(id, text)
+      || (binding && "name" in binding && binding.translatedValue !== undefined);
+  }).map(({ id }) => id);
 }
 
 // A site's !important span rule must never leave the replacement blank. Keep
@@ -1230,32 +1246,30 @@ export function renderTranslationPlaceholders(segments: TextSegment[]): void {
   const pendingIds = new Set<string>();
   for (const { id } of segments) if (!segmentsShowingOriginal.has(id)) pendingIds.add(id);
 
-  for (const group of trackedGroups) {
-    if (!pendingIds.has(group.id)) continue;
+  const batch = batchBindings(pendingIds);
+  for (const group of batch.groups) {
     const block = group.block;
     if (block.closest(`.${TRANSLATION_CLASS}`)) continue;
+    removePendingForId(group.id);
     const targetId = ensureTranslationTarget(block);
     const pending = createPendingElement(group.id, group.mode);
     if (group.preserveWhitespace) pending.dataset.wupagePreserveWhitespace = "true";
     applyTranslationTextAppearance(pending, block, "bilingual");
     pending.setAttribute(TRANSLATION_TARGET_ATTR, targetId);
-    removePendingForId(group.id);
     insertGroupedTranslation(group, pending);
     linkTranslationTypography(pending, block);
     block.setAttribute(TRANSLATED_ATTR, "true");
   }
 
-  for (const tracked of trackedNodes) {
-    if (!pendingIds.has(tracked.id)) continue;
-    if (trackedGroups.some((group) => group.nodes.includes(tracked))) continue;
+  for (const tracked of batch.nodes) {
     const parent = textContainer(tracked.node);
     if (!parent || parent.closest(`.${TRANSLATION_CLASS}`)) continue;
     insertPending(tracked.node, tracked.id, tracked.mode);
     parent.setAttribute(TRANSLATED_ATTR, "true");
   }
 
-  for (const tracked of trackedImageTexts) {
-    if (!pendingIds.has(tracked.id) || !tracked.image.isConnected) continue;
+  for (const tracked of batch.images) {
+    if (!tracked.image.isConnected) continue;
     removePendingForId(tracked.id);
     const pending = createPendingElement(tracked.id, "block");
     insertImageTextTranslation(tracked, pending);
@@ -1302,6 +1316,7 @@ export function hideTranslations(): void {
     for (const element of elements) { element.removeAttribute(TRANSLATED_ATTR); element.removeAttribute(TARGET_ATTR); }
   }
   renderedById.clear();
+  pendingById.clear();
 }
 
 export function restoreTranslations(displayMode: TranslationDisplayMode): void {
@@ -1319,6 +1334,8 @@ function clearNodeTracking(): void {
   clearTextFlowSources();
   trackedNodes = [];
   trackedByText = new WeakMap();
+  for (const id of pendingById.keys()) removePendingForId(id);
+  bindingsById.clear();
   trackedGroups = [];
   trackedAttributes = [];
   trackedImageTexts = [];
@@ -1336,6 +1353,13 @@ function clearNodeTracking(): void {
 
 function pruneTranslationResults(): void {
   const ids = new Set([...trackedNodes, ...trackedGroups, ...trackedAttributes, ...trackedImageTexts].map((entry) => entry.id));
+  // A paragraph clear can remove a group while retaining a node outside it.
+  bindingsById.clear();
+  for (const binding of [...trackedNodes, ...trackedAttributes, ...trackedImageTexts]) bindingsById.set(binding.id, binding);
+  for (const group of trackedGroups) {
+    for (const node of group.nodes) bindingsById.delete(node.id);
+    bindingsById.set(group.id, group);
+  }
   for (const map of [translatedTextById, sourceTextById, protectedTokensById, deferredBlockTexts, inlinePlans]) {
     for (const id of map.keys()) if (!ids.has(id)) map.delete(id);
   }
@@ -1375,7 +1399,9 @@ function collectImageTextSegments(
     if (normalizeText(sourceValue).length < 80 || !/\p{L}/u.test(sourceValue)) continue;
     const text = sourceValue.split(/\r?\n/).map(normalizeText).filter(Boolean).join("\n\n");
     const id = `seg-${Date.now()}-${segmentIdCounter++}`;
-    trackedImageTexts.push({ id, image: candidate, sourceValue, sourcePath: translationNodePath(candidate) });
+    const binding = { id, image: candidate, sourceValue, sourcePath: translationNodePath(candidate) };
+    trackedImageTexts.push(binding);
+    bindingsById.set(id, binding);
     segments.push({ id, text, element: candidate });
   }
   return segments;
@@ -1484,7 +1510,9 @@ function collectAttributeSegments(
     const sourceText = normalizeText(sourceValue);
     if (sourceText.length < 2 || isNonTranslatableFragment(sourceText)) continue;
     const id = `seg-${Date.now()}-${segmentIdCounter++}`;
-    trackedAttributes.push({ id, element: candidate, name: "placeholder", sourceValue, sourcePath: translationNodePath(candidate) });
+    const binding: TrackedAttribute = { id, element: candidate, name: "placeholder", sourceValue, sourcePath: translationNodePath(candidate) };
+    trackedAttributes.push(binding);
+    bindingsById.set(id, binding);
     segments.push({ id, text: sourceText, element: candidate });
   }
 
@@ -1540,11 +1568,18 @@ function renderBoundTextReplacement(id: string, nodes: TrackedNode[], source: El
   return true;
 }
 
-function isTranslationBindingCurrent(id: string, groups: Map<string, TrackedGroup>, standalone: Map<string, TrackedNode[]>, flows: TextFlowSnapshot): boolean {
+export function currentTranslationSegments(segments: TextSegment[]): TextSegment[] {
+  const flows = new TextFlowSnapshot();
+  return segments.filter(segment => isTranslationBindingCurrent(segment.id, flows));
+}
+
+function isTranslationBindingCurrent(id: string, flows: TextFlowSnapshot): boolean {
+  const binding = bindingsById.get(id);
+  if (!binding) return false;
   if (inlinePlans.has(id) && !inlinePlans.get(id)!.isCurrent()) return false;
-  const group = groups.get(id);
+  const group = "nodes" in binding ? binding : undefined;
   if (group?.flow && !flows.isWhole(group.block, true)) return false;
-  const nodes = group?.nodes ?? standalone.get(id) ?? [];
+  const nodes = group?.nodes ?? ("node" in binding ? [binding] : []);
   if (nodes.some(entry => !entry.node.isConnected || textContainer(entry.node) !== entry.sourceParent
     || !sameTranslationNodePath(entry.node, entry.sourcePath)
     || translationOwner(entry.sourceParent) !== (entry.sourceOwner ?? null)
@@ -1554,11 +1589,11 @@ function isTranslationBindingCurrent(id: string, groups: Map<string, TrackedGrou
   if (group?.insertionBefore && !group.block.contains(group.insertionBefore)) return false;
   if (group?.insertionAfter && !group.block.contains(group.insertionAfter)) return false;
   if (protectedTokensById.get(id)?.some(token => !isProtectedSourceCurrent(token))) return false;
-  const attribute = trackedAttributes.find(entry => entry.id === id);
+  const attribute = "name" in binding ? binding : undefined;
   if (attribute && (!attribute.element.isConnected || isTranslationOptedOut(attribute.element)
     || !sameTranslationNodePath(attribute.element, attribute.sourcePath)
     || attribute.element.getAttribute(attribute.name) !== (attribute.translatedValue ?? attribute.sourceValue))) return false;
-  const image = trackedImageTexts.find(entry => entry.id === id);
+  const image = "image" in binding ? binding : undefined;
   if (!nodes.length && !attribute && !image) return false;
   return !image || (image.image.isConnected && !isTranslationOptedOut(image.image)
     && !isNonProseElement(image.image) && sameTranslationNodePath(image.image, image.sourcePath)
@@ -1770,11 +1805,18 @@ function createPendingElement(id: string, mode: RenderMode): HTMLElement {
   element.setAttribute("lang", "translated");
   element.setAttribute("aria-hidden", "true");
   element.append(document.createElement("span"));
+  pendingById.set(id, element);
   return element;
 }
 
 function removePendingForId(id: string): void {
-  queryTranslationElements<HTMLElement>(`.${PENDING_CLASS}[data-wupage-pending-id="${id}"]`).forEach((node) => {
+  const pending = pendingById.get(id);
+  if (!pending) return;
+  pendingById.delete(id);
+  // Hosts can clone an in-flight paragraph when recycling virtualized rows.
+  const nodes = pending.isConnected ? [pending] : [pending, ...queryTranslationElements<HTMLElement>(
+    `.${PENDING_CLASS}[data-wupage-pending-id="${id}"]`)];
+  for (const node of nodes) {
     const parent = node.parentElement;
     const targetId = node.getAttribute(TRANSLATION_TARGET_ATTR);
     node.remove();
@@ -1786,7 +1828,7 @@ function removePendingForId(id: string): void {
       target?.removeAttribute(TRANSLATED_ATTR);
       target?.removeAttribute(TARGET_ATTR);
     }
-  });
+  }
 }
 
 function groupTextSegments(
@@ -1819,7 +1861,7 @@ function groupTextSegments(
     if (block.matches(YOUTUBE_DESCRIPTION_SELECTOR)) {
       for (const line of getYouTubeDescriptionLines(block, groupNodes, visibility)) {
         const id = line.nodes[0].id;
-        trackedGroups.push({
+        trackGroup({
           id,
           nodes: line.nodes,
           block,
@@ -1834,7 +1876,7 @@ function groupTextSegments(
     if (block.matches(POST_TEXT_SELECTOR)) {
       for (const paragraph of getPostParagraphGroups(block, groupNodes)) {
         const id = paragraph.nodes[0].id;
-        trackedGroups.push({
+        trackGroup({
           id,
           nodes: paragraph.nodes,
           block,
@@ -1875,7 +1917,7 @@ function groupTextSegments(
       trackTextNodes(extra);
       trackedSourceNodes.add(extra.node);
     }
-    trackedGroups.push({
+    trackGroup({
       id, nodes: sourceNodes, block, mode: nexusProse || authoredLines || hasLineBreak ? "block" : getRenderMode(block), authoredLines,
       flow: !authoredLines && !isLegacyScientificProseBlock(block) && textFlows.isWhole(block),
       preserveWhitespace: tiktokComment || block.matches(YOUTUBE_COMMENT_SELECTOR) || nexusProse && block.matches(NEXUS_COMMENT_SELECTOR)

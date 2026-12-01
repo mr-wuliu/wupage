@@ -119,6 +119,7 @@ export async function scanTextRootsProgressive(
         for (const segment of found) segments.set(segment.id, segment);
         options.onSegments?.(found);
         if (performance.now() - sliceStarted < SCAN_SLICE_MS) continue;
+        options.onYield?.();
         await yieldToMain(options.signal);
         if (cancelled()) return;
         sliceStarted = performance.now();

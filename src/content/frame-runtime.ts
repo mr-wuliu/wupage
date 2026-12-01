@@ -4,7 +4,7 @@ import { emptyDocumentState } from "../shared/frame-session";
 import {
   clearPageTranslation, configurePageTranslationCoordinator, getLocalPageTranslationState, hideLocalPageTranslation,
   notifyCoordinatedPageState, setLocalPageTranslationDisplayMode, setPageRequestIdentity,
-  startLocalPageTranslation, subscribePageTranslationState
+  startLocalPageTranslation, subscribePageTranslationState, updateLocalPageTranslationSettings
 } from "./page-translation";
 import type { PageTranslationCoordinator } from "./page-translation";
 import { sendRuntimeRequest } from "./runtime";
@@ -83,7 +83,7 @@ export function installFrameRuntime(documentKey: string, options: { top: boolean
       return documentState();
     }
     if (appliedId === value.id && getLocalPageTranslationState().active) {
-      setLocalPageTranslationDisplayMode(value.settings.translationDisplayMode); report(); return documentState();
+      updateLocalPageTranslationSettings(value.settings); report(); return documentState();
     }
     appliedId = value.id;
     const version = ++applyVersion;
