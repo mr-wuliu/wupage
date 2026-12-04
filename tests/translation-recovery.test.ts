@@ -28,6 +28,55 @@ function responseFor(provider: ProviderConfig, content: unknown): Response {
 
 afterEach(() => { vi.unstubAllGlobals(); });
 
+describe("single-paragraph replies from a local chat model", () => {
+  const provider: ProviderConfig = {
+    type: "openai-compatible", id: "local-hy-mt", label: "HY-MT", model: "hy-mt3-1.8b",
+    baseURL: "http://127.0.0.1:8080/v1", apiKey: "", ollamaCompatibility: false, systemPrompt: "Translate"
+  };
+  const request = { texts: ["One paragraph."], targetLang: "zh-CN", preservePlaceholders: true };
+
+  it.each([
+    ["  第一行\n第二行  ", "第一行\n第二行"],
+    ['"第一行\n第二行"', "第一行\n第二行"],
+    ['"保存" 会覆盖原文件。', '"保存" 会覆盖原文件。'],
+    ["[1] 参见附录。", "[1] 参见附录。"],
+    ["1.00", "1.00"]
+  ])("accepts %j without array brackets or a retry", async (content, expected) => {
+    const fetchMock = vi.fn(async () => responseFor(provider, content));
+    vi.stubGlobal("fetch", fetchMock);
+    await expect(translateWithSettings(settingsFor(provider), request))
+      .resolves.toMatchObject({ translations: [expected] });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("splits a merged reply and validates the inline markers of each single paragraph", async () => {
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce(responseFor(provider, "合并的译文\n不能按行分配"))
+      .mockResolvedValueOnce(responseFor(provider, "[WUPAGEOPEN0]帮助[WUPAGECLOSE0]"))
+      .mockResolvedValueOnce(responseFor(provider, "返回"));
+    vi.stubGlobal("fetch", fetchMock);
+    await expect(translateWithSettings(settingsFor(provider), {
+      ...request, texts: ["⟪WUPAGEOPEN0⟫Help⟪WUPAGECLOSE0⟫", "Back"]
+    })).resolves.toMatchObject({ translations: ["⟪WUPAGEOPEN0⟫帮助⟪WUPAGECLOSE0⟫", "返回"] });
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+  });
+
+  it.each(['"第一条","第二条"', '"第一条"\n"第二条"', '["第一条"]\n["第二条"]', '{"error":"failed"}', "null"])(
+    "does not interpret %j as a plain paragraph", async content => {
+      vi.stubGlobal("fetch", vi.fn(async () => responseFor(provider, content)));
+      await expect(translateWithSettings(settingsFor(provider), request))
+        .rejects.toBeInstanceOf(TranslationResponseError);
+    }
+  );
+
+  it("keeps the structured-output requirement for AI input templates", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => responseFor(provider, "[提示] 请提供文本。")));
+    await expect(translateWithSettings(settingsFor(provider), {
+      ...request, inputTranslation: { keepLanguage: true, prompt: "Rewrite" }
+    })).rejects.toBeInstanceOf(TranslationResponseError);
+  });
+});
+
 describe.each(providers)("$label translation recovery", (provider) => {
   it.each(['["截断译文"', '{"translation":', '"未闭合字符串', '```json\n["未结束的代码块"]'])
     ("retries incomplete structured output %s without displaying or caching it", async (broken) => {

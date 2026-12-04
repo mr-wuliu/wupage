@@ -157,15 +157,20 @@ function parseTranslationArray(content: string, expectedLength: number, allowPla
       t("llmReturnedHtml"), "protocol-changed"
     );
   }
+  const singleParagraph = allowPlainText && expectedLength === 1;
   let parsed: unknown;
   try {
-    parsed = JSON.parse(trimmed) as unknown;
+    // Local models can quote a single paragraph without escaping its line breaks.
+    const json = singleParagraph && trimmed.startsWith('"')
+      ? trimmed.replace(/\r/g, "\\r").replace(/\n/g, "\\n").replace(/\t/g, "\\t")
+      : trimmed;
+    parsed = JSON.parse(json) as unknown;
   } catch {
-    // Keep plain-text single-item compatibility, but never display truncated
-    // JSON or an unfinished Markdown fence as a successful translation.
-    if (allowPlainText && expectedLength === 1 && trimmed && !/^(?:[\[\{"]|```)/u.test(trimmed)) return [trimmed];
+    if (singleParagraph && isPlainParagraph(trimmed)) return [trimmed];
     throw new TranslationResponseError(t("llmInvalidJson"));
   }
+  // A bare number can be the entire translation. Keep its spelling and precision.
+  if (singleParagraph && typeof parsed === "number") return [trimmed];
   if ((typeof parsed === "string" && !parsed.trim())
     || (Array.isArray(parsed) && parsed.some((item) => typeof item === "string" && !item.trim()))) {
     throw new TranslationResponseError(t("llmEmptyTranslation"));
@@ -180,6 +185,15 @@ function parseTranslationArray(content: string, expectedLength: number, allowPla
     );
   }
   return parsed;
+}
+
+function isPlainParagraph(text: string): boolean {
+  if (!text || text.startsWith("{") || text.startsWith("```")) return false;
+  // A citation or formatting marker followed by prose, e.g. [1] or [WUPAGEOPEN0].
+  if (text.startsWith("[")) return /^\[[^\[\]{}"\r\n]+\]\s*\S/u.test(text);
+  // Require a closed quotation followed by prose, not another JSON item or delimiter.
+  if (text.startsWith('"')) return /^"(?:[^"\\]|\\.)+"\s*[^\s",:\[\]{}]/su.test(text);
+  return true;
 }
 
 function stripCodeFence(value: string): string {
