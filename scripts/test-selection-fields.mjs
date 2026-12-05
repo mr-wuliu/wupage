@@ -65,6 +65,14 @@ try {
   assert.equal(await browser.evaluate(`return document.getElementById('draft').value;`), 'before\nselected phrase\nafter');
   checks.push('textarea selection and undo preserve surrounding newlines');
   await close();
+  const paragraph = '長い文章も改行せずに選択できます。'.repeat(3);
+  await browser.evaluate(`document.getElementById('draft').value=${JSON.stringify(paragraph)};`);
+  await translate('draft', 0, paragraph.length);
+  assert.equal(await browser.evaluate(`return ${ui}.querySelector('.card').offsetWidth;`), 600);
+  await replace();
+  assert.equal(await browser.evaluate(`return document.getElementById('draft').value;`), `译文：${paragraph}`);
+  checks.push('wrapping CJK text expands the card and remains replaceable');
+  await close();
   await browser.evaluate(`const element=document.querySelector('#rich strong'),range=document.createRange();range.selectNodeContents(element);const selection=window.getSelection();selection.removeAllRanges();selection.addRange(range);document.dispatchEvent(new Event('selectionchange'));`);
   await waitFor(`return !!${ui}?.querySelector('.trigger-dot');`);
   await browser.evaluate(`${ui}.querySelector('.trigger-dot').click();`);

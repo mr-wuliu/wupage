@@ -24,7 +24,9 @@ button:focus-visible, select:focus-visible, a:focus-visible { outline: 2px solid
 .touch-card select, .touch-card .submit-source, .touch-card .retry, .touch-card .replace-selection { min-height: 44px; }
 .touch-card header { flex-wrap: wrap; gap: 6px; padding: 10px; }
 .card.touch-card .word { font-size: 16px; flex-basis: 45%; }
-.card { position: fixed; display: flex; flex-direction: column; width: min(360px, calc(100vw - 24px)); max-height: calc(100vh - 24px); margin: 0; padding: 0; overflow: hidden; pointer-events: auto; border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 8px 36px #162d2a26; background: var(--bg); color: var(--fg); text-align: left; direction: ltr; font: 14px/1.6 system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; user-select: text; }
+.card { position: fixed; display: flex; flex-direction: column; width: 360px; max-width: calc(100vw - 24px); max-height: calc(100vh - 24px); margin: 0; padding: 0; overflow: hidden; pointer-events: auto; border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 8px 36px #162d2a26; background: var(--bg); color: var(--fg); text-align: left; direction: ltr; font: 14px/1.6 system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; user-select: text; }
+.card.wide { width: 600px; }
+.card.width-probe { visibility: hidden; max-width: none; max-height: none; }
 .card:focus { outline: none; }
 header { display: flex; flex-wrap: wrap; align-items: center; flex: 0 0 auto; gap: 10px; padding: 14px 14px 10px; }
 .word { position: relative; z-index: 0; display: block; flex: 1 1 5em; width: auto; min-width: 5em; margin: 0; padding: 3px 5px; border: 1px solid transparent; border-radius: 6px; background: transparent; font-size: 21px; font-weight: 650; line-height: 1.3; overflow-wrap: anywhere; overflow-y: hidden; resize: none; outline: none; }
