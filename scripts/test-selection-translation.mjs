@@ -23,6 +23,16 @@ audio.writeUInt32LE(8000, 24); audio.writeUInt32LE(16000, 28); audio.writeUInt16
 audio.write('data', 36); audio.writeUInt32LE(3200, 40);
 for (let i = 0; i < 1600; i++) audio.writeInt16LE(Math.round(Math.sin(i * Math.PI * 2 * 440 / 8000) * 500), 44 + i * 2);
 
+const boardPath = 'src/app/features/boards/board-panel/board-panel-cards.component.html/.ts';
+const longSource = `Show the time remaining in the tooltip without adding another badge or setting.
+
+Update ${boardPath} and reuse the existing relative dates.
+Test future, current and overdue dates, then run npm run checkFile.`;
+const longTranslation = `在工具提示中显示剩余时间，无需增加徽章或设置。
+
+修改 ${boardPath}，复用现有的相对日期。
+测试未来、当天和已逾期的截止日期，然后运行 npm run checkFile。`;
+
 const server = createServer(async (request, response) => {
   if (request.url === '/overlays') {
     response.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }).end(`<!doctype html>
@@ -30,6 +40,7 @@ const server = createServer(async (request, response) => {
       <style>
         body { margin: 0; min-height: 2200px; font: 20px system-ui; }
         #scrollSource { margin: 360px 40px 0; }
+        #longSource { margin: 80px 40px 0 auto; max-width: 420px; white-space: pre-wrap; overflow-wrap: anywhere; }
         .overlay { position: fixed; inset: 80px auto auto 80px; width: 560px; padding: 28px; margin: 0; background: white; }
         .overlay button { display: block; margin-left: auto; }
         #cssOverlay { z-index: 2147483647; }
@@ -37,6 +48,7 @@ const server = createServer(async (request, response) => {
         .scroll-pane div { height: 260px; }
       </style>
       <p id="scrollSource">slow translation</p>
+      <p id="longSource">${longSource}</p>
       <div id="cssOverlay" class="overlay" hidden><p>Select text in a fixed overlay.</p><button>Page action</button></div>
       <div id="popover" class="overlay" popover><p>Select text in a native popover.</p><button>Page action</button></div>
       <dialog id="modal" class="overlay"><div class="scroll-pane"><p>Select text in a native modal.</p><div></div></div><button>Page action</button></dialog>`);
@@ -69,7 +81,8 @@ const server = createServer(async (request, response) => {
     try { input = JSON.parse(raw); } catch { response.writeHead(400).end('Invalid test request JSON'); return; }
     translationCalls.push(input);
     if (input.texts.includes('slow translation')) await new Promise(resolve => setTimeout(resolve, 500));
-    response.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify({ translations: input.texts.map(text => `译文：${text}`) }));
+    const translations = input.texts.map(text => text === longSource ? longTranslation : `译文：${text}`);
+    response.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify({ translations }));
     return;
   }
   if (request.url === '/page.css') {
@@ -212,6 +225,27 @@ try {
     await overlay.evaluate(hide);
   }
   checks.push('selection and card controls stay clickable above fixed overlays, popovers and modal dialogs');
+  await open('#longSource');
+  assert.equal((await card.boundingBox()).width, 600);
+  await card.locator('.selection-translation').waitFor();
+  assert.equal(await card.locator('.selection-translation').textContent(), longTranslation);
+  await card.screenshot({ path: path.join(output, 'long-translation.png') });
+  for (const width of [1100, 480, 320, 1100]) {
+    await page.setViewportSize({ width, height: 800 });
+    await page.waitForFunction(() => {
+      const rect = document.querySelector('#wupage-selection-tools').shadowRoot.querySelector('.card').getBoundingClientRect();
+      return rect.width === Math.min(600, visualViewport.width - 24)
+        && rect.left >= 12 && rect.right <= visualViewport.width - 12;
+    });
+    assert.equal(await card.locator('.body').evaluate(element => element.scrollWidth > element.clientWidth), false);
+  }
+  await card.locator('.word').fill('One\nTwo\nThree');
+  assert.equal((await card.boundingBox()).width, 600);
+  await card.locator('.word').press('Control+Enter');
+  await card.locator('.selection-translation').waitFor();
+  assert.equal((await card.boundingBox()).width, 360);
+  await card.locator('.close').click();
+  checks.push('long selections expand within the viewport and stay stable until a short list is submitted');
   await page.goto(origin);
   // Native mouse selection and pointer activation, rather than only programmatic ranges.
   await page.locator('#first').dblclick({ position: { x: 25, y: 14 } });
@@ -264,6 +298,7 @@ try {
   assert.equal(await card.locator('.selection-translation').evaluate(element => getComputedStyle(element).fontSize), '14px');
   assert.equal(await card.locator('.body').evaluate(element => element.scrollWidth > element.clientWidth), false);
   await card.screenshot({ path: path.join(output, 'text-translation.png') });
+  assert.equal((await card.boundingBox()).width, 360);
   checks.push('multiword titles bypass dictionaries and use a compact source heading');
   const editor = card.getByRole('textbox', { name: '原文', exact: true });
   const originalTitle = await page.locator('#title').innerText();
@@ -283,6 +318,7 @@ try {
   await editor.fill('example'); await editor.press('Control+Enter');
   await card.locator('.meanings').waitFor();
   assert.equal(await card.getAttribute('data-mode'), 'dictionary');
+  assert.equal((await card.boundingBox()).width, 360);
   assert.equal(await worker.evaluate(() => globalThis.dictionaryCalls.at(-1).q), 'example');
   const callsBeforeInvalid = await worker.evaluate(() => globalThis.dictionaryCalls.length);
   await editor.fill(''); await card.getByRole('button', { name: '翻译', exact: true }).click();

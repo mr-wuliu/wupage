@@ -431,6 +431,7 @@ export class SelectionTranslationController {
     let translating = forceTranslation || this.usesTranslation(this.query);
     const glossaryTarget = this.glossaryTarget(this.query);
     const showGlossary = preferGlossary && glossaryTarget !== undefined;
+    this.card.classList.toggle("wide", translating && this.shouldWidenCard());
     this.setTranslationMode(translating);
     const chinese = isChineseDictionaryQuery(this.query);
     provider = dictionaryProviderForQuery(provider, this.query);
@@ -501,12 +502,38 @@ export class SelectionTranslationController {
     void this.lookup(provider, { focus: false, preferGlossary });
   }
 
+  private shouldWidenCard(): boolean {
+    // Compare both layouts once per submitted query, independent of the editor and viewport.
+    const probe = document.createElement("div");
+    probe.className = "card width-probe";
+    const body = document.createElement("div");
+    body.className = "body";
+    const text = document.createElement("p");
+    text.className = "selection-translation";
+    text.textContent = this.query;
+    body.append(text);
+    probe.append(body);
+    this.root.append(probe);
+    try {
+      const height = text.offsetHeight;
+      const lineHeight = Number.parseFloat(window.getComputedStyle(text).lineHeight);
+      if (height <= Math.ceil(lineHeight * 2)) return false;
+      probe.classList.add("wide");
+      return text.offsetHeight < height;
+    } finally {
+      probe.remove();
+    }
+  }
+
   private resizeSourceEditor(): void {
     if (this.card.hidden) return;
+    const view = visibleViewport();
+    this.card.classList.toggle("touch-card", this.touchSelection);
+    this.card.style.maxWidth = `${Math.max(0, view.width - 24)}px`;
     const measured = Number.parseFloat(window.getComputedStyle(this.word).lineHeight);
     const lineHeight = measured >= 8 ? measured : this.card.classList.contains("translation-mode") ? 20 : 28;
     const expanded = this.root.activeElement === this.word;
-    const limit = Math.max(36, Math.min(expanded ? 150 : lineHeight * 2 + 8, visibleViewport().height / 3));
+    const limit = Math.max(36, Math.min(expanded ? 150 : lineHeight * 2 + 8, view.height / 3));
     this.word.style.height = "0px";
     const height = Math.min(limit, Math.max(lineHeight + 8, this.word.scrollHeight));
     this.word.style.height = `${height}px`;
@@ -746,9 +773,7 @@ export class SelectionTranslationController {
     const rects = this.rects();
     const view = visibleViewport();
     const first = rects[0], last = rects[rects.length - 1];
-    this.card.classList.toggle("touch-card", this.touchSelection);
     this.card.style.maxHeight = `${Math.max(0, view.height - 24)}px`;
-    this.card.style.maxWidth = `${Math.max(0, view.width - 24)}px`;
     const width = this.card.offsetWidth || Math.min(360, view.width - 24);
     const height = this.card.offsetHeight || 160;
     // Retain the last available position when the source scrolls out of view.
