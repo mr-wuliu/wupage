@@ -257,7 +257,8 @@ describe("Doubao settings migration", () => {
   });
 
   it.each([
-    "豆包（网页登录，实验）", "豆包（实验性）", "Doubao (experimental)"
+    "豆包（网页登录，实验）", "豆包（实验性）", "Doubao (experimental)",
+    "__MSG_doubaoExperimental__", "__MSG_doubao__"
   ])("updates the built-in Doubao label %s without overwriting custom names", (previousLabel) => {
     const result = normalizeSettings({
       activeProviderId: "doubao-web",
