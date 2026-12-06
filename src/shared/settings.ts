@@ -164,6 +164,12 @@ function mergeProviders(
   return Array.from(byId.values());
 }
 
+const BUILT_IN_DOUBAO_LABELS = new Set([
+  "豆包", "Doubao", "豆包（网页登录，实验）", "豆包（实验性）", "Doubao (experimental)",
+  // Settings can contain unresolved message tokens from either version of the label.
+  "__MSG_doubaoExperimental__", "__MSG_doubao__"
+]);
+
 function normalizeProvider(
   provider: ProviderConfig,
   globalChunkSize: number,
@@ -173,8 +179,7 @@ function normalizeProvider(
     return {
       type: "doubao-web",
       id: provider.id,
-      label: provider.id === "doubao-web"
-        && ["豆包", "Doubao", "豆包（网页登录，实验）", "豆包（实验性）", "Doubao (experimental)"].includes(provider.label)
+      label: provider.id === "doubao-web" && BUILT_IN_DOUBAO_LABELS.has(provider.label)
         ? t("doubao") : provider.label,
       enabled: provider.enabled !== false,
       performanceMode: "custom",
