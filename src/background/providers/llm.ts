@@ -1,5 +1,6 @@
 import { t } from "../../shared/i18n";
-import type { AnthropicCompatibleConfig, DeepSeekConfig, IndexTranslateConfig, OpenAICompatibleConfig, TranslateBatchRequest, TranslatorProvider, ValidationResult, ZhipuGlmConfig } from "../../shared/types";
+import { GEMINI_BASE_URL } from "../../shared/gemini";
+import type { AnthropicCompatibleConfig, DeepSeekConfig, GeminiConfig, IndexTranslateConfig, OpenAICompatibleConfig, TranslateBatchRequest, TranslatorProvider, ValidationResult, ZhipuGlmConfig } from "../../shared/types";
 import { renderTemplate } from "../template";
 import { chatCompletionsEndpoint, usesOllamaCompatibility } from "../ollama-compatibility";
 import { TranslationResponseError } from "../translation-response";
@@ -16,11 +17,16 @@ export class OpenAICompatibleProvider implements TranslatorProvider {
     return this.config.label;
   }
 
-  constructor(protected readonly config: OpenAICompatibleConfig | DeepSeekConfig | ZhipuGlmConfig | IndexTranslateConfig) {}
+  constructor(protected readonly config: OpenAICompatibleConfig | DeepSeekConfig | ZhipuGlmConfig | IndexTranslateConfig | GeminiConfig) {}
+
+  private get baseURL(): string {
+    return this.config.type === "gemini" ? GEMINI_BASE_URL : this.config.baseURL;
+  }
 
   validateConfig(): ValidationResult {
-    if (!this.config.baseURL.trim()) return { ok: false, message: t("baseUrlRequired") };
+    if (!this.baseURL.trim()) return { ok: false, message: t("baseUrlRequired") };
     if (!this.config.model.trim()) return { ok: false, message: t("modelRequired") };
+    if (this.config.type === "gemini" && !this.config.apiKey.trim()) return { ok: false, message: t("apiKeyRequired") };
     try {
       validateRequestTemplate(this.config.requestTemplate);
     } catch (error) {
@@ -34,7 +40,7 @@ export class OpenAICompatibleProvider implements TranslatorProvider {
     if (!validation.ok) throw new Error(validation.message);
 
     const ollama = this.config.type === "openai-compatible" && usesOllamaCompatibility(this.config);
-    const endpoint = chatCompletionsEndpoint(this.config.baseURL, ollama);
+    const endpoint = chatCompletionsEndpoint(this.baseURL, ollama);
     const systemPrompt = llmSystemPrompt(this.config.systemPrompt, request);
 
     const context = requestTemplateContext(this.config, request, systemPrompt);
@@ -49,7 +55,7 @@ export class OpenAICompatibleProvider implements TranslatorProvider {
 
     const response = await fetchWithTemperatureFallback(endpoint, init, this.config);
     if (!response.ok) {
-      const hint = response.status !== 403 ? "" : ollama
+      const hint = response.status !== 403 || this.config.type === "gemini" ? "" : ollama
         ? t("ollamaCompatibilityIsEnabledCheckTheApiKey")
         : t("forOllamaEnableOllamaCompatibilityInTheService");
       throw httpResponseError(response, t("llmRequestFailed", response.status, response.statusText, await readErrorBody(response)) + hint);

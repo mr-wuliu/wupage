@@ -1,5 +1,5 @@
 import { getInterfaceLanguage, initializeInterfaceLanguage, localizeDocument, t, htmlMessage, type InterfaceLanguage } from "../shared/i18n";
-import { BUILT_IN_PROVIDER_IDS, DEFAULT_SETTINGS } from "../shared/defaults";
+import { BUILT_IN_PROVIDER_IDS, DEFAULT_LLM_PROMPT, DEFAULT_SETTINGS } from "../shared/defaults";
 import { normalizeFrameTranslation } from "../shared/frame-session";
 import { SOURCE_LANGUAGES, TARGET_LANGUAGES } from "../shared/languages";
 import { TRANSLATION_DISPLAY_MODES } from "../shared/display-modes";
@@ -7,6 +7,7 @@ import { sendRuntimeMessage } from "../shared/messaging";
 import type { DoubaoStatus, DualServiceProviderConfig, ExtensionSettings, ProviderConfig, TranslationApiOptions } from "../shared/types";
 import { supportsServiceMode, translationApiOptions } from "../shared/translation-service";
 import { TRANSLATION_ENDPOINTS } from "../shared/provider-endpoints";
+import { GEMINI_BASE_URL, GEMINI_MODELS } from "../shared/gemini";
 import "./styles.css";
 import { setImageTranslationToggle } from "../shared/ocr-control";
 import { setupOcrSettings } from "./ocr-service";
@@ -122,9 +123,6 @@ const DEEPSEEK_MODEL_OPTIONS = [
   "deepseek-flash",
   "deepseek-v4-pro"
 ];
-const DEFAULT_LLM_PROMPT =
-  "You are a translation engine. Translate each input item into {{targetLang}}. Preserve meaning, numbers, links, code-like tokens, placeholders like ⟪WUPAGE0⟫, and formatting. Return only a JSON array of strings in the same order.";
-
 let settings: ExtensionSettings;
 let savedSettings: ExtensionSettings;
 let providerFormSettings: ProviderConfig | undefined;
@@ -572,6 +570,25 @@ function renderProviderForm(rebuildPerformance = true): void {
     return;
   }
 
+  if (provider.type === "gemini") {
+    setProviderFormMarkup(provider, `
+      <div class="grid">
+        <label>${htmlMessage("displayName")} <input data-field="label" type="text" value="${escapeAttr(provider.label)}" /></label>
+        <label>AI Studio API Key <input data-field="apiKey" type="password" value="${escapeAttr(provider.apiKey)}" autocomplete="off" /></label>
+        ${renderModelControl(provider)}
+        <label>${htmlMessage("geminiThinkingMode")}
+          <select data-field="thinkingMode">
+            <option value="low-latency" ${provider.thinkingMode !== "model-default" ? "selected" : ""}>${htmlMessage("geminiLowLatency")}</option>
+            <option value="model-default" ${provider.thinkingMode === "model-default" ? "selected" : ""}>${htmlMessage("geminiModelDefault")}</option>
+          </select>
+        </label>
+      </div>
+      <p class="hint"><a href="https://aistudio.google.com/apikey" target="_blank" rel="noreferrer">${htmlMessage("geminiGetApiKey")}</a></p>
+      <label>${htmlMessage("systemPrompt")} <textarea data-field="systemPrompt">${escapeHtml(provider.systemPrompt)}</textarea></label>
+    `);
+    return;
+  }
+
   setProviderFormMarkup(provider, `
     <div class="grid">
       <label>${htmlMessage("displayName")} <input data-field="label" type="text" value="${escapeAttr(provider.label)}" /></label>
@@ -712,6 +729,7 @@ function modelPresets(provider: ModelProvider): string[] {
   if (provider.type === "index-translate") return ["Index-Translate-35B-A3B", "Index-Translate-9B", "Index-Translate-2B"];
   if (provider.type === "deepseek") return DEEPSEEK_MODEL_OPTIONS;
   if (provider.type === "zhipu-glm") return ZHIPU_MODEL_OPTIONS;
+  if (provider.type === "gemini") return GEMINI_MODELS;
   return provider.type === "openai-compatible" ? LLM_MODEL_OPTIONS : [];
 }
 
@@ -1032,7 +1050,9 @@ async function testProvider(): Promise<void> {
     settings = readSettingsFromForm();
     const provider = getEditingProvider();
     report(t("testing"));
-    if (supportsRequestTemplate(provider)) await requestProviderSiteAccess(provider.baseURL);
+    if (supportsRequestTemplate(provider)) {
+      await requestProviderSiteAccess(provider.type === "gemini" ? GEMINI_BASE_URL : provider.baseURL);
+    }
     if (!isCurrent()) return;
     await persistSettings(false);
     if (!isCurrent()) return;
@@ -1285,6 +1305,16 @@ function readProviderFromForm(provider: ProviderConfig): ProviderConfig {
       apiKey: field("apiKey"),
       model: field("model").trim() || "glm-4-flash-250414",
       systemPrompt: field("systemPrompt")
+    };
+  }
+  if (provider.type === "gemini") {
+    return {
+      ...provider,
+      label: field("label").trim() || provider.label,
+      apiKey: field("apiKey").trim(),
+      model: field("model").trim() || GEMINI_MODELS[0],
+      systemPrompt: field("systemPrompt"),
+      thinkingMode: field("thinkingMode") === "model-default" ? "model-default" : "low-latency"
     };
   }
   return {

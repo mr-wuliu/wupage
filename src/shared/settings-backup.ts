@@ -210,9 +210,10 @@ const service = {
   api: optional(object(fields(["apiKey", "endpoint", "region", "folderId", "accessKeyId", "secretAccessKey", "model"], optional(string))))
 };
 const llm = {
-  ...providerBase, baseURL: string, apiKey: string, model: string, systemPrompt: string,
+  ...providerBase, apiKey: string, model: string, systemPrompt: string,
   requestTemplate: optional(object({ enabled: boolean, headers: string, body: string }))
 };
+const compatibleLlm = { ...llm, baseURL: string };
 // Mapped keys make adding a provider or a settings field a compile-time reminder
 // to update the backup format as well. Only declared configuration is exported.
 const providerShapes = {
@@ -222,9 +223,10 @@ const providerShapes = {
   "microsoft-translator": { ...providerBase, endpoint: string, apiKey: string, region: string },
   "google-cloud-translation": { ...providerBase, apiKey: string },
   deepl: { ...providerBase, endpoint: string, apiKey: string },
-  "index-translate": llm,
-  "openai-compatible": { ...llm, ollamaCompatibility: optional(boolean) },
-  "anthropic-compatible": llm, deepseek: llm, "zhipu-glm": llm,
+  "index-translate": compatibleLlm,
+  "openai-compatible": { ...compatibleLlm, ollamaCompatibility: optional(boolean) },
+  "anthropic-compatible": compatibleLlm, deepseek: compatibleLlm, "zhipu-glm": compatibleLlm,
+  gemini: { ...llm, thinkingMode: optional(oneOf("low-latency", "model-default")) },
   "http-template": { ...providerBase, method: oneOf("GET", "POST"), url: string, headers: stringMap, bodyTemplate: string, responsePath: string }
 } satisfies { [K in ProviderConfig["type"]]: Record<Exclude<keyof Extract<ProviderConfig, { type: K }>, "type">, Rule> };
 const provider: Rule = (v, p, s) => {

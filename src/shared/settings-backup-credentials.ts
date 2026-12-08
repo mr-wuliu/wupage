@@ -15,6 +15,8 @@ export function shareableSettings(settings: ExtensionSettings): ExtensionSetting
     }
     if ("baseURL" in provider) {
       if (!defaults || !("baseURL" in defaults) || provider.baseURL !== defaults.baseURL) provider.baseURL = "";
+    }
+    if ("systemPrompt" in provider) {
       if (!defaults || !("systemPrompt" in defaults) || provider.systemPrompt !== defaults.systemPrompt) provider.systemPrompt = "";
       delete provider.requestTemplate;
     }

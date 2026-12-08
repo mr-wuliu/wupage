@@ -219,6 +219,9 @@ function normalizeProvider(
       ollamaCompatibility: provider.ollamaCompatibility !== false
     };
   }
+  if (provider.type === "gemini") {
+    provider = { ...provider, thinkingMode: provider.thinkingMode === "model-default" ? "model-default" : "low-latency" };
+  }
   if (supportsRequestTemplate(provider)) {
     provider = { ...provider, requestTemplate: normalizeRequestTemplate(provider.requestTemplate) };
   }
@@ -310,6 +313,10 @@ function isProviderConfig(value: unknown): value is ProviderConfig {
     return ["id", "label", "baseURL", "apiKey", "model", "systemPrompt"].every((key) =>
       typeof value[key] === "string"
     );
+  }
+
+  if (value.type === "gemini") {
+    return ["id", "label", "apiKey", "model", "systemPrompt"].every((key) => typeof value[key] === "string");
   }
 
   if (value.type === "http-template") {

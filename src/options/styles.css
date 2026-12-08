@@ -1076,6 +1076,20 @@ button.auto-translation-help-trigger:focus-visible { outline: 2px solid var(--wp
   white-space: nowrap;
 }
 
+@media (max-width: 420px) {
+  #providerForm[data-provider-id="gemini"] .model-toolbar {
+    grid-template-columns: 38px minmax(0, 1fr);
+  }
+
+  #providerForm[data-provider-id="gemini"] .model-toolbar select {
+    grid-column: 1 / -1;
+  }
+
+  #providerForm[data-provider-id="gemini"] .model-toolbar #test {
+    justify-self: start;
+  }
+}
+
 [data-role="provider-test-status"][hidden] {
   display: none;
 }

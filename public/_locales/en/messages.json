@@ -3044,6 +3044,27 @@
   "usesZhipuGlmChatCompletionsDefaultApiAddress": {
     "message": "Uses Zhipu GLM Chat Completions. Default API address: https://open.bigmodel.cn/api/paas/v4."
   },
+  "geminiThinkingMode": {
+    "message": "Thinking mode"
+  },
+  "geminiLowLatency": {
+    "message": "Low latency (default)"
+  },
+  "geminiModelDefault": {
+    "message": "Model default"
+  },
+  "geminiGetApiKey": {
+    "message": "Get an API key from Google AI Studio"
+  },
+  "geminiProjectRateLimits": {
+    "message": "Depends on the model and project tier."
+  },
+  "geminiPricing": {
+    "message": "Gemini API pricing"
+  },
+  "geminiRateLimits": {
+    "message": "Gemini API rate limits"
+  },
   "requestMethod": {
     "message": "Request method"
   },
