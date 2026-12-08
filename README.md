@@ -143,9 +143,12 @@ Chrome / Edge 若将 WuPage 限制在特定网站运行，请保留待译网站�
 | DeepL | DeepL API Key；按密钥自动选择官方 Free / Pro 地址，也可填写兼容接口地址 |
 | Index-Translate | 连接官方本地桥接或自行部署的 OpenAI 兼容服务，支持自定义模型和可选密钥 |
 | DeepSeek / Zhipu GLM | 对应平台的 API Key 和模型 |
+| Gemini (AI Studio) | Google AI Studio API Key。预选 `gemini-3.5-flash-lite`，支持切换或添加模型 |
 | OpenAI / Anthropic 兼容服务 | 自定义服务地址、模型、密钥和提示词；OpenAI 兼容服务可连接 Ollama 等本地接口 |
 | HTTP 模板 | 自定义请求地址、参数与响应路径 |
 | Firefox 本地翻译（实验） | 使用 Bergamot 引擎，Chrome / Edge 也可使用；需先下载或导入语言模型，准备完成后可离线翻译 |
+
+Gemini 预设使用 Google 官方兼容端点。填入 API Key 后可点击「测试服务」。默认的「低延迟」会按模型降低或关闭思考，也可切换为「模型默认」。[在 Google AI Studio 获取 API Key](https://aistudio.google.com/apikey)
 
 本地模型在该服务的设置中下载；离线安装可展开「网络不畅或离线安装」，保存所选方向的全部文件后点击「离线导入」。Chrome / Edge 请直接点击扩展页面中的文件链接；将原始链接复制到地址栏可能被 Mozilla 下载服务拒绝（HTTP 406），也可改用 Firefox 下载后导入。
 

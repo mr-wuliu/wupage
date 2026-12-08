@@ -103,6 +103,8 @@ describe("normalizeSettings", () => {
         chunkSize: 3200,
         concurrency: 5
       });
+    expect(settings.providers.find((provider) => provider.id === "gemini"))
+      .toMatchObject({ apiKey: "", model: "gemini-3.5-flash-lite", thinkingMode: "low-latency" });
     expect(settings.providers.map((provider) => provider.id)).toEqual([
       "microsoft-web-translate",
       "google-web-translate",
@@ -116,6 +118,7 @@ describe("normalizeSettings", () => {
       "openai-compatible",
       "deepseek",
       "zhipu-glm",
+      "gemini",
       "http-template",
       "firefox-local"
     ]);

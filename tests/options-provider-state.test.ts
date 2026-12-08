@@ -70,6 +70,39 @@ describe("options provider model and test state", () => {
       .toMatchObject({ baseURL: "https://api.example.test:8443/v1" });
   });
 
+  it("configures and tests Gemini with a fixed endpoint and model-dependent thinking", async () => {
+    const grant = vi.fn().mockResolvedValue(true);
+    Object.assign(chrome, { permissions: { request: grant } });
+    await mount();
+    await selectProvider("gemini");
+    const key = query<HTMLInputElement>("[data-field='apiKey']");
+    const model = query<HTMLSelectElement>("[data-field='model']");
+    const thinking = query<HTMLSelectElement>("[data-field='thinkingMode']");
+    const body = query<HTMLTextAreaElement>("[data-field='requestBodyTemplate']");
+    expect(key.type).toBe("password");
+    expect(document.querySelector("[data-field='baseURL']")).toBeNull();
+    expect(model.value).toBe("gemini-3.5-flash-lite");
+    expect(thinking.value).toBe("low-latency");
+    expect(JSON.parse(body.value).reasoning_effort).toBe("minimal");
+
+    model.value = "gemini-3.8-flash";
+    model.dispatchEvent(new Event("change", { bubbles: true }));
+    expect(JSON.parse(body.value).reasoning_effort).toBe("low");
+    thinking.value = "model-default";
+    thinking.dispatchEvent(new Event("change", { bubbles: true }));
+    expect(JSON.parse(body.value)).not.toHaveProperty("reasoning_effort");
+    key.value = "  gemini-test-key  ";
+    query<HTMLButtonElement>("#test").click();
+
+    await vi.waitFor(() => expect(testService).toHaveBeenCalledExactlyOnceWith("gemini"));
+    expect(grant).toHaveBeenCalledExactlyOnceWith({ origins: ["https://generativelanguage.googleapis.com:443/*"] });
+    expect(stored.providers.find(provider => provider.type === "gemini"))
+      .toMatchObject({ apiKey: "gemini-test-key", model: "gemini-3.8-flash", thinkingMode: "model-default" });
+    await selectProvider("deepseek");
+    await selectProvider("gemini");
+    expect(query<HTMLSelectElement>("[data-field='thinkingMode']").value).toBe("model-default");
+  });
+
   it("saves and restores DeepL and Index-Translate configuration without mixing their fields", async () => {
     await mount();
     await selectProvider("deepl");

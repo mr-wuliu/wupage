@@ -35,7 +35,7 @@ export function createProvider(config: ProviderConfig): TranslatorProvider {
     return new GoogleCloudTranslationProvider(config);
   }
   if (config.type === "deepl") return new DeepLProvider(config);
-  if (config.type === "openai-compatible" || config.type === "index-translate") return new OpenAICompatibleProvider(config);
+  if (config.type === "openai-compatible" || config.type === "index-translate" || config.type === "gemini") return new OpenAICompatibleProvider(config);
   if (config.type === "anthropic-compatible") return new AnthropicCompatibleProvider(config);
   if (config.type === "deepseek") return new DeepSeekProvider(config);
   if (config.type === "zhipu-glm") return new ZhipuGlmProvider(config);
