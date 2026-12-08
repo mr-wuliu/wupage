@@ -5,7 +5,7 @@ import { uiIconMarkup } from "./ui-icons";
 import { htmlFragment, setHtmlContent } from "./html";
 
 const pickers = new WeakMap<HTMLSelectElement, () => void>();
-let openPicker: { root: HTMLElement; close: (focus?: boolean) => void } | undefined;
+let openPicker: { root: HTMLElement; close: (focus?: boolean) => void; position: () => void } | undefined;
 let nextId = 0;
 let listeningForDismissal = false;
 
@@ -78,19 +78,17 @@ export function enhanceProviderSelect(select: HTMLSelectElement, providers: Prov
     }));
   };
   const choices = (): HTMLButtonElement[] => Array.from(list.querySelectorAll<HTMLButtonElement>("button:not(:disabled)"));
-  const open = (): void => {
-    openPicker?.close();
-    list.hidden = false;
-    list.showPopover?.();
+  const position = (): void => {
     const rect = trigger.getBoundingClientRect();
-    const below = window.innerHeight - rect.bottom - 8;
+    const { innerWidth, innerHeight } = window;
+    const below = innerHeight - rect.bottom - 8;
     const above = rect.top - 8;
     const upwards = below < 180 && above > below;
     const maxHeight = Math.max(80, Math.min(280, upwards ? above : below));
-    const left = Math.max(8, Math.min(rect.left, window.innerWidth - rect.width - 8));
+    const left = Math.max(8, Math.min(rect.left, innerWidth - rect.width - 8));
     for (const [key, value] of Object.entries({
       left: `${left}px`, width: `${rect.width}px`,
-      top: upwards ? "auto" : `${rect.bottom + 4}px`, bottom: upwards ? `${window.innerHeight - rect.top + 4}px` : "auto",
+      top: upwards ? "auto" : `${rect.bottom + 4}px`, bottom: upwards ? `${innerHeight - rect.top + 4}px` : "auto",
       "max-height": `${maxHeight}px`
     })) list.style.setProperty(key, value, "important");
     const menu = list.getBoundingClientRect();
@@ -99,8 +97,14 @@ export function enhanceProviderSelect(select: HTMLSelectElement, providers: Prov
     if (menu.width && Math.abs(offset) > 0.5) {
       list.style.setProperty("left", `${left - offset}px`, "important");
     }
+  };
+  const open = (): void => {
+    openPicker?.close();
+    list.hidden = false;
+    list.showPopover?.();
+    position();
     trigger.setAttribute("aria-expanded", "true");
-    openPicker = { root, close };
+    openPicker = { root, close, position };
     const selected = choices().find((button) => button.getAttribute("aria-selected") === "true") ?? choices()[0];
     selected?.focus();
     selected?.scrollIntoView?.({ block: "nearest" });
@@ -137,6 +141,11 @@ function listenForPickerDismissal(): void {
   document.addEventListener("scroll", (event) => {
     if (event.target instanceof Node && !openPicker?.root.contains(event.target)) openPicker?.close();
   }, true);
-  window.addEventListener("resize", () => openPicker?.close());
+  window.addEventListener("resize", () => {
+    if (!openPicker) return;
+    // Opening the list can resize Firefox's toolbar popup.
+    if (openPicker.root.isConnected) openPicker.position();
+    else openPicker.close();
+  });
   window.addEventListener("pagehide", () => openPicker?.close());
 }
