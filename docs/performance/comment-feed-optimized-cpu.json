@@ -1,0 +1,284 @@
+{
+  "date": "2026-12-07T17:25:47.088Z",
+  "scenario": "Diagnostic scrolling sample during active bilingual translation with 1000 mounted comments",
+  "browser": "Chrome",
+  "browserVersion": "158.0.8127.108",
+  "fixtureSha256": "6b09c0e8b90f7fcde2c3b283510439d0069e541b3d055242d590ebdd05dd854b",
+  "runnerSha256": "2f014a699ac3b7553355dba9147c63f1188728f9b6a11c4bec2815d24c43d47c",
+  "contentSha256": "d53b3811899f8c5cc86ce9dbd3fc0434109eee7ee520b75a3dd571d789f13c1c",
+  "profileFile": "1796664346611-1-active-1000.cpuprofile",
+  "profileSha256": "fe78d50ce951666e0c4db1a5b40206b8bac7200b2b6da0de6e8893c6dcfa0f2b",
+  "method": "CDP V8 CPU sampling, requested interval 1000 microseconds. Weights are timeDeltas rounded to milliseconds. Inclusive times can overlap. Each mapped function location counts at most once per stack. esbuild source maps were checked against the unprofiled content scripts after removing the mapping URL comment.",
+  "sampledMs": 7679,
+  "sampleCount": 5043,
+  "topSelfMs": [
+    [
+      "(idle)",
+      7012
+    ],
+    [
+      "(program)",
+      462
+    ],
+    [
+      "getBoundingClientRect",
+      20
+    ],
+    [
+      "(garbage collector)",
+      17
+    ],
+    [
+      "src/content/page-translation.ts:989",
+      12
+    ],
+    [
+      "closest",
+      10
+    ],
+    [
+      "openOrClosedShadowRoot",
+      9
+    ],
+    [
+      "getComputedStyle",
+      9
+    ],
+    [
+      "tick",
+      9
+    ],
+    [
+      "querySelectorAll",
+      9
+    ],
+    [
+      "src/content/list-viewport.ts:155",
+      7
+    ],
+    [
+      "src/content/content-policy.ts:14",
+      6
+    ],
+    [
+      "src/content/translation-context.ts:123",
+      5
+    ],
+    [
+      "src/shared/i18n.ts:28",
+      5
+    ],
+    [
+      "src/content/list-viewport.ts:143",
+      5
+    ],
+    [
+      "src/content/translation-context.ts:27",
+      5
+    ],
+    [
+      "src/content/page-translation.ts:820",
+      3
+    ],
+    [
+      "requestAnimationFrame",
+      3
+    ],
+    [
+      "nextNode",
+      3
+    ],
+    [
+      "src/content/content-policy.ts:41",
+      3
+    ],
+    [
+      "contains",
+      3
+    ],
+    [
+      "src/content/page-translation.ts:210",
+      3
+    ]
+  ],
+  "topInclusiveMs": [
+    [
+      "(root)",
+      7679
+    ],
+    [
+      "(idle)",
+      7012
+    ],
+    [
+      "(program)",
+      462
+    ],
+    [
+      "src/content/page-translation.ts:518",
+      68
+    ],
+    [
+      "src/content/page-translation.ts:707",
+      44
+    ],
+    [
+      "src/content/page-translation.ts:556",
+      41
+    ],
+    [
+      "nextNode",
+      41
+    ],
+    [
+      "src/content/page-translation.ts:961",
+      40
+    ],
+    [
+      "src/content/progressive-scan.ts:102",
+      40
+    ],
+    [
+      "src/content/translation-context.ts:27",
+      39
+    ],
+    [
+      "src/content/page-translation.ts:590",
+      39
+    ],
+    [
+      "src/content/progressive-scan.ts:80",
+      37
+    ],
+    [
+      "src/content/dom.ts:519",
+      37
+    ],
+    [
+      "src/content/dom.ts:513",
+      37
+    ],
+    [
+      "src/content/page-translation.ts:922",
+      37
+    ],
+    [
+      "src/content/dom.ts:974",
+      35
+    ],
+    [
+      "src/content/dom.ts:529",
+      35
+    ],
+    [
+      "src/content/page-translation.ts:810",
+      34
+    ],
+    [
+      "src/content/document-viewport.ts:56",
+      34
+    ],
+    [
+      "src/content/page-translation.ts:341",
+      31
+    ],
+    [
+      "src/content/page-translation.ts:688",
+      30
+    ],
+    [
+      "src/content/page-translation.ts:684",
+      30
+    ]
+  ],
+  "topStacks": [
+    [
+      "(idle) <- (root)",
+      7012
+    ],
+    [
+      "(program) <- (root)",
+      462
+    ],
+    [
+      "getBoundingClientRect <- src/content/list-viewport.ts:155 <- src/content/list-viewport.ts:94 <- (root)",
+      19
+    ],
+    [
+      "(garbage collector) <- (root)",
+      17
+    ],
+    [
+      "src/content/page-translation.ts:989 <- src/content/page-translation.ts:688 <- src/content/page-translation.ts:684 <- (root)",
+      12
+    ],
+    [
+      "tick <- (root)",
+      9
+    ],
+    [
+      "src/content/list-viewport.ts:155 <- src/content/list-viewport.ts:94 <- (root)",
+      7
+    ],
+    [
+      "querySelectorAll <- src/content/translation-context.ts:27 <- src/content/page-translation.ts:590 <- src/content/page-translation.ts:707 <- src/content/page-translation.ts:556 <- src/content/page-translation.ts:518 <- src/content/page-translation.ts:707",
+      5
+    ],
+    [
+      "src/content/list-viewport.ts:143 <- src/content/list-viewport.ts:111 <- src/content/list-viewport.ts:32 <- src/content/document-viewport.ts:78 <- src/content/document-viewport.ts:68 <- src/content/page-translation.ts:967 <- src/content/progressive-scan.ts:102",
+      5
+    ],
+    [
+      "openOrClosedShadowRoot <- src/shared/i18n.ts:28 <- src/shared/i18n.ts:130 <- src/shared/i18n.ts:141 <- src/content/floating.ts:1035 <- src/content/page-translation.ts:210 <- src/content/page-translation.ts:209",
+      5
+    ],
+    [
+      "src/content/content-policy.ts:14 <- src/content/translation-context.ts:123 <- src/content/translation-context.ts:123 <- src/content/translation-context.ts:33 <- src/content/translation-context.ts:42 <- nextNode <- src/content/translation-context.ts:27",
+      5
+    ],
+    [
+      "src/content/translation-context.ts:123 <- src/content/translation-context.ts:123 <- src/content/translation-context.ts:33 <- src/content/translation-context.ts:42 <- nextNode <- src/content/translation-context.ts:27 <- src/content/page-translation.ts:590",
+      4
+    ],
+    [
+      "src/content/page-translation.ts:820 <- src/content/page-translation.ts:322 <- (root)",
+      3
+    ],
+    [
+      "requestAnimationFrame <- tick <- (root)",
+      3
+    ],
+    [
+      "src/shared/i18n.ts:28 <- src/shared/i18n.ts:130 <- src/shared/i18n.ts:141 <- src/content/floating.ts:1035 <- src/content/page-translation.ts:210 <- src/content/page-translation.ts:209 <- src/content/page-translation.ts:518",
+      3
+    ],
+    [
+      "src/content/content-policy.ts:41 <- src/content/translation-context.ts:123 <- src/content/translation-context.ts:123 <- src/content/translation-context.ts:33 <- src/content/translation-context.ts:42 <- nextNode <- src/content/translation-context.ts:27",
+      3
+    ],
+    [
+      "src/content/translation-context.ts:27 <- src/content/page-translation.ts:590 <- src/content/page-translation.ts:707 <- src/content/page-translation.ts:556 <- src/content/page-translation.ts:518 <- src/content/page-translation.ts:707 <- (root)",
+      3
+    ],
+    [
+      "getComputedStyle <- src/content/dom.ts:1243 <- src/content/dom.ts:1079 <- src/content/page-translation.ts:698 <- src/content/page-translation.ts:989 <- src/content/page-translation.ts:688 <- src/content/page-translation.ts:684",
+      3
+    ],
+    [
+      "src/content/document-viewport.ts:56 <- (root)",
+      3
+    ],
+    [
+      "src/video/platforms.ts:50 <- src/content/video-subtitles.ts:147 <- src/content/video-subtitles.ts:90 <- (root)",
+      3
+    ],
+    [
+      "querySelectorAll <- src/content/dom-roots.ts:146 <- src/content/dom-roots.ts:145 <- src/content/dom.ts:956 <- src/content/floating.ts:1035 <- src/content/page-translation.ts:210 <- src/content/page-translation.ts:209",
+      2
+    ],
+    [
+      "closest <- src/content/dom.ts:2483 <- src/content/dom.ts:2427 <- src/content/dom.ts:2411 <- src/content/dom.ts:999 <- src/content/dom.ts:1017 <- nextNode",
+      2
+    ]
+  ]
+}

@@ -1,0 +1,284 @@
+{
+  "date": "2026-12-07T16:01:44.846Z",
+  "scenario": "Diagnostic scrolling sample during active bilingual translation with 1000 mounted comments",
+  "browser": "Chrome",
+  "browserVersion": "158.0.8127.108",
+  "fixtureSha256": "6b09c0e8b90f7fcde2c3b283510439d0069e541b3d055242d590ebdd05dd854b",
+  "runnerSha256": "2f014a699ac3b7553355dba9147c63f1188728f9b6a11c4bec2815d24c43d47c",
+  "contentSha256": "3ade17f0c7ff80fea9fdcf9ab5796181794a67be7750b39b9dbe7b053d9f433b",
+  "profileFile": "1796659304343-1-active-1000.cpuprofile",
+  "profileSha256": "67001e14891aafc69745ad8b388d53891b7f4636ecc0213cbccedbc43785f4f7",
+  "method": "CDP V8 CPU sampling, requested interval 1000 microseconds. Weights are timeDeltas rounded to milliseconds. Inclusive times can overlap. Each mapped function location counts at most once per stack. esbuild source maps were checked against the unprofiled content scripts after removing the mapping URL comment.",
+  "sampledMs": 15756,
+  "sampleCount": 10565,
+  "topSelfMs": [
+    [
+      "src/content/dom.ts:943",
+      1974
+    ],
+    [
+      "src/content/dom.ts:1833",
+      1842
+    ],
+    [
+      "getUILanguage",
+      1689
+    ],
+    [
+      "(idle)",
+      1577
+    ],
+    [
+      "closest",
+      912
+    ],
+    [
+      "(program)",
+      700
+    ],
+    [
+      "querySelectorAll",
+      644
+    ],
+    [
+      "(garbage collector)",
+      576
+    ],
+    [
+      "src/content/dom-roots.ts:36",
+      430
+    ],
+    [
+      "src/content/content-policy.ts:14",
+      389
+    ],
+    [
+      "getBoundingClientRect",
+      325
+    ],
+    [
+      "src/content/dom-roots.ts:55",
+      261
+    ],
+    [
+      "src/content/dom.ts:1856",
+      187
+    ],
+    [
+      "matches",
+      185
+    ],
+    [
+      "src/content/dom.ts:967",
+      178
+    ],
+    [
+      "src/content/text-flow.ts:69",
+      173
+    ],
+    [
+      "src/shared/extension-context.ts:2",
+      169
+    ],
+    [
+      "src/content/visibility.ts:124",
+      162
+    ],
+    [
+      "nextNode",
+      136
+    ],
+    [
+      "src/content/dom-roots.ts:73",
+      132
+    ],
+    [
+      "src/content/visibility.ts:80",
+      119
+    ],
+    [
+      "src/content/text-flow-sources.ts:68",
+      117
+    ]
+  ],
+  "topInclusiveMs": [
+    [
+      "(root)",
+      15756
+    ],
+    [
+      "src/content/progressive-scan.ts:102",
+      8570
+    ],
+    [
+      "src/content/dom.ts:519",
+      8171
+    ],
+    [
+      "src/content/dom.ts:943",
+      8167
+    ],
+    [
+      "src/content/page-translation.ts:752",
+      3393
+    ],
+    [
+      "src/content/dom.ts:558",
+      3125
+    ],
+    [
+      "src/content/dom.ts:570",
+      3095
+    ],
+    [
+      "src/content/page-translation.ts:674",
+      2348
+    ],
+    [
+      "src/content/dom-roots.ts:36",
+      2347
+    ],
+    [
+      "src/content/dom.ts:1833",
+      2035
+    ],
+    [
+      "src/content/dom.ts:1374",
+      2025
+    ],
+    [
+      "src/content/dom-roots.ts:68",
+      2005
+    ],
+    [
+      "src/content/dom-roots.ts:55",
+      1940
+    ],
+    [
+      "src/content/dom-roots.ts:47",
+      1916
+    ],
+    [
+      "getUILanguage",
+      1689
+    ],
+    [
+      "(idle)",
+      1577
+    ],
+    [
+      "src/content/page-translation.ts:739",
+      1534
+    ],
+    [
+      "src/content/page-translation.ts:733",
+      1534
+    ],
+    [
+      "src/content/visibility.ts:178",
+      1158
+    ],
+    [
+      "src/content/text-flow-sources.ts:68",
+      1110
+    ],
+    [
+      "src/content/page-translation.ts:446",
+      1093
+    ],
+    [
+      "src/content/dom.ts:2397",
+      928
+    ]
+  ],
+  "topStacks": [
+    [
+      "src/content/dom.ts:943 <- src/content/dom.ts:519 <- src/content/progressive-scan.ts:102 <- (root)",
+      1928
+    ],
+    [
+      "src/content/dom.ts:1833 <- src/content/dom.ts:943 <- src/content/dom.ts:519 <- src/content/progressive-scan.ts:102 <- (root)",
+      1818
+    ],
+    [
+      "(idle) <- (root)",
+      1577
+    ],
+    [
+      "getUILanguage <- src/content/dom-roots.ts:36 <- src/content/dom-roots.ts:47 <- src/content/dom-roots.ts:55 <- src/content/dom-roots.ts:68 <- src/content/dom.ts:570 <- src/content/dom.ts:558",
+      1129
+    ],
+    [
+      "(program) <- (root)",
+      700
+    ],
+    [
+      "(garbage collector) <- (root)",
+      576
+    ],
+    [
+      "querySelectorAll <- src/content/legacy-scientific.ts:18 <- src/content/legacy-scientific.ts:28 <- src/content/dom.ts:943 <- src/content/dom.ts:519 <- src/content/progressive-scan.ts:102 <- (root)",
+      529
+    ],
+    [
+      "src/content/dom-roots.ts:36 <- src/content/dom-roots.ts:47 <- src/content/dom-roots.ts:55 <- src/content/dom-roots.ts:68 <- src/content/dom.ts:570 <- src/content/dom.ts:558 <- src/content/page-translation.ts:752",
+      293
+    ],
+    [
+      "closest <- src/content/text-flow-sources.ts:23 <- src/content/text-flow-sources.ts:68 <- src/content/dom.ts:943 <- src/content/dom.ts:519 <- src/content/progressive-scan.ts:102 <- (root)",
+      247
+    ],
+    [
+      "getUILanguage <- src/content/dom-roots.ts:36 <- src/content/dom.ts:2963 <- src/content/dom.ts:2949 <- src/content/dom.ts:2945 <- src/content/dom.ts:2348 <- src/content/dom.ts:2332",
+      210
+    ],
+    [
+      "src/content/dom.ts:1856 <- src/content/dom.ts:1833 <- src/content/dom.ts:943 <- src/content/dom.ts:519 <- src/content/progressive-scan.ts:102 <- (root)",
+      182
+    ],
+    [
+      "getUILanguage <- src/content/dom-roots.ts:36 <- src/content/dom-roots.ts:119 <- src/content/dom-roots.ts:117 <- src/content/progressive-scan.ts:52 <- src/content/progressive-scan.ts:102 <- (root)",
+      179
+    ],
+    [
+      "src/content/dom.ts:967 <- src/content/dom.ts:943 <- src/content/dom.ts:519 <- src/content/progressive-scan.ts:102 <- (root)",
+      165
+    ],
+    [
+      "src/content/visibility.ts:124 <- src/content/visibility.ts:221 <- src/content/visibility.ts:157 <- src/content/visibility.ts:178 <- src/content/dom.ts:1374 <- src/content/dom.ts:943 <- src/content/dom.ts:519",
+      161
+    ],
+    [
+      "closest <- src/content/content-policy.ts:41 <- src/content/dom.ts:2397 <- src/content/dom.ts:570 <- src/content/dom.ts:558 <- src/content/page-translation.ts:752 <- src/content/page-translation.ts:674",
+      157
+    ],
+    [
+      "src/content/text-flow.ts:69 <- src/content/text-flow-sources.ts:68 <- src/content/dom.ts:943 <- src/content/dom.ts:519 <- src/content/progressive-scan.ts:102 <- (root)",
+      155
+    ],
+    [
+      "src/content/dom-roots.ts:55 <- src/content/dom-roots.ts:68 <- src/content/dom.ts:570 <- src/content/dom.ts:558 <- src/content/page-translation.ts:752 <- src/content/page-translation.ts:674 <- (root)",
+      147
+    ],
+    [
+      "src/content/content-policy.ts:14 <- src/content/content-policy.ts:30 <- src/content/dom.ts:2397 <- src/content/dom.ts:570 <- src/content/dom.ts:558 <- src/content/page-translation.ts:752 <- src/content/page-translation.ts:674",
+      129
+    ],
+    [
+      "closest <- src/content/content-policy.ts:41 <- src/content/dom.ts:2397 <- src/content/dom.ts:570 <- src/content/dom.ts:558 <- src/content/page-translation.ts:752 <- src/content/page-translation.ts:739",
+      123
+    ],
+    [
+      "src/content/content-policy.ts:14 <- src/content/content-policy.ts:30 <- src/content/dom.ts:2397 <- src/content/dom.ts:570 <- src/content/dom.ts:558 <- src/content/page-translation.ts:752 <- src/content/page-translation.ts:739",
+      120
+    ],
+    [
+      "getUILanguage <- src/content/dom-roots.ts:36 <- src/content/dom-roots.ts:47 <- src/content/dom-roots.ts:80 <- src/content/visibility.ts:64 <- src/content/visibility.ts:80 <- src/content/visibility.ts:87",
+      119
+    ],
+    [
+      "src/shared/extension-context.ts:2 <- src/content/dom-roots.ts:36 <- src/content/dom-roots.ts:47 <- src/content/dom-roots.ts:55 <- src/content/dom-roots.ts:68 <- src/content/dom.ts:570 <- src/content/dom.ts:558",
+      116
+    ]
+  ]
+}

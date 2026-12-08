@@ -7,14 +7,16 @@ import {
   collectAdditionalTextSegmentsProgressive,
   collectTextSegmentsProgressive,
   currentTranslationSegments,
+  detachedOutputId,
+  releaseDetachedScanRoots,
+  segmentIndex,
   takeHiddenScanRoots,
   takeUncoveredScanRoots,
-  hideTranslations,
   invalidateStaleSegments,
   isTranslationMutation,
   renderTranslationPlaceholders,
   renderTranslations,
-  restoreTranslations,
+  snapshotPageTranslations,
   setTranslationDisplayMode
 } from "./dom";
 import type { TextSegment } from "./dom";
@@ -25,28 +27,57 @@ import { ProviderError } from "../shared/errors";
 import { DocumentViewport, segmentViewportRect } from "./document-viewport";
 import { frameIsRendered } from "./frame-visibility";
 import { invalidatePendingDocumentTranslations } from "./translation-lifecycle";
-import { composedParent, isExtensionUi, mutationElement, onTranslationRoot, translationRoots } from "./dom-roots";
+import { composedContains, composedParent, isExtensionUi, mutationElement, onTranslationRoot, translationRoots } from "./dom-roots";
 import { configureElementRules, observedTranslationAttributes } from "./element-exclusions";
 import { elementRuleIdentity } from "../shared/element-exclusions";
 import { glossaryIdentity } from "../shared/glossary";
 import { isPortWatchCountdownValue } from "./content-policy";
 import { activeTranslationProvider } from "../shared/translation-identity";
 
-const VIEWPORT_MARGIN_RATIO = 0.75;
-const MIN_VIEWPORT_MARGIN = 240;
 const MAX_PAGE_CONCURRENCY = 2;
 const MAX_PROGRESSIVE_CHUNK_SIZE = 4000;
 const MAX_LLM_BATCH_ITEMS = 16;
 const VIEWPORT_DEBOUNCE_MS = 100;
 const DYNAMIC_CONTENT_DEBOUNCE_MS = 160;
+const SCROLL_WRITE_QUIET_MS = 190;
+const MAX_SCROLL_WRITE_WAIT_MS = 450;
 const PAINT_EVENTS = ["transitionend", "transitioncancel", "animationend", "animationcancel"];
 const TRANSLATION_OUTPUT_SELECTOR = ".wupage-translation,#wupage-translation-style,[data-wupage-video-style]";
 
-type SegmentStatus = "idle" | "queued" | "running" | "done" | "failed";
+type SegmentStatus = "idle" | "queued" | "running" | "ready" | "done" | "failed";
 
 interface SegmentEntry {
   segment: TextSegment;
   status: SegmentStatus;
+}
+
+// Progress is read by the toolbar and frame coordinator on every viewport
+// update. Keep its cost independent of how many paragraphs the page contains.
+class PageEntries extends Map<string, SegmentEntry> {
+  readonly counts = { idle: 0, queued: 0, running: 0, ready: 0, done: 0, failed: 0 };
+
+  add(segment: TextSegment): void {
+    if (this.has(segment.id)) return;
+    this.set(segment.id, { segment, status: "idle" });
+    this.counts.idle++;
+  }
+  setStatus(id: string, status: SegmentStatus): void {
+    const entry = this.get(id);
+    if (!entry || entry.status === status) return;
+    this.counts[entry.status]--;
+    entry.status = status;
+    this.counts[status]++;
+  }
+  override delete(id: string): boolean {
+    const entry = this.get(id);
+    if (!entry) return false;
+    this.counts[entry.status]--;
+    return super.delete(id);
+  }
+  override clear(): void {
+    super.clear();
+    for (const status of Object.keys(this.counts) as SegmentStatus[]) this.counts[status] = 0;
+  }
 }
 
 interface TranslationSession {
@@ -54,7 +85,7 @@ interface TranslationSession {
   pageUrl: string;
   translationIdentity: string;
   settings: ExtensionSettings;
-  entries: Map<string, SegmentEntry>;
+  entries: PageEntries;
   queue: TextSegment[][];
   activeCount: number;
   maxConcurrency: number;
@@ -71,10 +102,13 @@ interface TranslationSession {
   resolveInitial: (result: PageTranslationResult) => void;
   observer: MutationObserver;
   unobserveRoots?: () => void;
+  pruneRoots?: () => void;
+  removedSubtrees: boolean;
   viewport: DocumentViewport;
   initializing: boolean;
   dynamicRoots: Set<Element>;
   changedRoots: Set<Element>;
+  dirtyIds: Set<string>;
   dynamicTimer?: number;
   /**
    * What the pending viewport refresh has to look at. Scrolling only revisits
@@ -84,6 +118,18 @@ interface TranslationSession {
   scanController: AbortController;
   refreshRoots: Set<Element>;
   refreshTask?: Promise<void>;
+  placeholderTimers: Set<number>;
+  writes: PendingPageWrite[];
+  writeTimer?: number;
+  lastScrollAt?: number;
+}
+
+interface PendingPageWrite {
+  segments: TextSegment[];
+  data: TranslateBatchResponse;
+  queuedAt: number;
+  resolve: (accepted: Set<string>) => void;
+  reject: (error: unknown) => void;
 }
 
 type ViewportRescanScope = "hidden" | "full";
@@ -109,7 +155,7 @@ export interface PageTranslationState extends PageTranslationResult {
 
 let sessionCounter = 0;
 let activeSession: TranslationSession | null = null;
-let suspendedSession: TranslationSession | null = null;
+let savedPage: { pageUrl: string; translationIdentity: string; results: ReturnType<typeof snapshotPageTranslations> } | undefined;
 let viewportTimer: number | undefined;
 let currentDisplayMode: TranslationDisplayMode | undefined;
 // Bumped by every start and every teardown, so a scan that is still yielding
@@ -147,7 +193,7 @@ export function getLocalPageTranslationState(): PageTranslationState {
     return {
       ...getResult(session),
       active: true,
-      pending: session.initializing ? 1 : [...session.entries.values()].filter((entry) => entry.status === "queued" || entry.status === "running").length
+      pending: session.initializing ? 1 : session.entries.counts.queued + session.entries.counts.running + session.entries.counts.ready
     };
   }
   // The initial scan yields to the browser, so a start request is pending work
@@ -226,19 +272,12 @@ export function startPageTranslation(settings: ExtensionSettings, reuseResults =
 export async function startLocalPageTranslation(settings: ExtensionSettings, reuseResults = true): Promise<PageTranslationResult> {
   configureElementRules(settings);
   cancelPendingScan();
-  const saved = suspendedSession;
-  const canRestore = reuseResults && saved && saved.pageUrl === location.href
-    && saved.translationIdentity === getTranslationIdentity(settings);
+  const saved = reuseResults && savedPage?.pageUrl === location.href
+    && savedPage.translationIdentity === getTranslationIdentity(settings) ? savedPage : undefined;
   const epoch = ++sessionEpoch;
-  let entries = new Map<string, SegmentEntry>();
-  if (canRestore) {
-    handleDynamicContent(saved, saved.observer.takeRecords());
-    disconnectPageObserver(saved);
-    suspendedSession = null;
-    const stale = new Set(invalidateStaleSegments([...saved.changedRoots]));
-    entries = new Map([...saved.entries].filter(([id, entry]) => !stale.has(id) && entry.segment.element.isConnected)
-      .map(([id, entry]) => [id, { segment: entry.segment, status: entry.status === "done" ? "done" : "idle" }]));
-  } else clearPageTranslationState();
+  const entries = new PageEntries();
+  const reuse = new Map<string, string>();
+  clearPageTranslationState();
   const pending = { controller: new AbortController(), settings };
   pendingScan = pending;
   const prefetch = prefetchVisibleSegments(pending);
@@ -246,22 +285,34 @@ export async function startLocalPageTranslation(settings: ExtensionSettings, reu
   notifyTranslationState();
   try {
     const options = { signal: pending.controller.signal,
-      onSegments: prefetch.collect, onYield: prefetch.flush,
+      onSegments: (segments: TextSegment[]) => {
+        if (!saved) { prefetch.collect(segments); return; }
+        prefetch.collect(segments.filter(segment => {
+          const text = saved.results.lookup(segment);
+          if (text === undefined) return true;
+          reuse.set(segment.id, text);
+          return false;
+        }));
+      }, onYield: prefetch.flush,
       onPendingRoots: (roots: Element[]) => roots.forEach(root => pendingRoots.add(root)) };
-    const scanned = canRestore
-      ? await collectAdditionalTextSegmentsProgressive([document.body], settings.translateCodeComments, options)
-      : await collectTextSegmentsProgressive(settings.translateCodeComments, options);
+    const scanned = await collectTextSegmentsProgressive(settings.translateCodeComments, options, saved?.results.originalParagraphs);
     if (epoch !== sessionEpoch || pending.controller.signal.aborted) return { ...getLocalPageTranslationState(), cancelled: true };
     settings = pending.settings;
-    for (const segment of scanned) entries.set(segment.id, { segment, status: "idle" });
-    if (canRestore) preserveViewportPosition(() => restoreTranslations(settings.translationDisplayMode),
-      [...entries.values()].map(entry => entry.segment));
+    for (const segment of scanned) entries.add(segment);
+    if (reuse.size) {
+      const hits = scanned.filter(segment => reuse.has(segment.id));
+      preserveViewportPosition(() => {
+        for (const id of renderTranslations(hits.map(({ id }) => ({ id, text: reuse.get(id)! })), settings.translationDisplayMode)) {
+          entries.setStatus(id, "done");
+        }
+      }, hits);
+    }
   } finally {
     prefetch.close();
     if (pendingScan === pending) pendingScan = null;
   }
   currentDisplayMode = settings.translationDisplayMode;
-  const restored = [...entries.values()].filter((entry) => entry.status === "done").length;
+  const restored = entries.counts.done;
 
   let resolveInitial!: (result: PageTranslationResult) => void;
   const initialPromise = new Promise<PageTranslationResult>((resolve) => {
@@ -286,13 +337,17 @@ export async function startLocalPageTranslation(settings: ExtensionSettings, reu
     initialResolved: false,
     resolveInitial,
     observer,
+    removedSubtrees: false,
     viewport: new DocumentViewport(() => { if (isActive(session) && !session.initializing) scheduleNearbySegments(session); }),
     initializing: true,
     dynamicRoots: new Set(),
     changedRoots: new Set(),
+    dirtyIds: new Set(),
     viewportRescanScope: "hidden",
     scanController: new AbortController(),
-    refreshRoots: new Set()
+    refreshRoots: new Set(),
+    placeholderTimers: new Set(),
+    writes: []
   };
 
   activeSession = session;
@@ -305,11 +360,19 @@ export async function startLocalPageTranslation(settings: ExtensionSettings, reu
   const begin = () => {
     if (!isActive(session)) return;
     session.initializing = false;
-    for (const { segments, response } of prefetch.batches) {
+    handleDynamicContent(session, session.observer.takeRecords());
+    if (session.dynamicRoots.size || session.dirtyIds.size) refreshSegments(session, "none");
+    for (const { segments, response, painted } of prefetch.batches) {
       const current = segments.filter(segment => session.entries.get(segment.id)?.status === "idle");
       if (!current.length) continue;
+      if (painted?.mode === settings.translationDisplayMode && current.every(segment => painted.ids.has(segment.id))) {
+        for (const segment of current) session.entries.setStatus(segment.id, "done");
+        session.translated += current.length;
+        session.cached += Math.min(painted.cached, current.length);
+        continue;
+      }
       for (const segment of current) session.initialPending.add(segment.id);
-      preserveViewportPosition(() => renderTranslationPlaceholders(current), current);
+      showBatchPlaceholders(session, current);
       void runBatch(session, segments, response);
     }
     for (const root of pendingRoots) session.dynamicRoots.add(root);
@@ -317,8 +380,8 @@ export async function startLocalPageTranslation(settings: ExtensionSettings, reu
     scheduleNearbySegments(session, true);
     resolveInitialIfReady(session);
   };
-  if (session.viewport.deferred) {
-    session.viewport.update([...session.entries.values()].map(entry => entry.segment.element));
+  if (session.viewport.deferred && session.entries.size) {
+    for (const entry of session.entries.values()) session.viewport.add(entry.segment);
     void session.viewport.ready.then(begin);
   } else begin();
   return initialPromise;
@@ -335,8 +398,7 @@ function clearPageTranslationState(): void {
   cancelPendingScan();
   invalidatePendingDocumentTranslations();
   cancelActiveSession();
-  if (suspendedSession) disconnectPageObserver(suspendedSession);
-  suspendedSession = null;
+  savedPage = undefined;
   clearTranslations();
 }
 
@@ -354,18 +416,11 @@ export function hideLocalPageTranslation(explicitStop = true): void {
   if (stoppedScan) clearTranslations();
   invalidatePendingDocumentTranslations();
   const session = activeSession;
-  if (!session && suspendedSession) {
-    // Paragraph translation can add visible results while the page session is
-    // suspended. Hide those too, keeping the saved page results and observer.
-    preserveViewportPosition(hideTranslations, [...suspendedSession.entries.values()].map((entry) => entry.segment));
-    notifyTranslationState(explicitStop ? "stopped" : undefined);
-    return;
-  }
+  if (session) savedPage = { pageUrl: session.pageUrl, translationIdentity: session.translationIdentity,
+    results: snapshotPageTranslations() };
+  const segments = session ? [...session.entries.values()].map(entry => entry.segment) : [];
   cancelActiveSession();
-  if (suspendedSession) disconnectPageObserver(suspendedSession);
-  suspendedSession = session;
-  preserveViewportPosition(hideTranslations, session ? [...session.entries.values()].map((entry) => entry.segment) : []);
-  if (session) observePage(session);
+  preserveViewportPosition(clearTranslations, segments);
   notifyTranslationState(explicitStop ? "stopped" : undefined);
 }
 
@@ -400,6 +455,8 @@ function observePage(session: TranslationSession): void {
     }
     const root = element ?? document.body;
     if (!root || isExtensionOwned(root)) return;
+    segmentIndex.collectSubtree(root, session.dirtyIds);
+    segmentIndex.collectOwners(root, session.dirtyIds);
     session.dynamicRoots.add(root);
     for (const uncovered of takeUncoveredScanRoots([root])) session.dynamicRoots.add(uncovered);
     refreshSegments(session);
@@ -412,6 +469,20 @@ function observePage(session: TranslationSession): void {
   };
   for (const root of translationRoots()) observe(root);
   const unsubscribe = onTranslationRoot(observe);
+  session.pruneRoots = () => {
+    let removed = false;
+    for (const root of roots) {
+      if (root instanceof Document || root.host.isConnected) continue;
+      for (const event of events) root.removeEventListener(event, renderedStateChanged, true);
+      roots.delete(root);
+      removed = true;
+    }
+    if (!removed) return;
+    const outstanding = session.observer.takeRecords();
+    session.observer.disconnect();
+    for (const root of translationRoots()) observe(root);
+    handleDynamicContent(session, outstanding);
+  };
   session.unobserveRoots = () => {
     unsubscribe();
     for (const root of roots) for (const event of events) root.removeEventListener(event, renderedStateChanged, true);
@@ -422,6 +493,7 @@ function disconnectPageObserver(session: TranslationSession): void {
   session.observer.disconnect();
   session.unobserveRoots?.();
   session.unobserveRoots = undefined;
+  session.pruneRoots = undefined;
 }
 
 export function getPageTranslationDisplayMode(fallback: TranslationDisplayMode): TranslationDisplayMode {
@@ -437,7 +509,7 @@ export function setLocalPageTranslationDisplayMode(mode: TranslationDisplayMode)
   currentDisplayMode = mode;
   if (pendingScan) pendingScan.settings = { ...pendingScan.settings, translationDisplayMode: mode };
   const session = activeSession;
-  if (!session && suspendedSession) return;
+  if (!session && savedPage) return;
   if (session) session.settings = { ...session.settings, translationDisplayMode: mode };
   preserveViewportPosition(() => setTranslationDisplayMode(mode),
     session ? [...session.entries.values()].map((entry) => entry.segment) : []);
@@ -446,26 +518,25 @@ export function setLocalPageTranslationDisplayMode(mode: TranslationDisplayMode)
 function scheduleNearbySegments(session: TranslationSession, initial = false): void {
   if (!isActive(session) || session.providerPaused) return;
   if (session.initializing && !initial) return;
-  const entries = [...session.entries.values()];
-  // Only a deferred viewport (nested browsing context) needs the full ordered
-  // element list to look up reading neighbours, and only it observes anything.
-  if (session.viewport.deferred) session.viewport.update(entries.map(entry => entry.segment.element));
-  const nearby = entries
-    .filter((entry) => entry.status === "idle" || entry.status === "queued")
-    .map((entry) => ({ entry, priority: session.viewport.priority(entry.segment) ??
-      (window === window.top || typeof IntersectionObserver === "undefined" ? getViewportPriority(entry.segment) : null) }))
-    .filter((candidate): candidate is { entry: SegmentEntry; priority: number } => candidate.priority !== null)
-    .sort((left, right) => left.priority - right.priority);
+  const nearby: Array<{ entry: SegmentEntry; priority: number }> = [];
+  for (const id of session.viewport.candidateIds(session.entries.keys())) {
+    const entry = session.entries.get(id);
+    if (!entry || (entry.status !== "idle" && entry.status !== "queued")) continue;
+    const priority = session.viewport.priority(entry.segment);
+    if (priority !== null) nearby.push({ entry, priority });
+  }
+  nearby.sort((left, right) => left.priority - right.priority);
   const nearbyIds = new Set(nearby.map(({ entry }) => entry.segment.id));
 
-  for (const entry of session.entries.values()) {
-    if (entry.status !== "queued" || nearbyIds.has(entry.segment.id)) continue;
-    entry.status = "idle";
+  for (const segment of session.queue.flat()) {
+    const entry = session.entries.get(segment.id);
+    if (!entry || entry.status !== "queued" || nearbyIds.has(segment.id)) continue;
+    session.entries.setStatus(segment.id, "idle");
     settleInitialSegment(session, entry.segment.id);
   }
 
   for (const { entry } of nearby) {
-    if (entry.status === "idle") entry.status = "queued";
+    session.entries.setStatus(entry.segment.id, "queued");
     if (initial) session.initialPending.add(entry.segment.id);
   }
 
@@ -496,10 +567,24 @@ function pumpQueue(session: TranslationSession): void {
   // Every guard forces a layout, so batches that start together must share one
   // guard: rendering placeholders per batch multiplied the reflow cost by the
   // concurrency factor on long documents.
-  preserveViewportPosition(() => {
-    for (const segments of launches) renderTranslationPlaceholders(segments);
-  }, launches.flat());
+  showBatchPlaceholders(session, launches.flat());
   for (const segments of launches) void runBatch(session, segments);
+}
+
+function showBatchPlaceholders(session: TranslationSession, segments: TextSegment[]): void {
+  if (!session.viewport.hasLargeList) {
+    preserveViewportPosition(() => renderTranslationPlaceholders(segments), segments);
+    return;
+  }
+  // In a long normal-flow list a spinner can shift thousands of rows only to
+  // disappear on the next frame. Give fast providers a chance to paint once.
+  const timer = window.setTimeout(() => {
+    session.placeholderTimers.delete(timer);
+    if (!isActive(session)) return;
+    const waiting = segments.filter(({ id }) => session.entries.get(id)?.status === "running");
+    if (waiting.length) preserveViewportPosition(() => renderTranslationPlaceholders(waiting), waiting);
+  }, 180);
+  session.placeholderTimers.add(timer);
 }
 
 async function requestBatch(settings: ExtensionSettings, segments: TextSegment[]): Promise<TranslateBatchResponse> {
@@ -513,10 +598,22 @@ async function requestBatch(settings: ExtensionSettings, segments: TextSegment[]
   } satisfies RuntimeRequest);
 }
 
-// Overlap the first viewport requests with later scan slices. The DOM stays in
-// its source state until the scanner has reconciled mutations and retired IDs.
+interface PrefetchedBatch {
+  segments: TextSegment[];
+  response: Promise<TranslateBatchResponse>;
+  ready?: TranslateBatchResponse;
+  painted?: { ids: Set<string>; cached: number; mode: TranslationDisplayMode };
+}
+
+function completeResponse(data: TranslateBatchResponse, count: number): boolean {
+  return Array.isArray(data?.translations) && data.translations.length === count
+    && data.translations.every(text => typeof text === "string" && Boolean(text.trim()));
+}
+
+// A response can paint at a scan checkpoint while the tail of a long document
+// is still being indexed. Only the session that takes over credits the result.
 function prefetchVisibleSegments(pending: NonNullable<typeof pendingScan>) {
-  const batches: Array<{ segments: TextSegment[]; response: Promise<TranslateBatchResponse> }> = [];
+  const batches: PrefetchedBatch[] = [];
   const requested = new Set<string>();
   const targets = new Map<Element, TextSegment[]>();
   let slice: TextSegment[] = [];
@@ -533,9 +630,10 @@ function prefetchVisibleSegments(pending: NonNullable<typeof pendingScan>) {
       getProgressiveMaxItems(pending.settings)).slice(0, slots())) {
       batch.forEach(segment => requested.add(segment.id));
       const response = requestBatch(pending.settings, batch);
-      // The page session handles the result after scanning, including a fast rejection.
-      void response.catch(() => {});
-      batches.push({ segments: batch, response });
+      const entry: PrefetchedBatch = { segments: batch, response };
+      batches.push(entry);
+      // The normal batch path reports rejections once the session takes over.
+      void response.then(data => { entry.ready = data; }, () => {});
     }
     if (slots() <= 0) { observer?.disconnect(); targets.clear(); }
   };
@@ -546,7 +644,20 @@ function prefetchVisibleSegments(pending: NonNullable<typeof pendingScan>) {
   return {
     batches,
     collect(segments: TextSegment[]) { if (slots() > 0) for (const segment of segments) slice.push(segment); },
-    flush() {
+    flush(changed: ReadonlySet<Element>) {
+      for (const batch of batches) {
+        const data = batch.ready;
+        if (!data || batch.painted || !frameIsRendered()) continue;
+        batch.ready = undefined;
+        if (!completeResponse(data, batch.segments.length)) continue;
+        if ([...changed].some(root => batch.segments.some(({ element }) =>
+          composedContains(root, element) || composedContains(element, root)))) continue;
+        const mode = pending.settings.translationDisplayMode;
+        preserveViewportPosition(() => {
+          const ids = renderTranslations(batch.segments.map(({ id }, i) => ({ id, text: data.translations[i] })), mode);
+          batch.painted = { ids: new Set(ids), cached: data.cached, mode };
+        }, batch.segments);
+      }
       const found = slice;
       slice = [];
       if (!found.length) return;
@@ -564,42 +675,57 @@ function prefetchVisibleSegments(pending: NonNullable<typeof pendingScan>) {
   };
 }
 
+function schedulePageWrites(session: TranslationSession): void {
+  if (!session.writes.length) return;
+  window.clearTimeout(session.writeTimer);
+  const now = performance.now();
+  const due = session.lastScrollAt === undefined || !session.viewport.hasLargeList ? now
+    : Math.min(session.lastScrollAt + SCROLL_WRITE_QUIET_MS, session.writes[0].queuedAt + MAX_SCROLL_WRITE_WAIT_MS);
+  if (due > now) session.writeTimer = window.setTimeout(() => flushPageWrites(session), due - now);
+  else flushPageWrites(session);
+}
+
+function flushPageWrites(session: TranslationSession): void {
+  session.writeTimer = undefined;
+  const writes = session.writes.splice(0);
+  try {
+    // A virtual list can reuse a row while either the provider or a paint waits.
+    handleDynamicContent(session, session.observer.takeRecords());
+    if (session.dynamicRoots.size || session.dirtyIds.size) refreshSegments(session, "none");
+    const items = writes.flatMap(({ segments, data }) => segments.flatMap((segment, i) =>
+      session.entries.has(segment.id) ? [{ segment, id: segment.id, text: data.translations[i] }] : []));
+    const accepted = new Set<string>();
+    if (items.length) preserveViewportPosition(() => {
+      for (const id of renderTranslations(items, session.settings.translationDisplayMode)) accepted.add(id);
+    }, items.map(item => item.segment));
+    for (const write of writes) write.resolve(accepted);
+  } catch (error) {
+    for (const write of writes) write.reject(error);
+  }
+}
+
 async function runBatch(session: TranslationSession, segments: TextSegment[], prefetched?: Promise<TranslateBatchResponse>): Promise<void> {
   session.activeCount += 1;
-  segments.forEach((segment) => {
-    const entry = session.entries.get(segment.id);
-    if (entry) entry.status = "running";
-  });
+  segments.forEach(segment => session.entries.setStatus(segment.id, "running"));
 
   try {
     const data = await (prefetched ?? requestBatch(session.settings, segments));
     if (!isActive(session)) return;
-    // A response can arrive after a virtualized row has been reused.
-    handleDynamicContent(session, session.observer.takeRecords());
-    if (session.dynamicRoots.size || session.changedRoots.size) refreshSegments(session, "none");
-    const currentSegments = segments.filter((segment) => session.entries.has(segment.id));
-    if (data.translations.length !== segments.length
-      || data.translations.some((text) => typeof text !== "string" || !text.trim())) {
+    if (!completeResponse(data, segments.length)) {
       throw new Error(t("responseItemsMissing"));
     }
-
-    let accepted: string[] = [];
-    preserveViewportPosition(() => {
-      accepted = renderTranslations(
-        segments.map((segment, index) => ({
-          id: segment.id,
-          text: data.translations[index]
-        })).filter((entry) => session.entries.has(entry.id)),
-        session.settings.translationDisplayMode
-      );
-    }, segments);
-    const acceptedIds = new Set(accepted);
+    for (const segment of segments) session.entries.setStatus(segment.id, "ready");
+    const acceptedIds = await new Promise<Set<string>>((resolve, reject) => {
+      session.writes.push({ segments, data, queuedAt: performance.now(), resolve, reject });
+      schedulePageWrites(session);
+    });
+    if (!isActive(session)) return;
+    const currentSegments = segments.filter(segment => session.entries.has(segment.id));
     const acceptedCount = currentSegments.filter(segment => acceptedIds.has(segment.id)).length;
     session.cached += Math.min(data.cached, acceptedCount);
     session.translated += acceptedCount;
     currentSegments.forEach((segment) => {
-      const entry = session.entries.get(segment.id);
-      if (entry) entry.status = acceptedIds.has(segment.id) ? "done" : "failed";
+      session.entries.setStatus(segment.id, acceptedIds.has(segment.id) ? "done" : "failed");
       if (!acceptedIds.has(segment.id)) {
         session.failed++;
         session.firstError ??= t("thePageStructureOrTranslationMarkersChangedThe");
@@ -619,15 +745,12 @@ async function runBatch(session: TranslationSession, segments: TextSegment[], pr
         session.queue = [];
         for (const entry of session.entries.values()) {
           if (entry.status !== "queued") continue;
-          entry.status = "idle";
+          session.entries.setStatus(entry.segment.id, "idle");
           settleInitialSegment(session, entry.segment.id);
         }
       }
     }
-    segments.forEach((segment) => {
-      const entry = session.entries.get(segment.id);
-      if (entry) entry.status = "failed";
-    });
+    segments.forEach(segment => session.entries.setStatus(segment.id, "failed"));
   } finally {
     session.activeCount = Math.max(0, session.activeCount - 1);
     segments.forEach((segment) => settleInitialSegment(session, segment.id));
@@ -640,20 +763,33 @@ async function runBatch(session: TranslationSession, segments: TextSegment[], pr
 }
 
 function handleImageLoad(event: Event): void {
-  if (event.target instanceof HTMLImageElement) handleViewportChange();
+  if (activeSession && event.target instanceof HTMLImageElement) {
+    segmentIndex.collectSubtree(event.target, activeSession.dirtyIds);
+    handleViewportChange();
+  }
 }
 
-function handleViewportChange(): void {
+function handleViewportChange(event?: Event): void {
+  const session = activeSession;
+  if (session) {
+    session.viewport.viewportChanged();
+    if (event?.type === "scroll" && session.viewport.hasLargeList) {
+      session.lastScrollAt = performance.now();
+      schedulePageWrites(session);
+    }
+  }
   scheduleViewportRefresh("hidden");
 }
 
 function handleViewportResize(): void {
+  activeSession?.viewport.resize();
   scheduleViewportRefresh("full");
 }
 
 function handleOccluderPaint(event: Event): void {
   const session = activeSession;
   if (!session || !(event.target instanceof Element)) return;
+  session.viewport.viewportChanged();
   const uncovered = takeUncoveredScanRoots([event.target]);
   if (!uncovered.length) return;
   for (const root of uncovered) session.dynamicRoots.add(root);
@@ -682,7 +818,7 @@ function scheduleViewportRefresh(scope: ViewportRescanScope): void {
 }
 
 function handleDynamicContent(session: TranslationSession, mutations: MutationRecord[]): void {
-  if (!isActive(session) && suspendedSession !== session) return;
+  if (!isActive(session)) return;
   const visualChanges = new Set<Element>();
   for (const mutation of mutations) {
     if (isTranslationMutation(mutation)) continue;
@@ -690,50 +826,84 @@ function handleDynamicContent(session: TranslationSession, mutations: MutationRe
     if (!target || isExtensionOwned(target)) continue;
     if (mutation.type !== "attributes" && isPortWatchCountdownValue(target)) continue;
     if (mutation.type === "characterData") {
+      segmentIndex.collectSubtree(mutation.target, session.dirtyIds);
+      segmentIndex.collectOwners(target, session.dirtyIds);
       session.dynamicRoots.add(target);
-      if (suspendedSession === session) session.changedRoots.add(target);
       continue;
     }
     if (mutation.type === "attributes") {
       const root = mutation.target instanceof Element ? mutation.target : null;
       if (root && !isExtensionOwned(root)) {
         visualChanges.add(root);
+        segmentIndex.collectSubtree(root, session.dirtyIds);
+        segmentIndex.collectOwners(root, session.dirtyIds);
         session.dynamicRoots.add(root);
         const tree = root.getRootNode();
         if (tree instanceof ShadowRoot && (root.matches("slot") || root.querySelector("slot"))) {
           // Assigned light-DOM prose is outside the changed shadow subtree.
           // Revisit its host when a slot's painting ancestors change.
           visualChanges.add(tree.host);
+          segmentIndex.collectSubtree(tree.host, session.dirtyIds);
           session.dynamicRoots.add(tree.host);
         }
-        if (suspendedSession === session) session.changedRoots.add(root);
       }
       continue;
     }
-    const sourceChanged = [...mutation.addedNodes, ...mutation.removedNodes].some((node) =>
-      !(node instanceof Element && isExtensionOwned(node))
-    );
+    let sourceChanged = false, needsParent = false, spacingChanged = false;
+    for (const node of [...mutation.removedNodes, ...mutation.addedNodes]) {
+      const output = detachedOutputId(node);
+      if (output) session.dirtyIds.add(output);
+      if (node instanceof Element && isExtensionOwned(node)) continue;
+      if (!(node instanceof Element || node instanceof Text)) continue;
+      if (node instanceof Element && !node.isConnected) session.removedSubtrees = true;
+      segmentIndex.collectSubtree(node, session.dirtyIds);
+      sourceChanged = true;
+      // Text and inline children can join prose on either side. Independent
+      // rows can be collected without revisiting their list or older siblings.
+      if (node instanceof Text && !node.data.trim()) spacingChanged = true;
+      else if (!(node instanceof Element) || !isIndependentChild(node)) needsParent = true;
+      if (node instanceof Element && node.isConnected) session.dynamicRoots.add(node);
+    }
     if (sourceChanged) {
       visualChanges.add(target);
-      session.changedRoots.add(target);
-      session.dynamicRoots.add(target);
-    }
-    for (const node of mutation.addedNodes) {
-      const root = node.nodeType === Node.ELEMENT_NODE
-        ? node as Element
-        : node.parentElement;
-      if (!root || isExtensionOwned(root)) continue;
-      session.dynamicRoots.add(root);
+      const hasOwner = segmentIndex.collectOwners(target, session.dirtyIds);
+      if (spacingChanged && !needsParent) {
+        // Whitespace between pieces of a sentence belongs to that paragraph.
+        // Indentation around list items belongs to no translation unit.
+        needsParent = bordersInlineSource(mutation.previousSibling, true) || bordersInlineSource(mutation.nextSibling, false);
+      }
+      if (needsParent || hasOwner) {
+        segmentIndex.collectSubtree(target, session.dirtyIds);
+        session.changedRoots.add(target);
+        session.dynamicRoots.add(target);
+      }
     }
   }
   if (isActive(session)) {
     for (const root of takeUncoveredScanRoots([...visualChanges])) session.dynamicRoots.add(root);
   }
-  if (suspendedSession === session || !session.dynamicRoots.size || session.dynamicTimer !== undefined) return;
+  if ((!session.dynamicRoots.size && !session.dirtyIds.size && !session.removedSubtrees) || session.dynamicTimer !== undefined) return;
   session.dynamicTimer = window.setTimeout(() => {
     session.dynamicTimer = undefined;
     collectDynamicSegments(session);
   }, DYNAMIC_CONTENT_DEBOUNCE_MS);
+}
+
+function isIndependentChild(node: Element): boolean {
+  if (node.localName.includes("-")) return true;
+  return node.matches("li,tr,td,th,dt,dd,article,section,div,p,ul,ol,table,blockquote")
+    && !/^(inline|contents)$/u.test(getComputedStyle(node).display);
+}
+
+function bordersInlineSource(node: Node | null, previous: boolean): boolean {
+  for (; node; node = previous ? node.previousSibling : node.nextSibling) {
+    if (node instanceof Element) {
+      if (isExtensionOwned(node)) continue;
+      return !isIndependentChild(node);
+    }
+    if (node instanceof Text && node.data.trim()) return true;
+  }
+  return false;
 }
 
 function collectDynamicSegments(session: TranslationSession): void {
@@ -753,7 +923,7 @@ function refreshSegments(session: TranslationSession, scope: RescanScope = "chan
   if (!isActive(session)) return;
   const changed = [...session.changedRoots];
   const roots = [...session.dynamicRoots, ...changed];
-  const staleIds = invalidateStaleSegments(changed);
+  const staleIds = invalidateStaleSegments(changed, scope === "full" ? undefined : session.dirtyIds);
   session.changedRoots.clear();
   session.dynamicRoots.clear();
   // Invalidation stays synchronous so an arriving response cannot render a
@@ -761,8 +931,25 @@ function refreshSegments(session: TranslationSession, scope: RescanScope = "chan
   for (const id of staleIds) {
     const entry = session.entries.get(id);
     if (entry?.segment.element.isConnected) roots.push(entry.segment.element);
+    if (entry) session.viewport.remove(entry.segment);
     session.entries.delete(id);
     settleInitialSegment(session, id);
+  }
+  if (session.viewport.deferred) {
+    if (scope === "full" || session.dirtyIds.size) session.viewport.invalidateStyles();
+    const elements = new Set<Element>();
+    for (const id of scope === "full" ? session.entries.keys() : session.dirtyIds) {
+      const entry = session.entries.get(id);
+      if (entry) elements.add(entry.segment.element);
+    }
+    for (const element of elements) session.viewport.refresh(element, true);
+    session.viewport.viewportChanged();
+  }
+  session.dirtyIds.clear();
+  if (session.removedSubtrees) {
+    session.removedSubtrees = false;
+    releaseDetachedScanRoots();
+    session.pruneRoots?.();
   }
   if (scope === "full") roots.push(document.body);
   // Take one snapshot of all candidates. Time slicing completes the snapshot
@@ -780,7 +967,9 @@ function refreshSegments(session: TranslationSession, scope: RescanScope = "chan
         onSegments: segments => {
           if (!isActive(session)) return;
           for (const segment of segments) {
-            if (!session.entries.has(segment.id)) session.entries.set(segment.id, { segment, status: "idle" });
+            if (session.entries.has(segment.id)) continue;
+            session.entries.add(segment);
+            session.viewport.add(segment);
           }
         }
       });
@@ -803,10 +992,12 @@ function preserveViewportPosition(mutate: () => void, segments: TextSegment[] = 
   // An inner scroll container (mail pane, document panel) can drift even while
   // the window itself sits at its origin, so the ancestor walk is required.
   const containers = new Map<Element, { left: number; top: number }>();
+  const visited = new Set<Element>();
   for (const segment of segments) {
     let ancestor: Element | null = segment.element;
-    while (ancestor && ancestor !== document.scrollingElement) {
-      if (!containers.has(ancestor) && (ancestor.scrollTop || ancestor.scrollLeft)) {
+    while (ancestor && ancestor !== document.scrollingElement && !visited.has(ancestor)) {
+      visited.add(ancestor);
+      if (ancestor.scrollTop || ancestor.scrollLeft) {
         containers.set(ancestor, { left: ancestor.scrollLeft, top: ancestor.scrollTop });
       }
       ancestor = composedParent(ancestor);
@@ -824,18 +1015,6 @@ function preserveViewportPosition(mutate: () => void, segments: TextSegment[] = 
   if (window.scrollX !== left || window.scrollY !== top) {
     window.scrollTo(left, top);
   }
-}
-
-function getViewportPriority(segment: TextSegment): number | null {
-  const rect = segmentViewportRect(segment);
-  if (!rect) return null;
-  const viewportHeight = Math.max(1, window.innerHeight);
-  const margin = Math.max(MIN_VIEWPORT_MARGIN, viewportHeight * VIEWPORT_MARGIN_RATIO);
-  if (rect.bottom < -margin || rect.top > viewportHeight + margin) return null;
-  if (rect.bottom >= 0 && rect.top <= viewportHeight) return Math.max(0, rect.top);
-  return rect.bottom < 0
-    ? viewportHeight + Math.abs(rect.bottom)
-    : viewportHeight + Math.max(0, rect.top - viewportHeight);
 }
 
 function groupSegments(segments: TextSegment[], maxChars: number, maxItems: number): TextSegment[][] {
@@ -898,6 +1077,10 @@ function cancelActiveSession(): void {
   for (const event of PAINT_EVENTS) document.removeEventListener(event, handleOccluderPaint, true);
   if (!session) return;
   session.scanController.abort();
+  window.clearTimeout(session.writeTimer);
+  for (const write of session.writes.splice(0)) write.resolve(new Set());
+  for (const timer of session.placeholderTimers) window.clearTimeout(timer);
+  session.placeholderTimers.clear();
   session.refreshRoots.clear();
   disconnectPageObserver(session);
   session.viewport.disconnect();
@@ -912,6 +1095,8 @@ function cancelActiveSession(): void {
     session.initialResolved = true;
     session.resolveInitial(getResult(session));
   }
+  session.entries.clear();
+  session.queue = [];
 }
 
 function isActive(session: TranslationSession): boolean {
@@ -926,6 +1111,6 @@ function getResult(session: TranslationSession): PageTranslationResult {
     error: session.firstError,
     ...(session.firstErrorCode ? { errorCode: session.firstErrorCode } : {}),
     ...(session.retryAt === undefined ? {} : { retryAt: session.retryAt }),
-    remaining: [...session.entries.values()].filter((entry) => entry.status === "idle").length
+    remaining: session.entries.counts.idle
   };
 }

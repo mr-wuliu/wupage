@@ -16,7 +16,7 @@ import {
   clearTextFlowSources, isTextFlowMutation,
   materializeTextFlow, prepareTextFlowParagraphs
 } from "./text-flow-sources";
-import { TEXT_FLOW_SOURCE_SELECTOR, TextFlowSnapshot } from "./text-flow";
+import { HEADING_SELECTOR, TEXT_FLOW_SOURCE_SELECTOR, TextFlowSnapshot } from "./text-flow";
 import {
   clearLegacyScientificParagraphs, isLegacyScientificEquation, isLegacyScientificProseBlock,
   isScientificCitation, isScientificMathImage, legacyScientificProseBlock, prepareLegacyScientificParagraphs
@@ -30,6 +30,7 @@ import { componentShadowRoot, composedContains, composedParent, projectedSlot, q
   sameTranslationNodePath, textContainer, translationNodePath } from "./dom-roots";
 import { constrainTranslationOwner, translationOwner } from "./translation-boundaries";
 import { InlineTranslationPlan } from "./inline-translation";
+import { SegmentIndex } from "./segment-index";
 import { injectContentStyles } from "./styles";
 import { isSteamContentCard, steamItemTitle, steamTextBlock } from "./steam-content";
 import { containsElementRuleBoundary, forcedTextRoot } from "./element-exclusions";
@@ -221,7 +222,6 @@ const NAVIGATION_CONTAINER_SELECTOR = [
   "[task-menu]",
   KNOWN_COMPACT_NAV_SELECTOR
 ].join(",");
-const HEADING_SELECTOR = "h1,h2,h3,h4,h5,h6";
 const COMPACT_CONTROL_SELECTOR = "button,a,[role='button'],[role='tab'],[role='menuitem'],"
   + "[role='menuitemradio'],[role='menuitemcheckbox'],[role='option']";
 const DOCUMENT_SEMANTIC_REGION_SELECTOR = [
@@ -269,10 +269,24 @@ const CODE_SELECTOR = "pre, code, .highlight, .example-wrap, .blob-code, .react-
 const CODE_COMMENT_TARGET_SELECTOR = ".react-code-text, .blob-code, pre, code, .highlight";
 const IMMUTABLE_INLINE_SELECTOR = "[translate='no' i],.notranslate,math";
 
-let trackedNodes: TrackedNode[] = [];
+const trackedNodes = new Set<TrackedNode>();
 let trackedByText = new WeakMap<Text, TrackedNode>();
 type TranslationBinding = TrackedNode | TrackedGroup | TrackedAttribute | TrackedImageText;
 const bindingsById = new Map<string, TranslationBinding>();
+export let segmentIndex = new SegmentIndex();
+const outputIds = new WeakMap<Node, string>();
+
+function indexBinding(segment: TextSegment): void {
+  const binding = bindingsById.get(segment.id);
+  if (!binding) return;
+  const origin = "nodes" in binding ? binding.nodes[0] : binding;
+  segmentIndex.add(segment.id, segment.element, origin.sourcePath);
+}
+
+export function detachedOutputId(node: Node): string | undefined {
+  const id = outputIds.get(node);
+  return id && renderedById.get(id) === node && !node.isConnected ? id : undefined;
+}
 const pendingById = new Map<string, HTMLElement>();
 function trackTextNodes(...nodes: TrackedNode[]): void {
   for (const node of nodes) {
@@ -280,14 +294,15 @@ function trackTextNodes(...nodes: TrackedNode[]): void {
     node.forceRoot = forcedTextRoot(node.sourceParent) ?? undefined;
     trackedByText.set(node.node, node);
     bindingsById.set(node.id, node);
-    trackedNodes.push(node);
+    trackedNodes.add(node);
   }
 }
-let trackedGroups: TrackedGroup[] = [];
-let trackedAttributes: TrackedAttribute[] = [];
-let trackedImageTexts: TrackedImageText[] = [];
+const trackedGroups = new Set<TrackedGroup>();
+const trackedAttributes = new Set<TrackedAttribute>();
+const trackedImageTexts = new Set<TrackedImageText>();
+let trackedElementSources = new WeakSet<Element>();
 function trackGroup(group: TrackedGroup): void {
-  trackedGroups.push(group);
+  trackedGroups.add(group);
   for (const node of group.nodes) bindingsById.delete(node.id);
   bindingsById.set(group.id, group);
 }
@@ -475,15 +490,7 @@ export function collectParagraphTextSegments(
 ): TextSegment[] {
   const restored = findRestoredParagraph(element);
   if (restored) restoredParagraphText?.delete(restored);
-  trackedNodes = trackedNodes.filter((tracked) => !element.contains(tracked.node));
-  trackedGroups = trackedGroups.filter((group) => !group.nodes.some((tracked) => element.contains(tracked.node)));
-  trackedAttributes = trackedAttributes.filter((tracked) =>
-    tracked.element !== element && !element.contains(tracked.element)
-  );
-  trackedImageTexts = trackedImageTexts.filter((tracked) =>
-    tracked.image !== element && !element.contains(tracked.image)
-  );
-  pruneTranslationResults();
+  discardBindingsIn(element);
   const segments = collectTextSegmentsFromRoot(element, translateCodeComments);
   for (const { id } of segments) paragraphSegmentIds.add(id);
   return segments;
@@ -491,10 +498,12 @@ export function collectParagraphTextSegments(
 
 export async function collectTextSegmentsProgressive(
   translateCodeComments = true,
-  options: ProgressiveScanOptions = {}
+  options: ProgressiveScanOptions = {},
+  originalParagraphs?: WeakMap<Element, string>
 ): Promise<TextSegment[]> {
   if (options.signal?.aborted) return [];
   clearNodeTracking();
+  restoredParagraphText = originalParagraphs;
   if (!document.body) return [];
   prepareLegacyScientificParagraphs(document.body);
   return scanTrackedTextRoots([document.body], translateCodeComments, options, true);
@@ -554,19 +563,34 @@ export function takeHiddenScanRoots(limit = HIDDEN_SCAN_ROOT_BATCH): Element[] {
   return roots;
 }
 
+export function releaseDetachedScanRoots(): void {
+  for (const root of hiddenScanRoots) if (!root.isConnected) hiddenScanRoots.delete(root);
+  for (const root of occluders) if (!root.isConnected) occluders.delete(root);
+  if (hiddenScanOverflowRoot && !hiddenScanOverflowRoot.isConnected) hiddenScanOverflowRoot = null;
+  clearTextFlowSources(true);
+  clearLegacyScientificParagraphs(true);
+}
+
 // Applications may reuse a text node or discard our rendered output. Release
 // its tracking so the next scan can translate the current source again.
-export function invalidateStaleSegments(changedRoots: Element[] = []): string[] {
+export function invalidateStaleSegments(changedRoots: Element[] = [], candidates?: Set<string>): string[] {
+  if (candidates?.size === 0) return [];
+  const batch = candidates && batchBindings(candidates);
+  const groups = batch?.groups ?? trackedGroups;
+  const nodes = batch ? [...batch.nodes, ...batch.groups.flatMap(group => group.nodes)] : trackedNodes;
   const stale = new Set<string>();
-  for (const [id, plan] of inlinePlans) if (!plan.isCurrent()) stale.add(id);
-  for (const [id, tokens] of protectedTokensById) {
-    if (tokens.some(token => !isProtectedSourceCurrent(token))) stale.add(id);
+  for (const id of candidates ?? inlinePlans.keys()) {
+    const plan = inlinePlans.get(id);
+    if (plan && !plan.isCurrent()) stale.add(id);
   }
-  const recovered = recoverRewrittenReplacementSegments();
+  for (const id of candidates ?? protectedTokensById.keys()) {
+    if (protectedTokensById.get(id)?.some(token => !isProtectedSourceCurrent(token))) stale.add(id);
+  }
+  const recovered = recoverRewrittenReplacementSegments(candidates);
   // The host may move an intact source or add another control beside it. Its
   // text nodes can remain unchanged even though our isolated layout is unsafe.
-  for (const id of stableReplacementsById.keys()) {
-    if (!recovered.has(id)) stale.add(id);
+  for (const id of candidates ?? stableReplacementsById.keys()) {
+    if (stableReplacementsById.has(id) && !recovered.has(id)) stale.add(id);
   }
   const changed = (tracked: TrackedNode): boolean => !tracked.node.isConnected
     || textContainer(tracked.node) !== tracked.sourceParent
@@ -574,15 +598,16 @@ export function invalidateStaleSegments(changedRoots: Element[] = []): string[] 
     || translationOwner(tracked.sourceParent) !== (tracked.sourceOwner ?? null)
     || !isTextPolicyCurrent(tracked)
     || tracked.node.data !== (tracked.replaced ? tracked.replacementValue ?? "" : tracked.sourceValue);
-  for (const tracked of trackedNodes) {
+  for (const tracked of nodes) {
     if (recovered.has(tracked.id)) continue;
     if (changed(tracked) || changedRoots.includes(tracked.sourceParent)) stale.add(tracked.id);
   }
-  for (const [id, output] of renderedById) {
-    if (!output.isConnected) stale.add(id);
+  for (const id of candidates ?? renderedById.keys()) {
+    const output = renderedById.get(id);
+    if (output && !output.isConnected) stale.add(id);
   }
   const currentFlows = new TextFlowSnapshot();
-  for (const group of trackedGroups) {
+  for (const group of groups) {
     if (recovered.has(group.id)) continue;
     if (!group.block.isConnected || group.nodes.some((node) => !group.block.contains(node.node))
       || (group.flow && !currentFlows.isWhole(group.block, true))
@@ -592,8 +617,8 @@ export function invalidateStaleSegments(changedRoots: Element[] = []): string[] 
       group.nodes.forEach((node) => stale.add(node.id));
     }
   }
-  for (const tracked of trackedAttributes) {
-    if (!tracked.element.isConnected
+  for (const tracked of batch?.attributes ?? trackedAttributes) {
+    if (stale.has(tracked.id) || !tracked.element.isConnected
       || !sameTranslationNodePath(tracked.element, tracked.sourcePath)
       || isTranslationOptedOut(tracked.element)
       || tracked.element.getAttribute(tracked.name) !== (tracked.translatedValue ?? tracked.sourceValue)) {
@@ -602,9 +627,11 @@ export function invalidateStaleSegments(changedRoots: Element[] = []): string[] 
         tracked.element.setAttribute(tracked.name, tracked.sourceValue);
       }
       tracked.element.removeAttribute(TRANSLATED_ATTR);
+      trackedAttributes.delete(tracked);
+      trackedElementSources.delete(tracked.element);
     }
   }
-  for (const tracked of trackedImageTexts) {
+  for (const tracked of batch?.images ?? trackedImageTexts) {
     const anchor = tracked.image.closest("picture") ?? tracked.image;
     const output = renderedById.get(tracked.id);
     if (!tracked.image.isConnected || tracked.image.getAttribute("alt") !== tracked.sourceValue
@@ -619,21 +646,26 @@ export function invalidateStaleSegments(changedRoots: Element[] = []): string[] 
       restoreImageTextSource(tracked);
       tracked.image.removeAttribute(TRANSLATED_ATTR);
       tracked.image.removeAttribute(TARGET_ATTR);
+      trackedImageTexts.delete(tracked);
+      trackedElementSources.delete(tracked.image);
     }
   }
+  if (!stale.size) return [];
   for (const id of stale) inlinePlans.get(id)?.restore();
-  for (const tracked of trackedNodes) {
+  for (const tracked of nodes) {
     if (!stale.has(tracked.id)) continue;
     // Never overwrite a new value supplied by the host application.
     if (tracked.replaced && tracked.node.data === (tracked.replacementValue ?? "")) tracked.node.data = tracked.sourceValue;
     tracked.replaced = false;
     tracked.replacementValue = undefined;
     if (trackedByText.get(tracked.node) === tracked) trackedByText.delete(tracked.node);
+    trackedNodes.delete(tracked);
   }
-  for (const group of trackedGroups) {
-    if (stale.has(group.id)) restoreGroupedSource(group);
+  for (const group of groups) {
+    if (stale.has(group.id)) { restoreGroupedSource(group); trackedGroups.delete(group); }
   }
   for (const id of stale) {
+    segmentIndex.remove(id);
     inlinePlans.delete(id);
     preparedIds.delete(id);
     restoreStableReplacement(id);
@@ -650,10 +682,6 @@ export function invalidateStaleSegments(changedRoots: Element[] = []): string[] 
     translatedTextById.delete(id);
     segmentsShowingOriginal.delete(id);
   }
-  trackedNodes = trackedNodes.filter((node) => !stale.has(node.id));
-  trackedGroups = trackedGroups.filter((group) => !stale.has(group.id));
-  trackedAttributes = trackedAttributes.filter((attribute) => !stale.has(attribute.id));
-  trackedImageTexts = trackedImageTexts.filter((tracked) => !stale.has(tracked.id));
   return [...stale];
 }
 
@@ -696,11 +724,12 @@ function directSourceTextNodes(source: Element): Text[] {
 
 // A resize-driven host can restore or rebuild its text after replacement clears
 // it. Preserve the logical result and stop editing the host's measured contents.
-function recoverRewrittenReplacementSegments(): Set<string> {
+function recoverRewrittenReplacementSegments(candidates?: Set<string>): Set<string> {
   const recovered = new Set<string>();
   // Rebinding can replace an entry in renderedById during this pass.
-  for (const [id, output] of [...renderedById]) {
-    if (output instanceof Text || output.getAttribute("data-wupage-display-mode") !== "replace") continue;
+  for (const id of candidates ?? [...renderedById.keys()]) {
+    const output = renderedById.get(id);
+    if (!output || output instanceof Text || output.getAttribute("data-wupage-display-mode") !== "replace") continue;
     const binding = bindingsById.get(id);
     if (!binding || !("nodes" in binding || "node" in binding)) continue;
     const group = "nodes" in binding ? binding : undefined;
@@ -729,13 +758,14 @@ function recoverRewrittenReplacementSegments(): Set<string> {
         id, node, mode: oldNodes[0].mode, sourceValue: node.data, sourceParent: source,
         sourcePath: translationNodePath(node)
       }));
-      const old = new Set(oldNodes);
-      trackedNodes = trackedNodes.filter((node) => !old.has(node));
+      for (const entry of oldNodes) { trackedByText.delete(entry.node); trackedNodes.delete(entry); }
       trackTextNodes(...rebound);
       if (group) { group.nodes = rebound; bindingsById.set(id, group); }
       else if (rebound.length > 1) {
         trackGroup({ id, nodes: rebound, block: source, mode: rebound[0].mode });
       }
+      segmentIndex.remove(id);
+      indexBinding({ id, text, element: group?.block ?? source });
     }
     recovered.add(id);
     if (output?.isConnected) {
@@ -876,10 +906,10 @@ export function clearTranslationsIn(element: Element, { keepOriginal = false } =
     // The progressive scanner skips tracked source nodes. Keep their bindings
     // so a rescan or a late result cannot undo an explicit restore.
     const affected = new Set([
-      ...trackedNodes.filter(tracked => composedContains(element, tracked.node)).map(tracked => tracked.id),
-      ...trackedGroups.filter(group => group.nodes.some(tracked => composedContains(element, tracked.node))).map(group => group.id),
-      ...trackedAttributes.filter(tracked => composedContains(element, tracked.element)).map(tracked => tracked.id),
-      ...trackedImageTexts.filter(tracked => composedContains(element, tracked.image)).map(tracked => tracked.id)
+      ...[...trackedNodes].filter(tracked => composedContains(element, tracked.node)).map(tracked => tracked.id),
+      ...[...trackedGroups].filter(group => group.nodes.some(tracked => composedContains(element, tracked.node))).map(group => group.id),
+      ...[...trackedAttributes].filter(tracked => composedContains(element, tracked.element)).map(tracked => tracked.id),
+      ...[...trackedImageTexts].filter(tracked => composedContains(element, tracked.image)).map(tracked => tracked.id)
     ]);
     for (const id of affected) {
       segmentsShowingOriginal.add(id);
@@ -892,14 +922,14 @@ export function clearTranslationsIn(element: Element, { keepOriginal = false } =
     if (source) (restoredParagraphText ??= new WeakMap()).set(element, source);
     return;
   }
-  trackedNodes = trackedNodes.filter((tracked) => !element.contains(tracked.node));
-  trackedGroups = trackedGroups.filter((group) => !group.nodes.some((tracked) => element.contains(tracked.node)));
-  trackedAttributes = trackedAttributes.filter((tracked) =>
-    tracked.element !== element && !element.contains(tracked.element)
-  );
-  trackedImageTexts = trackedImageTexts.filter((tracked) =>
-    tracked.image !== element && !element.contains(tracked.image)
-  );
+  discardBindingsIn(element);
+}
+
+function discardBindingsIn(element: Element): void {
+  for (const node of trackedNodes) if (element.contains(node.node)) trackedNodes.delete(node);
+  for (const group of trackedGroups) if (group.nodes.some(node => element.contains(node.node))) trackedGroups.delete(group);
+  for (const attr of trackedAttributes) if (element.contains(attr.element)) trackedAttributes.delete(attr);
+  for (const image of trackedImageTexts) if (element.contains(image.image)) trackedImageTexts.delete(image);
   pruneTranslationResults();
 }
 
@@ -965,10 +995,9 @@ function collectTextSegmentsFromRoot(
   }
   prepareTextFlowParagraphs(root, directTextOnly);
   textFlows = new TextFlowSnapshot();
-  const alreadyTracked = new Set(trackedNodes.map((tracked) => tracked.node));
   const visibility = createRenderVisibilitySnapshot(noteOccluders);
   const acceptsText = (text: Text): boolean => {
-    if (!NON_BLANK_TEXT.test(text.data) || alreadyTracked.has(text)) return false;
+    if (!NON_BLANK_TEXT.test(text.data) || trackedByText.has(text)) return false;
     const parent = textContainer(text);
     if (!parent || shouldSkipElement(parent, true, visibility)
       || (!forcedTextRoot(parent) && isStructuredListMetadata(parent))) return false;
@@ -1022,6 +1051,7 @@ function collectTextSegmentsFromRoot(
   const imageTextSegments = directTextOnly ? [] : collectImageTextSegments(root, visibility);
   const collectedSegments = [...groupedSegments, ...attributeSegments, ...imageTextSegments];
   collectedSegments.forEach((segment) => {
+    indexBinding(segment);
     Object.defineProperty(segment, "requestText", { get: () => {
       if (!preparedIds.has(segment.id)) {
         // Resolve protected tokens before deciding whether the entire inline
@@ -1303,10 +1333,10 @@ export function hideTranslations(): void {
   // global stop must restore those rows too, before tracking can be discarded.
   for (const output of renderedById.values()) if (output instanceof Element) output.remove();
   const detached = new Set<Node>([
-    ...trackedNodes.map(tracked => tracked.node.getRootNode()),
-    ...trackedGroups.map(group => group.block.getRootNode()),
-    ...trackedAttributes.map(tracked => tracked.element.getRootNode()),
-    ...trackedImageTexts.map(tracked => tracked.image.getRootNode())
+    ...[...trackedNodes].map(tracked => tracked.node.getRootNode()),
+    ...[...trackedGroups].map(group => group.block.getRootNode()),
+    ...[...trackedAttributes].map(tracked => tracked.element.getRootNode()),
+    ...[...trackedImageTexts].map(tracked => tracked.image.getRootNode())
   ]);
   for (const root of detached) {
     if (root === document || root.isConnected || !(root instanceof Element || root instanceof DocumentFragment)) continue;
@@ -1323,6 +1353,52 @@ export function restoreTranslations(displayMode: TranslationDisplayMode): void {
   renderTranslations([...translatedTextById].map(([id, text]) => ({ id, text })), displayMode);
 }
 
+// Keep only plain results while the page is showing the original. A weak key
+// distinguishes identical paragraphs without keeping a recycled row alive.
+export function snapshotPageTranslations() {
+  const saved = new WeakMap<Node, { signature: string; text: string }>();
+  const ancestors = new WeakMap<Node, number>();
+  let nextAncestor = 0;
+  const origin = (id: string) => {
+    const binding = bindingsById.get(id);
+    if (!binding) return;
+    return "nodes" in binding ? binding.nodes[0] : binding;
+  };
+  const key = (entry: TrackedNode | TrackedAttribute | TrackedImageText) =>
+    "node" in entry ? entry.node : "image" in entry ? entry.image : entry.element;
+  const signature = (id: string, entry: TrackedNode | TrackedAttribute | TrackedImageText) => {
+    const path = entry.sourcePath.filter(node => !(node instanceof Element &&
+      node.matches("[data-wupage-prose-source],[data-wupage-scientific-source]"))).map(node => {
+      let value = ancestors.get(node);
+      if (value === undefined) ancestors.set(node, value = ++nextAncestor);
+      return value;
+    });
+    return JSON.stringify([readSourceText(id), path, inlinePlans.get(id)?.sourceStructure(),
+      protectedTokensById.get(id)?.map(token => token.sourceSignature),
+      "image" in entry ? entry.image.currentSrc || entry.image.src : undefined]);
+  };
+  let size = 0, count = 0;
+  for (const [id, text] of translatedTextById) {
+    const entry = origin(id);
+    if (!entry || !key(entry).isConnected || segmentsShowingOriginal.has(id)) continue;
+    const source = signature(id, entry);
+    const bytes = 2 * (text.length + source.length);
+    if (size + bytes > 2 * 1024 * 1024) continue;
+    saved.set(key(entry), { signature: source, text });
+    size += bytes;
+    if (++count >= 2000) break;
+  }
+  const lookup = (segment: TextSegment) => {
+    const entry = origin(segment.id);
+    const hit = entry && saved.get(key(entry));
+    if (!entry || !hit) return;
+    // Prepare this new binding's inline plan and protected markers.
+    void segment.requestText;
+    return signature(segment.id, entry) === hit.signature ? hit.text : undefined;
+  };
+  return { lookup, originalParagraphs: restoredParagraphText };
+}
+
 function clearNodeTracking(): void {
   for (const plan of inlinePlans.values()) plan.restore();
   inlinePlans.clear();
@@ -1332,13 +1408,15 @@ function clearNodeTracking(): void {
   for (const id of stableReplacementsById.keys()) restoreStableReplacement(id);
   clearLegacyScientificParagraphs();
   clearTextFlowSources();
-  trackedNodes = [];
+  trackedNodes.clear();
   trackedByText = new WeakMap();
+  segmentIndex = new SegmentIndex();
   for (const id of pendingById.keys()) removePendingForId(id);
   bindingsById.clear();
-  trackedGroups = [];
-  trackedAttributes = [];
-  trackedImageTexts = [];
+  trackedGroups.clear();
+  trackedAttributes.clear();
+  trackedImageTexts.clear();
+  trackedElementSources = new WeakSet();
   deferredBlockTexts.clear();
   clearHiddenScanCandidates();
   protectedTokensById = new Map();
@@ -1356,10 +1434,14 @@ function pruneTranslationResults(): void {
   // A paragraph clear can remove a group while retaining a node outside it.
   bindingsById.clear();
   for (const binding of [...trackedNodes, ...trackedAttributes, ...trackedImageTexts]) bindingsById.set(binding.id, binding);
+  trackedByText = new WeakMap([...trackedNodes].map(entry => [entry.node, entry]));
+  trackedElementSources = new WeakSet([...trackedAttributes].map(entry => entry.element));
+  for (const entry of trackedImageTexts) trackedElementSources.add(entry.image);
   for (const group of trackedGroups) {
     for (const node of group.nodes) bindingsById.delete(node.id);
     bindingsById.set(group.id, group);
   }
+  segmentIndex.retain(bindingsById);
   for (const map of [translatedTextById, sourceTextById, protectedTokensById, deferredBlockTexts, inlinePlans]) {
     for (const id of map.keys()) if (!ids.has(id)) map.delete(id);
   }
@@ -1376,14 +1458,15 @@ function collectImageTextSegments(
   root: Element | ShadowRoot,
   visibility: RenderVisibilitySnapshot
 ): TextSegment[] {
-  const trackedImages = new Set(trackedImageTexts.map((tracked) => tracked.image));
   const candidates = [
     ...(root instanceof Element && root.matches("img[alt]") ? [root] : []),
     ...root.querySelectorAll("img[alt]")
   ];
   const segments: TextSegment[] = [];
   for (const candidate of candidates) {
-    if (!(candidate instanceof HTMLImageElement) || trackedImages.has(candidate)) continue;
+    if (!(candidate instanceof HTMLImageElement) || trackedElementSources.has(candidate)) continue;
+    const sourceValue = candidate.getAttribute("alt") ?? "";
+    if (normalizeText(sourceValue).length < 80 || !/\p{L}/u.test(sourceValue)) continue;
     if (isLegacyScientificEquation(candidate)
       || (candidate.closest(".MATH") && isScientificMathImage(candidate.closest(".MATH")!))) continue;
     if (shouldSkipElement(candidate, true, visibility)) continue;
@@ -1393,14 +1476,11 @@ function collectImageTextSegments(
       noteHiddenScanCandidate(candidate);
       continue;
     }
-    const sourceValue = candidate.getAttribute("alt") ?? "";
-    // Promotional sites often render entire paragraphs as images and supply
-    // their text in alt. Ignore short labels such as logos and image buttons.
-    if (normalizeText(sourceValue).length < 80 || !/\p{L}/u.test(sourceValue)) continue;
     const text = sourceValue.split(/\r?\n/).map(normalizeText).filter(Boolean).join("\n\n");
     const id = `seg-${Date.now()}-${segmentIdCounter++}`;
     const binding = { id, image: candidate, sourceValue, sourcePath: translationNodePath(candidate) };
-    trackedImageTexts.push(binding);
+    trackedImageTexts.add(binding);
+    trackedElementSources.add(candidate);
     bindingsById.set(id, binding);
     segments.push({ id, text, element: candidate });
   }
@@ -1491,7 +1571,6 @@ function collectAttributeSegments(
   root: Element | ShadowRoot,
   visibility: RenderVisibilitySnapshot
 ): TextSegment[] {
-  const trackedElements = new Set(trackedAttributes.map((tracked) => tracked.element));
   const candidates = [
     ...(root instanceof Element && root.matches("input[placeholder],textarea[placeholder]") ? [root] : []),
     ...root.querySelectorAll("input[placeholder],textarea[placeholder]")
@@ -1499,7 +1578,7 @@ function collectAttributeSegments(
   const segments: TextSegment[] = [];
 
   for (const candidate of candidates) {
-    if (!(candidate instanceof HTMLElement) || trackedElements.has(candidate)) continue;
+    if (!(candidate instanceof HTMLElement) || trackedElementSources.has(candidate)) continue;
     if (isTranslationOptedOut(candidate)) continue;
     if (candidate.closest(`.${TRANSLATION_CLASS}, #wupage-floating-menu, #wupage-debug-panel`)) continue;
     if (!visibility.isElementVisuallyRendered(candidate)) {
@@ -1511,7 +1590,8 @@ function collectAttributeSegments(
     if (sourceText.length < 2 || isNonTranslatableFragment(sourceText)) continue;
     const id = `seg-${Date.now()}-${segmentIdCounter++}`;
     const binding: TrackedAttribute = { id, element: candidate, name: "placeholder", sourceValue, sourcePath: translationNodePath(candidate) };
-    trackedAttributes.push(binding);
+    trackedAttributes.add(binding);
+    trackedElementSources.add(candidate);
     bindingsById.set(id, binding);
     segments.push({ id, text: sourceText, element: candidate });
   }
@@ -1616,6 +1696,7 @@ export function isTranslationMutation(record: MutationRecord): boolean {
 
 function rememberRenderedTranslation(id: string, source: Element, output: HTMLElement | Text): void {
   renderedById.set(id, output);
+  outputIds.set(output, id);
   if (paragraphSegmentIds.has(id)) fitParagraphTranslation(id, source, output);
 }
 
@@ -1854,7 +1935,6 @@ function groupTextSegments(
   }
 
   const groupedSegments: TextSegment[] = [];
-  const trackedSourceNodes = new Set(trackedNodes.map((entry) => entry.node));
   for (const [block, groupNodes] of groups) {
     const tiktokComment = tiktokCommentBody(block) === block;
     const nexusProse = nexusProseRoot(block) === block;
@@ -1891,7 +1971,7 @@ function groupTextSegments(
     }
 
     const id = groupNodes[0].id;
-    const sourceNodes = completeGroupedSourceNodes(block, groupNodes, visibility, trackedSourceNodes);
+    const sourceNodes = completeGroupedSourceNodes(block, groupNodes, visibility);
     const accepted = new Set(sourceNodes.map((tracked) => tracked.node));
     // A block whose text lives in one node is cheap and decides its own grouping
     // from that text, so it is read now. Multi-node blocks are the expensive ones
@@ -1904,6 +1984,7 @@ function groupTextSegments(
       singleNodeBlock &&
       readable!.text === normalizeText(groupNodes[0].node.data) &&
       !block.matches(TEXT_FLOW_SOURCE_SELECTOR) &&
+      !inlineHeadingRowEnd(block) &&
       !isLegacyScientificProseBlock(block) &&
       twitchMessageBody(block) !== block &&
       !tiktokComment &&
@@ -1915,7 +1996,6 @@ function groupTextSegments(
     const hasLineBreak = block.querySelector("br") || sourceNodes.some(({ node }) => hasPreservedLineBreak(node));
     for (const extra of sourceNodes.slice(groupNodes.length)) {
       trackTextNodes(extra);
-      trackedSourceNodes.add(extra.node);
     }
     trackGroup({
       id, nodes: sourceNodes, block, mode: nexusProse || authoredLines || hasLineBreak ? "block" : getRenderMode(block), authoredLines,
@@ -1950,8 +2030,7 @@ function groupTextSegments(
 function completeGroupedSourceNodes(
   block: Element,
   nodes: TrackedNode[],
-  visibility: RenderVisibilitySnapshot,
-  tracked: Set<Text>
+  visibility: RenderVisibilitySnapshot
 ): TrackedNode[] {
   const complete = [...nodes];
   const walker = document.createTreeWalker(block, NodeFilter.SHOW_TEXT);
@@ -1962,7 +2041,7 @@ function completeGroupedSourceNodes(
     // The entire citation is already a protected token. Clearing its text as
     // ordinary prose would mutate the protection source during replacement.
     if (citation && isScientificCitation(citation)) continue;
-    if (tracked.has(node) || !parent || findGroupingBlock(parent) !== block
+    if (trackedByText.has(node) || !parent || findGroupingBlock(parent) !== block
       || hasSkippedAncestor(parent, "code,kbd,samp,button,input,textarea,select,option,[role='button']")
       || shouldSkipElement(parent, true, visibility)) continue;
     // A separator can have no layout rectangle when its line wraps. Preserve
@@ -2690,6 +2769,21 @@ function escapeRegExp(value: string): string {
   return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
 
+// An inline subject can share its line with labels outside the heading.
+// Place the bilingual result after those labels, within the same container.
+function inlineHeadingRowEnd(heading: Element): Element | undefined {
+  if (!heading.matches(HEADING_SELECTOR) || heading.hasAttribute("slot") || !heading.nextElementSibling
+    || !/^(?:inline|inline-block)$/u.test(getComputedStyle(heading).display)) return;
+  let end: Element | undefined;
+  for (let node = heading.nextSibling; node; node = node.nextSibling) {
+    if (node instanceof Text && !node.data.trim()) continue;
+    if (!(node instanceof Element) || node.matches(`br,${HEADING_SELECTOR},.${TRANSLATION_CLASS}`)
+      || !/^(?:inline(?:-block|-flex|-grid)?|contents)$/u.test(getComputedStyle(node).display)) break;
+    end = node;
+  }
+  return end;
+}
+
 function insertBlockTranslation(block: Element, translation: Element): void {
   // Keep translated text in the same named slot as its source. A sibling
   // without a slot is rendered in the custom element's default slot instead.
@@ -2706,6 +2800,14 @@ function insertBlockTranslation(block: Element, translation: Element): void {
   }
   if (block.matches(`li, ${YOUTUBE_COMMENT_SELECTOR}, ${DISCORD_MESSAGE_SELECTOR}`)) {
     block.append(translation);
+    return;
+  }
+  const separator = block.nextSibling;
+  if (block.matches(TEXT_FLOW_SOURCE_SELECTOR) && separator instanceof HTMLBRElement
+    && getComputedStyle(separator).display !== "none") {
+    // The first authored BR ends the source line. Putting a block before it
+    // would make that same BR add an empty line after the translation.
+    separator.after(translation);
     return;
   }
   if ((block.parentElement && isLayoutContainer(block.parentElement)) || hasParagraphInlineInsets(block)) {
@@ -2808,7 +2910,11 @@ function insertGroupedTranslation(
     block.append(translation);
     return;
   }
-  insertBlockTranslation(block, translation);
+  const end = inlineHeadingRowEnd(block);
+  if (end) {
+    translation.dataset.wupageContainer = "heading";
+    end.after(translation);
+  } else insertBlockTranslation(block, translation);
 }
 
 function getRenderMode(element: Element | null): RenderMode {

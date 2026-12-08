@@ -32,7 +32,8 @@ describe("legacy prose separated by blank lines", () => {
     renderTranslations(segments.slice(0, 2).map(segment => ({ id: segment.id, text: `译文：${segment.requestText}` })));
     const outputs = [...document.querySelectorAll(".wupage-translation")];
     expect(outputs).toHaveLength(2);
-    expect(outputs[0].previousSibling).toBe(segments[0].element);
+    expect(outputs[0].previousSibling?.nodeName).toBe("BR");
+    expect(outputs[0].previousSibling?.previousSibling).toBe(segments[0].element);
     expect(outputs[0].nextSibling?.nodeName).toBe("BR");
     clearTranslations();
     expect(document.body.innerHTML).toBe(original);
@@ -41,6 +42,39 @@ describe("legacy prose separated by blank lines", () => {
   it.each(["div", "span", "p"])("recognizes ordinary %s prose without a site or main/article selector", async tag => {
     document.body.innerHTML = `<${tag}>“Yes.”<br>\n &nbsp;<br> “No.”</${tag}>`;
     expect((await collectTextSegmentsProgressive()).map(segment => segment.text)).toEqual(["“Yes.”", "“No.”"]);
+  });
+
+  it("keeps soft-wrapped mail paragraphs together in a focusable reading pane", async () => {
+    const parts = ["本日ご注文の商品を出荷しました。", "配送状況の画面で", "到着予定日をご確認ください。"];
+    document.body.innerHTML = `<main tabindex="-1"><div dir="ltr">発送のご案内です。<br><br>${parts.join("<wbr>")}<br><br>お問い合わせも承ります。</div></main>`;
+    const body = document.querySelector("[dir=ltr]")!;
+    const original = [...body.childNodes];
+    const segments = await collectTextSegmentsProgressive();
+    expect(segments.map(segment => segment.requestText)).toEqual(["発送のご案内です。", parts.join(""), "お問い合わせも承ります。"]);
+    const paragraph = segments[1];
+    renderTranslations([{ id: paragraph.id, text: "商品已发货，请在物流页面查看预计送达日期。" }]);
+    expect(paragraph.element.querySelectorAll("wbr")).toHaveLength(2);
+    expect(paragraph.element.nextSibling?.nodeName).toBe("BR");
+    expect(paragraph.element.nextSibling?.nextSibling).toBe(body.querySelector(".wupage-translation"));
+    clearTranslations();
+    expect([...body.childNodes]).toEqual(original);
+  });
+
+  it("translates across word-break hints while retaining the surrounding links and formatting", async () => {
+    document.body.innerHTML = '<main tabindex="0"><div>商品は<a href="/track">配送<wbr>状況</a>の<span>画面</span>で<wbr>確認できます。</div></main>';
+    const original = document.body.innerHTML, link = document.querySelector("a")!, hints = [...document.querySelectorAll("wbr")];
+    const [segment] = await collectTextSegmentsProgressive();
+    expect(segment.requestText).toBe("商品は⟪WUPAGEOPEN0⟫配送状況⟪WUPAGECLOSE0⟫の⟪WUPAGEOPEN1⟫画面⟪WUPAGECLOSE1⟫で確認できます。");
+    const text = "您可以在⟪WUPAGEOPEN0⟫物流跟踪⟪WUPAGECLOSE0⟫的⟪WUPAGEOPEN1⟫页面⟪WUPAGECLOSE1⟫查看商品状态。";
+    renderTranslations([{ id: segment.id, text }]);
+    expect(document.querySelector(".wupage-translation a")?.textContent).toBe("物流跟踪");
+    setTranslationDisplayMode("replace");
+    expect(link.textContent).toBe("物流跟踪");
+    expect(hints.every(node => node.isConnected)).toBe(true);
+    expect(invalidateStaleSegments()).toEqual([]);
+    clearTranslations();
+    expect(document.body.innerHTML).toBe(original);
+    expect([...document.querySelectorAll("wbr")]).toEqual(hints);
   });
 
   it("preserves inline structure, original nodes and restoration through every display mode", async () => {
@@ -102,6 +136,7 @@ describe("legacy prose separated by blank lines", () => {
     '<div contenteditable="true">An unsent draft.<br><br>Another private paragraph.</div>',
     '<div translate="no">Untranslated passage.<br><br>Another passage.</div>',
     '<button>First control.<br><br>Second control.</button>',
+    '<div role="option" tabindex="-1">First choice.<br><br>Second line.</div>',
     '<div>First line.<br>Second line.</div>'
   ])("leaves code, editors, opted-out content and layout boundaries intact: %s", async html => {
     document.body.innerHTML = html;

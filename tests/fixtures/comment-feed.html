@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>Comment feed benchmark</title>
+<style>
+  body { max-width: 900px; margin: 0 auto; font: 16px/1.5 system-ui; }
+  #movie_player { position: relative; width: 360px; height: 202px; }
+  video { width: 100%; height: 100%; background: #222; }
+  ytd-comment-thread-renderer { display: flex; align-items: flex-start; gap: 10px; padding: 10px 0; }
+  img { width: 36px; height: 36px; border-radius: 50%; }
+  p { margin: 4px 0; }
+</style>
+<div id="movie_player" class="html5-video-player"><video controls muted playsinline></video></div>
+<main><h1>Comments</h1><div id="comments"></div></main>
+<template id="row">
+  <ytd-comment-thread-renderer>
+    <img alt="" src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw==">
+    <div><b></b><p></p><button>Reply</button></div>
+  </ytd-comment-thread-renderer>
+</template>
+<script>
+  const feed = document.getElementById('comments');
+  const template = document.getElementById('row');
+  const canvas = document.createElement('canvas');
+  const video = document.querySelector('video');
+  video.srcObject = canvas.captureStream(1);
+  canvas.getContext('2d').fillRect(0, 0, 32, 32);
+
+  let nextId = 0;
+  function appendRows(count) {
+    const batch = document.createDocumentFragment();
+    for (let index = 0; index < count; index++) {
+      const row = template.content.firstElementChild.cloneNode(true);
+      const id = nextId++;
+      row.id = 'comment-' + id;
+      row.querySelector('b').textContent = 'Viewer ' + id;
+      row.querySelector('p').textContent = 'The discussion about the new video continues in comment ' + id + '.';
+      batch.append(row);
+    }
+    feed.append(batch);
+  }
+  appendRows(Number(new URL(location.href).searchParams.get('comments')));
+  window.changeComments = step => {
+    if (step % 4 === 0) appendRows(4);
+    if (step % 4 === 2) {
+      for (let index = 0; index < 4; index++) feed.firstElementChild.remove();
+      feed.lastElementChild.querySelector('p').textContent = 'An edited response at step ' + step + '.';
+    }
+  };
+</script>
+</html>

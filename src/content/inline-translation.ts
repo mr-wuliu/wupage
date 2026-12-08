@@ -23,6 +23,7 @@ export class InlineTranslationPlan {
   private readonly elements: Element[] = [];
   private readonly atoms = new Map<number, Element>();
   private readonly atomMarkup = new Map<Element, string>();
+  private readonly wordBreaks = new Set<Node>();
   private readonly snapshots: Snapshot[] = [];
   private readonly originals = new Map<Text, string>();
   private readonly expectedText = new Map<Text, string>();
@@ -69,6 +70,12 @@ export class InlineTranslationPlan {
           this.expectedText.set(node, node.data);
           return node.data;
         }
+        // A WBR can sit in the middle of a word. The provider needs the whole
+        // word, while the page keeps its original wrapping hint and identity.
+        if (node instanceof HTMLElement && node.localName === "wbr" && !node.hasChildNodes()) {
+          this.wordBreaks.add(node);
+          return read(node);
+        }
         // Framework comment anchors can carry hydration/region identity.
         if (node.nodeType === Node.COMMENT_NODE) throw new Error("Framework anchor");
         if (!(node instanceof Element) || node.namespaceURI !== "http://www.w3.org/1999/xhtml"
@@ -96,6 +103,11 @@ export class InlineTranslationPlan {
       && [...this.expectedText].every(([node, value]) => node.data === value)
       && [...this.comments].every(([node, value]) => node.data === value)
       && [...this.atomMarkup].every(([node, html]) => node.outerHTML === html);
+  }
+
+  // Plain metadata for checking a later binding after the original plan is released.
+  sourceStructure(): string[][] {
+    return this.snapshots.map(snapshot => [snapshot.element.localName, snapshot.attributes]);
   }
 
   private parse(translation: string): Piece[] | undefined {
@@ -127,7 +139,7 @@ export class InlineTranslationPlan {
     // moving semantic emphasis or links with the translated word order.
     const preservesFields = (parent: Element, pieces: Piece[]): boolean => {
       const snapshot = this.snapshots.find(entry => entry.element === parent)!;
-      const before = snapshot.children.filter((node): node is Element => node instanceof Element);
+      const before = snapshot.children.filter((node): node is Element => node instanceof Element && !this.wordBreaks.has(node));
       const after = pieces.flatMap(piece => piece.id !== undefined ? [this.elements[piece.id]]
         : piece.atom !== undefined ? [this.atoms.get(piece.atom)!] : []);
       return before.filter(node => node.localName === "span").every(field => before.every(sibling =>
@@ -166,6 +178,9 @@ export class InlineTranslationPlan {
       for (const node of pool) { node.data = ""; this.expectedText.set(node, ""); output.push(node); }
       output.unshift(...snapshot.prefix);
       output.push(...snapshot.suffix);
+      if (this.wordBreaks.size) snapshot.children.forEach((node, index) => {
+        if (this.wordBreaks.has(node)) output.splice(index, 0, node);
+      });
       const extras = [...element.childNodes].filter(owned);
       const next = [...output, ...extras], current = [...element.childNodes];
       if (next.length !== current.length || next.some((node, index) => node !== current[index])) {

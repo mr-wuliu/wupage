@@ -14,7 +14,7 @@ interface ScanDependencies {
 
 const SCAN_CHUNK_NODES = 120;
 
-const SCAN_SLICE_MS = 12;
+const SCAN_SLICE_MS = 5;
 
 const SCAN_MUTATION_ROOT_LIMIT = 200;
 
@@ -96,8 +96,8 @@ export async function scanTextRootsProgressive(
   const observer = options.observeChanges !== false ? new MutationObserver(recordMutations) : undefined;
   const observerOptions = { childList: true, characterData: true, subtree: true, attributes: true,
     attributeFilter: observedTranslationAttributes(document) };
-  for (const root of translationRoots()) observer?.observe(root, observerOptions);
-  const unsubscribe = onTranslationRoot(root => observer?.observe(root, observerOptions));
+  if (observer) for (const root of translationRoots()) observer.observe(root, observerOptions);
+  const unsubscribe = observer && onTranslationRoot(root => observer.observe(root, observerOptions));
   let sliceStarted = performance.now();
   const scan = async (pending: Element[]) => {
     const candidates = new Set(pending.filter(root => root.isConnected));
@@ -119,7 +119,10 @@ export async function scanTextRootsProgressive(
         for (const segment of found) segments.set(segment.id, segment);
         options.onSegments?.(found);
         if (performance.now() - sliceStarted < SCAN_SLICE_MS) continue;
-        options.onYield?.();
+        options.onYield?.(touched);
+        // A checkpoint can publish a ready first-screen batch. Its DOM writes
+        // belong to the same bindings just collected in this scan.
+        observer?.takeRecords();
         await yieldToMain(options.signal);
         if (cancelled()) return;
         sliceStarted = performance.now();
@@ -144,5 +147,5 @@ export async function scanTextRootsProgressive(
       options.onPendingRoots?.([...touched, ...dependencies.uncover([...touched])]);
     }
     return [...segments.values()];
-  } finally { unsubscribe(); observer?.disconnect(); }
+  } finally { unsubscribe?.(); observer?.disconnect(); }
 }

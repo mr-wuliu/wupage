@@ -11,7 +11,8 @@ export interface TextSegment {
 export interface ProgressiveScanOptions {
   signal?: AbortSignal;
   onSegments?: (segments: TextSegment[]) => void;
-  onYield?: () => void;
+  /** Synchronous checkpoint. Roots changed by the host still await reconciliation. */
+  onYield?: (changed: ReadonlySet<Element>) => void;
   onPendingRoots?: (roots: Element[]) => void;
   observeChanges?: boolean;
 }
