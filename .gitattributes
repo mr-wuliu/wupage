@@ -5,6 +5,12 @@ vendor/ocr/*.mjs linguist-generated=true
 vendor/ocr/*-LICENSE.txt linguist-generated=true
 vendor/ocr/*-NOTICES.txt linguist-generated=true
 vendor/ocr/*.wasm binary
+build/bergamot/* text eol=lf
+# A blank context line in a unified patch contains one space.
+build/*/*.patch whitespace=-blank-at-eol
+vendor/bergamot/* -text
+vendor/bergamot/*.js linguist-generated=true
+vendor/bergamot/*.wasm binary
 public/pdf-fonts/*.ttf binary
 tests/fixtures/*.otf binary
 public/pdf-fonts/*.txt text eol=lf

@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { readFile, readdir } from "node:fs/promises";
 import { join, relative } from "node:path";
 import { describe, expect, it } from "vitest";
+import { verifyBergamotRuntime } from "../build/bergamot/verify";
 
 async function manifests(root: string, directory = root): Promise<string[]> {
   const result: string[] = [];
@@ -14,6 +15,20 @@ async function manifests(root: string, directory = root): Promise<string[]> {
 }
 
 describe("extension package resources", () => {
+  it("retains both native and portable integer-matrix interfaces for the pinned translation worker", async () => {
+    const runtime = await verifyBergamotRuntime(process.cwd());
+    async function matrixInterface(directory: string) {
+      const module = await WebAssembly.compile(await readFile(join(directory, "bergamot-translator-worker.wasm")));
+      return {
+        imports: WebAssembly.Module.imports(module).filter(entry => entry.module === "wasm_gemm").map(entry => entry.name).sort(),
+        fallbacks: WebAssembly.Module.exports(module).filter(entry => entry.name.endsWith("Fallback")).map(entry => entry.name).sort()
+      };
+    }
+    const upstream = await matrixInterface("node_modules/@browsermt/bergamot-translator/worker");
+    expect(upstream.fallbacks).toHaveLength(7);
+    expect(await matrixInterface(runtime)).toEqual(upstream);
+  });
+
   it("ships a single root extension manifest, including public assets", async () => {
     expect(await manifests("public")).toEqual(["manifest.json"]);
   });

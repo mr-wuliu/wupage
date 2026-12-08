@@ -1,0 +1,84 @@
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -141,8 +141,7 @@
+ message(STATUS "Project name: ${PROJECT_NAME}")
+ message(STATUS "Project version: ${PROJECT_VERSION_STRING_FULL}")
+ 
+-execute_process(COMMAND git submodule update --init --recursive --no-fetch
+-                WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR})
++# The inference build initializes its pinned submodules before configuring.
+ 
+ # Note that with CMake MSVC build, the option CMAKE_BUILD_TYPE is automatically derived from the key
+ # 'configurationType' in CMakeSettings.json configurations
+@@ -337,7 +336,7 @@
+ if(USE_SENTENCEPIECE)
+   set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -DUSE_SENTENCEPIECE -D_USE_INTERNAL_STRING_VIEW")
+   LIST(APPEND CUDA_NVCC_FLAGS -DUSE_SENTENCEPIECE; )
+-  set(EXT_LIBS ${EXT_LIBS} sentencepiece sentencepiece_train)
++  set(EXT_LIBS ${EXT_LIBS} sentencepiece)
+ endif()
+ 
+ if(USE_ONNX)
+--- a/src/data/sentencepiece_vocab.cpp
++++ b/src/data/sentencepiece_vocab.cpp
+@@ -134,58 +134,8 @@
+   virtual Word getEosId() const override { return Word::fromWordIndex(spm_->eos_id()); }
+   virtual Word getUnkId() const override { return Word::fromWordIndex(spm_->unk_id()); }
+ 
+-  void create(const std::string& vocabPath,
+-              const std::vector<std::string>& trainPaths,
+-              size_t maxSize) override {
+-
+-    size_t defaultMaxSize = 32000;
+-    size_t maxLines = options_->get<size_t>("sentencepiece-max-lines");
+-    size_t maxBytes = 2048;
+-
+-    LOG(info, "[SentencePiece] Training SentencePiece vocabulary {}", vocabPath);
+-
+-    if(maxSize == 0) {
+-      LOG(info, "[SentencePiece] Vocabulary size is undefined (set with --dim-vocabs ...) - setting to {}", defaultMaxSize);
+-      maxSize = defaultMaxSize;
+-    }
+-
+-    // Create temporary file to hold the sample for the SentencePiece trainer
+-    io::TemporaryFile temp(options_->get<std::string>("tempdir"), false);
+-    std::string tempFileName = temp.getFileName();
+-    LOG(info, "[SentencePiece] Creating temporary file {}", tempFileName);
+-
+-    size_t seenLines = 0;
+-    if(maxLines == 0)
+-      seenLines = dumpAll(temp, trainPaths, maxBytes);
+-    else
+-      seenLines = reservoirSamplingAll(temp, trainPaths, maxLines, maxBytes);
+-
+-    // Compose the SentencePiece training command from filenames and parameters0
+-    std::stringstream command;
+-    command
+-      << " --bos_id=-1 --eos_id=0 --unk_id=1" // these should not be changed as they match Marian defaults
+-      << " --input="               << tempFileName
+-      << " --model_prefix="        << vocabPath
+-      << " --vocab_size="          << maxSize
+-      << " --max_sentence_length=" << maxBytes
+-      << " --input_sentence_size=" << seenLines
+-      << " " << options_->get<std::string>("sentencepiece-options"); // these are SentencePiece command line options
+-
+-    // Train the SentencePiece model
+-    const auto status = sentencepiece::SentencePieceTrainer::Train(command.str());
+-    ABORT_IF(!status.ok(),
+-             "SentencePiece vocabulary error: {}",
+-             status.ToString());
+-
+-    LOG(info, "[SentencePiece] Removing {}", vocabPath + ".vocab");
+-    ABORT_IF(remove((vocabPath + ".vocab").c_str()) != 0,
+-             "Could not remove {}",
+-             vocabPath + ".vocab");
+-
+-    LOG(info, "[SentencePiece] Renaming {} to {}", vocabPath + ".model", vocabPath);
+-    ABORT_IF(rename((vocabPath + ".model").c_str(), vocabPath.c_str()) != 0,
+-             "Could not rename {} to {}",
+-             vocabPath + ".model", vocabPath);
++  void create(const std::string&, const std::vector<std::string>&, size_t) override {
++    ABORT("This inference build loads existing SentencePiece vocabularies.");
+   }
+ 
+   void createFake() override {

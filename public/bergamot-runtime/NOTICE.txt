@@ -2,8 +2,13 @@ Bergamot Translator 0.4.9
 Copyright the Bergamot Translator contributors.
 Licensed under the Mozilla Public License, version 2.0.
 
-This directory contains unmodified upstream translator-worker.js,
-bergamot-translator-worker.js, and bergamot-translator-worker.wasm.
+The JavaScript worker comes from the upstream npm package. Firefox supplies
+the bundled WASM bytes through the worker's initialization message.
+WuPage builds the native module and its JavaScript loader from the upstream
+worker revision 4917c1124e394acd8deb78100b7c81a69999ffe8. The inference
+build loads existing SentencePiece vocabularies and omits the trainer.
+The changes and build instructions are in build/bergamot/ in the matching
+WuPage source release: https://github.com/mr-wuliu/wupage/releases
 
 Source and build instructions:
 https://github.com/browsermt/bergamot-translator

@@ -1,0 +1,11 @@
+{
+  "inputs": {
+    "runtime.json": "5598cd3306cf510d2f0afda39599689355ac1d801713cd2e8a007823095cbb27",
+    "build.py": "b297ca6469f1e88e7e8261b56e78d9e9d54fda92607d2672dbeabbe2ddc0faa7",
+    "marian.patch": "553ce188cf3fd674ac098f191f51f5a1b633b4c14ae78970eda5ede22f11ef22"
+  },
+  "files": {
+    "bergamot-translator-worker.js": "f6a544918d86e458bc706d6540f2a1178be7d7a1d884044aad707e46ffd09276",
+    "bergamot-translator-worker.wasm": "4ab666cdaf50ccd9ae28b1ea8e60f81aabff339931c63754da22e09ea7906242"
+  }
+}

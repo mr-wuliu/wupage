@@ -1,9 +1,11 @@
 {
   "inputs": {
-    "build/ocr/runtime.json": "da1cdd346ceba857cb3d00333290e809ee612246b71a6ffc8a2f11411f956a0b",
+    "build/ocr/runtime.json": "d0512a289ef345ed037b2242901ac055454f38564c8f93c04ccab53d8ef0bf72",
     "build/ocr/opencv.config.py": "514e64754977667482094ae2c6f31a9c27ac86a51bd50302c83a1a7ad22e39c6",
-    "build/ocr/build.py": "bf226aaadafe3eb1005d02d94fa9f0465ac0c1b20e57d822293e6654d4c39e49",
-    "build/ocr/requirements.txt": "e8906315d6c5063a33ed93f25e01804e341a456e19a6c7b45fdd92165b376c9d"
+    "build/ocr/build.py": "ef3d0a715c09b2178ff8e5d075ca5fd16afc395963b25b462b22889ace14c841",
+    "build/ocr/requirements.txt": "e8906315d6c5063a33ed93f25e01804e341a456e19a6c7b45fdd92165b376c9d",
+    "build/ocr/onnxruntime.patch": "a9b9d267084038ade105d444ca0c567f3dfff7c49773b87bb543308269c3e4ae",
+    "build/ocr/model-loading.cmake": "40aef68aba335d986e305125e0a7e76fa9409a3270be8a0de6fd31f76462d82e"
   },
   "files": {
     "opencv.js": {
@@ -16,11 +18,11 @@
     },
     "ort-wasm-simd-threaded.mjs": {
       "bytes": 12291,
-      "sha256": "781ae3fd8b3776c6cc39caad076ec39eacdd0c61140743f0a1e7c73b622ef010"
+      "sha256": "8b98d2e316e063c6d254b562276713c2ac8a7b94e122fbde6622d2777a8720c3"
     },
     "ort-wasm-simd-threaded.wasm": {
-      "bytes": 6875056,
-      "sha256": "8147bd3f4843dee95441dcfd6a9d6aebb4e1ad92c3fe92aaba56e591d258ccf0"
+      "bytes": 4056689,
+      "sha256": "2b4f1622d7d1526fdf4ee454c48458687bc6710a3511cd5f45799d859faf9503"
     },
     "opencv-LICENSE.txt": {
       "bytes": 11358,
@@ -39,8 +41,8 @@
       "sha256": "143764b952fdb1a7c69ce653bfba74a7744d6a8a573bfb73e235fba356c83de3"
     },
     "required-operators.config": {
-      "bytes": 406,
-      "sha256": "702041ecf9cd05c4054d13706294c24b2337102d297386b7b103591ebafeff17"
+      "bytes": 457,
+      "sha256": "222ed6a8a5c4ae712142a1f673315f811ff9157abf8414ffa0a106654d9a1416"
     }
   }
 }

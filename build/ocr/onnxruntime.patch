@@ -1,0 +1,70 @@
+--- a/onnxruntime/core/session/inference_session.cc
++++ b/onnxruntime/core/session/inference_session.cc
+@@ -1251,7 +1251,7 @@
+ 
+   if ((has_explicit_type && model_type == "ORT") ||
+       (!has_explicit_type && fbs::utils::IsOrtFormatModel(model_uri))) {
+-    return LoadOrtModel(model_uri);
++    return ORT_MAKE_STATUS(ONNXRUNTIME, INVALID_ARGUMENT, "Expected an ONNX OCR model.");
+   }
+ 
+ #if !defined(ORT_MINIMAL_BUILD)
+@@ -1280,7 +1280,7 @@
+   if ((has_explicit_type && model_type == "ORT") ||
+       (!has_explicit_type &&
+        fbs::utils::IsOrtFormatModelBytes(model_data, model_data_len))) {
+-    return LoadOrtModel(model_data, model_data_len);
++    return ORT_MAKE_STATUS(ONNXRUNTIME, INVALID_ARGUMENT, "Expected an ONNX OCR model.");
+   }
+ 
+ #if !defined(ORT_MINIMAL_BUILD)
+@@ -2777,8 +2777,9 @@
+     // Register 2nd registries into KernelRegistryManager.
+     ORT_RETURN_IF_ERROR_SESSIONID_(kernel_registry_manager_.RegisterKernels(execution_providers_));
+ 
+-    const bool loading_ort_format = !ort_format_model_bytes_.empty();
+-    const bool saving_model = !session_options_.optimized_model_filepath.empty();
++    constexpr bool loading_ort_format = false;
++    ORT_RETURN_IF_NOT(session_options_.optimized_model_filepath.empty(), "This build only reads OCR models.");
++    constexpr bool saving_model = false;
+     const bool saving_ort_format = [&]() {
+       if (saving_model) {
+         const std::string model_type = session_options_.config_options.GetConfigOrDefault(kOrtSessionOptionsConfigSaveModelFormat, "");
+--- a/onnxruntime/core/session/onnxruntime_c_api.cc
++++ b/onnxruntime/core/session/onnxruntime_c_api.cc
+@@ -3703,7 +3703,7 @@
+ 
+ ORT_API(const OrtModelEditorApi*, OrtApis::GetModelEditorApi) {
+ #if !defined(ORT_MINIMAL_BUILD)
+-  return OrtModelEditorAPI::GetModelEditorApi();
++  return nullptr;
+ #else
+   fprintf(stderr, "The Model Editor API is not supported in a minimal build.\n");
+   return nullptr;
+@@ -3711,7 +3711,7 @@
+ }
+ 
+ ORT_API(const OrtCompileApi*, OrtApis::GetCompileApi) {
+-  return OrtCompileAPI::GetCompileApi();
++  return nullptr;
+ }
+ 
+ ORT_API(void, OrtApis::CreateKeyValuePairs, _Outptr_ OrtKeyValuePairs** out) {
+@@ -3813,7 +3813,7 @@
+ }
+ 
+ ORT_API(const OrtEpApi*, OrtApis::GetEpApi) {
+-  return OrtExecutionProviderApi::GetEpApi();
++  return nullptr;
+ }
+ 
+ ORT_API_STATUS_IMPL(OrtApis::SessionGetEpDeviceForInputs, _In_ const OrtSession* ort_session,
+@@ -4125,7 +4125,7 @@
+ 
+ // GetInteropApi - returns the Interop API struct
+ ORT_API(const OrtInteropApi*, OrtApis::GetInteropApi) {
+-  return OrtInteropAPI::GetInteropApi();
++  return nullptr;
+ }
+ 
+ #else  // defined(ORT_MINIMAL_BUILD)

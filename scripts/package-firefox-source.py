@@ -36,7 +36,7 @@ Build transformations
 - Source maps are disabled by default. WUPAGE_SOURCEMAP=1 enables them locally.
 - The pinned Bergamot worker's WASM loading expression is replaced with a
   Response containing bytes transferred from the extension page. This allows
-  cold starts while Firefox is offline. The actual WASM and models are unchanged.
+  cold starts while Firefox is offline. Both browsers use the same native worker.
 - The complete PDF export font is optional data, not bundled executable code.
   It is downloaded only after the user chooses installation, verified by size
   and SHA-256, and cached for offline use. Its official Noto source is pinned
@@ -59,6 +59,15 @@ All executable libraries and WASM are bundled. Runtime downloads contain only
 OCR/translation model data or PDF font data, verified by size and SHA-256. They are optional
 and are initiated by an explicit user action. No remote scripts are executed.
 
+Rebuilding the Bergamot worker (optional for a normal extension build)
+- The worker JS API comes from the pinned npm package. Its bundled engine
+  identifies itself as v0.4.5+4917c11. build/bergamot/runtime.json pins that
+  engine revision and Emscripten 3.1.8. build/bergamot/marian.patch excludes
+  training new vocabularies. The worker loads the original model vocabularies.
+- With Python 3.11+, Git, Node.js, CMake 3.31.6, Ninja and a C/C++ compiler:
+    python3 build/bergamot/build.py --work-dir .npm-cache/bergamot-build --jobs 4
+  This regenerates the loader, WASM and hashes in vendor/bergamot/.
+
 Rebuilding the custom OCR libraries (optional for a normal extension build)
 - vendor/ocr/ includes precompiled libraries, licenses, notices and SHA-256 pins.
 - Exact upstream source commits, compiler and model pins: build/ocr/runtime.json.
@@ -74,6 +83,11 @@ Rebuilding the custom OCR libraries (optional for a normal extension build)
 - OpenCV exports only the core/image-processing interfaces used by PaddleOCR;
   filesystem/preload support and an obsolete demangler flag are removed. Its
   old C++11 override and UMD factory are adapted for Emscripten 4/C++17.
+- The OCR build infers tensor types and reduces kernel and schema registrations
+  from the two verified graphs. The native session reads ONNX models from memory.
+  build/ocr/onnxruntime.patch excludes model editing, offline compilation, plugin
+  APIs and ORT-format serialization. build/ocr/model-loading.cmake optimizes
+  the model-loading libraries for size. The CPU execution kernels retain -O3.
 - ONNX Runtime includes only model-required operators, with SIMD, no pthreads,
   and no contrib, ML or generation operators. The standard threaded filenames
   are retained for compatibility with the npm loader; both files are from the
