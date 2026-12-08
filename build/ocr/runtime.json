@@ -1,5 +1,6 @@
 {
   "paddleocrVersion": "0.4.2",
+  "onnxSchemaSha256": "1b79f241cda5e6994902d3bbb699b7b1a3aeb71f446e192d8cc2e960d5866f21",
   "opencv": {
     "version": "4.10.0",
     "repository": "https://github.com/opencv/opencv.git",

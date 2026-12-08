@@ -1,0 +1,77 @@
+{
+  "method": "One separate Chrome DevTools Tracing run per build on the local 5000-row fixture. Categories: devtools.timeline,blink,cc,benchmark. Complete events (X) on CrRendererMain, summed by name. Inclusive time can overlap. Each run includes the same 40 wheel inputs and feed changes. Regular frame and retention comparisons use separate, untraced runs.",
+  "perSegmentObservation": {
+    "date": "2026-12-07T17:05:08.694Z",
+    "browser": "Chrome",
+    "browserVersion": "158.0.8127.108",
+    "contentSha256": "257072c085fa29dfa9a2eb36c742f5cd729fc0ea42a9d3dc43effb3ecb99a22a",
+    "fixtureSha256": "6b09c0e8b90f7fcde2c3b283510439d0069e541b3d055242d590ebdd05dd854b",
+    "traceRunnerSha256": "f90b9529f35daad7dbd514cd011040bf4227458c346082e0ccb2a3c2eabfcd9b",
+    "wheelSteps": 40,
+    "comments": 5000,
+    "elapsedMs": 8286,
+    "taskMsPerSecond": 691,
+    "p95FrameMs": 93.3,
+    "longTasks": 55,
+    "scrollRequests": 24,
+    "events": {
+      "LayoutView::HitTest": {
+        "inclusiveMs": 2852,
+        "occurrences": 89
+      },
+      "IntersectionObserverController::computeIntersections": {
+        "inclusiveMs": 1986,
+        "occurrences": 725
+      },
+      "Blink.PrePaint.UpdateTime": {
+        "inclusiveMs": 2073,
+        "occurrences": 455
+      },
+      "Blink.CompositingInputs.UpdateTime": {
+        "inclusiveMs": 685,
+        "occurrences": 455
+      },
+      "Layout": {
+        "inclusiveMs": 257,
+        "occurrences": 71
+      }
+    }
+  },
+  "groupedObservationAndWrites": {
+    "date": "2026-12-07T17:27:59.307Z",
+    "browser": "Chrome",
+    "browserVersion": "158.0.8127.108",
+    "contentSha256": "d53b3811899f8c5cc86ce9dbd3fc0434109eee7ee520b75a3dd571d789f13c1c",
+    "fixtureSha256": "6b09c0e8b90f7fcde2c3b283510439d0069e541b3d055242d590ebdd05dd854b",
+    "traceRunnerSha256": "f90b9529f35daad7dbd514cd011040bf4227458c346082e0ccb2a3c2eabfcd9b",
+    "wheelSteps": 40,
+    "comments": 5000,
+    "elapsedMs": 7853,
+    "taskMsPerSecond": 200,
+    "p95FrameMs": 15.4,
+    "longTasks": 3,
+    "scrollRequests": 21,
+    "events": {
+      "LayoutView::HitTest": {
+        "inclusiveMs": 820,
+        "occurrences": 64
+      },
+      "IntersectionObserverController::computeIntersections": {
+        "inclusiveMs": 10,
+        "occurrences": 1139
+      },
+      "Blink.PrePaint.UpdateTime": {
+        "inclusiveMs": 552,
+        "occurrences": 646
+      },
+      "Blink.CompositingInputs.UpdateTime": {
+        "inclusiveMs": 265,
+        "occurrences": 652
+      },
+      "Layout": {
+        "inclusiveMs": 104,
+        "occurrences": 35
+      }
+    }
+  }
+}

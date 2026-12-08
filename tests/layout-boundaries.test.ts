@@ -2,7 +2,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   clearTranslations,
+  clearTranslationsIn,
   collectTextSegmentsProgressive,
+  findTranslatableParagraph,
   renderTranslationPlaceholders,
   renderTranslations,
   setTranslationDisplayMode
@@ -28,6 +30,28 @@ describe("translation layout boundaries", () => {
     });
   });
   afterEach(() => { clearTranslations(); vi.restoreAllMocks(); document.body.innerHTML = ""; });
+
+  it.each(["Delivery update", "Delivery <em>update</em>", "<span>Delivery update</span>"])("keeps an inline heading and its trailing badge on their source row: %s", async title => {
+    document.body.innerHTML = `<main><div><h2 style="display:inline">${title}</h2> <span id="badge" style="display:inline-block">Inbox</span><p>Message body.</p></div></main>`;
+    const original = document.body.innerHTML;
+    const heading = document.querySelector("h2")!, badge = document.querySelector("#badge")!;
+    const segments = await collectTextSegmentsProgressive();
+    expect(segments.map(segment => segment.text)).toEqual(["Delivery update", "Inbox", "Message body."]);
+    const subject = segments[0];
+    const translated = subject.requestText!.replace("Delivery", "配送").replace("update", "通知");
+    renderTranslationPlaceholders([subject]);
+    expect(badge.nextElementSibling?.classList.contains("wupage-translation-pending")).toBe(true);
+    renderTranslations([{ id: subject.id, text: translated }]);
+    const output = badge.nextElementSibling!;
+    expect(output.textContent).toContain("配送");
+    expect(findTranslatableParagraph(output)).toBe(heading);
+    setTranslationDisplayMode("replace");
+    expect(heading.textContent).toContain("配送");
+    expect(badge.nextElementSibling?.tagName).toBe("P");
+    setTranslationDisplayMode("bilingual");
+    clearTranslationsIn(heading);
+    expect(document.body.innerHTML).toBe(original);
+  });
 
   it.each(["td", "div"])("keeps inbox subject and preview inside their original clipped %s line", async tag => {
     const content = `<div class="slot"><div id="clip" style="overflow:hidden;white-space:nowrap"><div>

@@ -29,13 +29,21 @@ export function buildTranslationContext(focusElements: Element[] = []): string |
   if (!root) return undefined;
 
   const eligible = createContextFilter();
-  const blocks = [root, ...root.querySelectorAll<HTMLElement>(`${CONTEXT_BLOCK_SELECTOR},div`)]
-    .filter((element) => element.matches(CONTEXT_BLOCK_SELECTOR) || isDivProseBlock(element))
-    .filter(eligible);
-  // Reading every block's text up front was the single most expensive part of
-  // building context: a document-order walk per block on a long article. Only
-  // the excerpts that survive de-duplication are ever used, so resolve text on
-  // demand instead.
+  const blockCache = new Map<Element, boolean>();
+  const isBlock = (element: Element): boolean => {
+    let result = blockCache.get(element);
+    if (result === undefined) {
+      result = (element.matches(CONTEXT_BLOCK_SELECTOR) || isDivProseBlock(element)) && eligible(element);
+      blockCache.set(element, result);
+    }
+    return result;
+  };
+  const walk = (scope: Element) => document.createTreeWalker(scope, NodeFilter.SHOW_ELEMENT, {
+    acceptNode: node => isBlock(node as Element) ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_SKIP
+  });
+  const walker = walk(root);
+  const headings = [...root.querySelectorAll("h1,h2,h3")].reverse();
+  if (root.matches("h1,h2,h3")) headings.push(root);
   const textByBlock = new Map<Element, string>();
   const textOf = (block: Element): string => {
     const cached = textByBlock.get(block);
@@ -44,8 +52,6 @@ export function buildTranslationContext(focusElements: Element[] = []): string |
     textByBlock.set(block, text);
     return text;
   };
-  const indexByBlock = new Map<Element, number>();
-  blocks.forEach((block, index) => { if (!indexByBlock.has(block)) indexByBlock.set(block, index); });
   const excerpts: string[] = [];
   const seen = new Set<string>();
   let excerptLength = 0;
@@ -59,22 +65,39 @@ export function buildTranslationContext(focusElements: Element[] = []): string |
   };
 
   for (const focus of focusElements) {
-    const index = findFocusBlockIndex(focus, blocks, indexByBlock);
-    if (index < 0) continue;
-    addExcerpt(textOf(blocks[index]));
-    let precedingHeading: Element | undefined;
-    for (let scan = index; scan >= 0; scan -= 1) {
-      if (blocks[scan].matches("h1,h2,h3")) { precedingHeading = blocks[scan]; break; }
+    if (excerptLength >= MAX_CONTEXT_CHARS - 281) break;
+    if (!root.contains(focus) && !focus.contains(root)) continue;
+    const start = focus.contains(root) ? root : focus;
+    let block: Element | null = null;
+    for (let parent: Element | null = start; parent; parent = parent.parentElement) {
+      if (isBlock(parent)) block = parent;
+      if (parent === root) break;
     }
-    if (precedingHeading) addExcerpt(textOf(precedingHeading));
-    for (const block of blocks.slice(Math.max(0, index - 2), index + 3)) {
-      addExcerpt(textOf(block));
+    block ??= walk(start).nextNode() as Element | null;
+    if (!block) continue;
+    addExcerpt(textOf(block));
+    const heading = headings.find(h => (h === block || Boolean(h.compareDocumentPosition(block!) & Node.DOCUMENT_POSITION_FOLLOWING)) && eligible(h));
+    if (heading) addExcerpt(textOf(heading));
+    walker.currentNode = block;
+    const previous: Element[] = [];
+    for (let i = 0; i < 2; i++) {
+      const node = walker.previousNode() as Element | null;
+      if (!node || !isBlock(node)) break;
+      previous.unshift(node);
+    }
+    for (const node of previous) addExcerpt(textOf(node));
+    walker.currentNode = block;
+    for (let i = 0; i < 2; i++) {
+      const node = walker.nextNode() as Element | null;
+      if (!node) break;
+      addExcerpt(textOf(node));
     }
   }
 
-  for (const block of blocks) {
-    if (excerptLength >= GLOBAL_EXCERPT_CHARS) break;
-    addExcerpt(textOf(block));
+  walker.currentNode = root;
+  if (isBlock(root)) addExcerpt(textOf(root));
+  while (excerptLength < GLOBAL_EXCERPT_CHARS && walker.nextNode()) {
+    addExcerpt(textOf(walker.currentNode as Element));
   }
 
   const title = normalizeText(document.title).slice(0, 240);
@@ -84,29 +107,6 @@ export function buildTranslationContext(focusElements: Element[] = []): string |
   ].filter(Boolean);
   if (!sections.length) return undefined;
   return sections.join("\n").slice(0, MAX_CONTEXT_CHARS);
-}
-
-/**
- * The first block in document order that is the focus, contains it, or sits
- * inside it. Ancestors always come first in document order, so the outermost
- * mapped ancestor answers the common case without scanning the block list.
- */
-function findFocusBlockIndex(
-  focus: Element,
-  blocks: Element[],
-  indexByBlock: Map<Element, number>
-): number {
-  let ancestor: Element | null = focus.parentElement;
-  let ancestorIndex = -1;
-  while (ancestor) {
-    const index = indexByBlock.get(ancestor);
-    if (index !== undefined) ancestorIndex = index;
-    ancestor = ancestor.parentElement;
-  }
-  if (ancestorIndex >= 0) return ancestorIndex;
-  const own = indexByBlock.get(focus);
-  if (own !== undefined) return own;
-  return blocks.findIndex((block) => focus.contains(block));
 }
 
 function findReadableRoot(focusElements: Element[]): Element | null {

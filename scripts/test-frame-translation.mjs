@@ -41,8 +41,10 @@ const server = createServer(async (request, response) => {
   let html;
   if (url.pathname === '/fixture') {
     const embedded = doc('srcdoc');
+    // The cross-origin document has a paragraph above its nested frame.
+    // Keep the child visible even if the parent finishes bilingual rendering first.
     html = doc('top', `<iframe id="same" src="${origin}/frame?name=same"></iframe>
-      <iframe id="cross" src="${cross}/frame?name=cross&nested=1"></iframe>
+      <iframe id="cross" style="height:270px" src="${cross}/frame?name=cross&nested=1"></iframe>
       <iframe id="srcdoc" srcdoc="${embedded.replaceAll('&', '&amp;').replaceAll('"', '&quot;')}"></iframe>
       <iframe id="sandbox" sandbox="allow-scripts" src="${cross}/frame?name=sandbox"></iframe>
       <iframe id="blank"></iframe><iframe id="blob"></iframe><iframe id="data"></iframe><div id="shadow"></div>
@@ -156,7 +158,11 @@ try {
     console.log('Documents:', await evaluatePage('return document.querySelector("#wupage-debug-panel")?.textContent;'));
   }
   const expected = ['same', 'cross', 'srcdoc', 'sandbox', 'blank', 'blob', 'data', 'nested', 'shadow'];
-  await waitFor(read, reports => expected.every(name => reports?.[name]?.translations.length), 'all permitted frame types', 30000);
+  // Pending placeholders also have the translation class. Wait for each real
+  // response, including the top document, before counting sends across a mode change.
+  await waitFor(read, reports => ['top', ...expected].every(name =>
+    reports?.[name]?.translations.some(text => text.startsWith('译文(')) && !reports[name].pending),
+  'translated text in every permitted document', 30000);
   let reports = await read();
   assert.ok(expected.every(name => reports[name].floating === 0), 'one floating UI');
   assert.equal(reports.hidden?.translations.length ?? 0, 0); assert.equal(reports.far?.translations.length ?? 0, 0);
@@ -167,7 +173,7 @@ try {
   await capture('frames.png');
   const before = calls.length;
   settings.translationDisplayMode = 'replace'; await runtime({ type: 'SAVE_SETTINGS', settings }); await delay(500);
-  assert.equal(calls.length, before, 'display mode reuses translations');
+  assert.equal(calls.length, before, 'display mode reuses translations: ' + JSON.stringify(calls.slice(before).map(call => call.texts)));
   settings.targetLang = 'ja'; await runtime({ type: 'SAVE_SETTINGS', settings });
   await waitFor(read, reports => reports.cross.translations.some(text => text.startsWith('译文(ja)')), 'language sync');
   await evaluatePage('document.querySelector("#hidden").style.display="inline-block"');

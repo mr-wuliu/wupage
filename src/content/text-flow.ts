@@ -4,13 +4,13 @@ import { tiktokCommentBody } from "./tiktok-content";
 import { TWITCH_MESSAGE_BODY_SELECTOR } from "./twitch-content";
 
 export const TEXT_FLOW_SOURCE_SELECTOR = "[data-wupage-prose-source]";
+export const HEADING_SELECTOR = "h1,h2,h3,h4,h5,h6";
 const OUTPUT = ".wupage-translation";
 const ATOMIC_INLINE = "br,wbr,code,kbd,samp,math,svg,img,ruby";
 const NON_CONTENT = "script,style,noscript,template,input,textarea,select,iframe,video,audio,canvas";
 const INLINE_FALLBACK = "a,span,b,strong,i,em,u,s,del,ins,mark,small,big,sub,sup,font,q,abbr,time,code,kbd,samp,br,wbr,ruby";
-// These readers own authored lines/attributed text and must not be absorbed by
-// an otherwise inline outer wrapper. They still use the shared source lifecycle.
-const CONTENT_OWNER = "[data-testid='tweetText'],[id^='message-content-'],[data-wupage-scientific-source],"
+// Headings and specialized post text own their contents even in an inline layout.
+const CONTENT_OWNER = `${HEADING_SELECTOR},[data-testid='tweetText'],[id^='message-content-'],[data-wupage-scientific-source],`
   + ".ytAttributedStringHost,ytd-comment-view-model #content-text,ytd-comment-renderer #content-text,"
   + TWITCH_MESSAGE_BODY_SELECTOR;
 

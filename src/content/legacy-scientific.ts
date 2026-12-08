@@ -27,10 +27,9 @@ export function isLegacyScientificDocument(doc: Document): boolean {
 
 export function prepareLegacyScientificParagraphs(root: Element): void {
   const doc = root.ownerDocument;
+  if (root !== doc.body && root.parentElement !== doc.body) return;
   resetLegacyScientificDocumentCache(doc);
   if (!isLegacyScientificDocument(doc) || !doc.body) return;
-  // Incremental scans may start at a new inline child rather than at BODY.
-  if (root !== doc.body && root.parentElement !== doc.body) return;
   let run: ChildNode[] = [];
   const flush = () => {
     if (run.some(node => /\p{L}/u.test(node.textContent ?? ''))) {
@@ -53,9 +52,12 @@ export function prepareLegacyScientificParagraphs(root: Element): void {
   flush();
 }
 
-export function clearLegacyScientificParagraphs(): void {
-  for (const source of sourceRuns) source.replaceWith(...source.childNodes);
-  sourceRuns.clear();
+export function clearLegacyScientificParagraphs(detachedOnly = false): void {
+  for (const source of sourceRuns) {
+    if (detachedOnly && source.isConnected) continue;
+    source.replaceWith(...source.childNodes);
+    sourceRuns.delete(source);
+  }
 }
 
 export function isLegacyScientificProseBlock(element: Element): boolean {

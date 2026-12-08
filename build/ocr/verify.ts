@@ -20,7 +20,8 @@ export async function verifyOcrRuntime(root: string): Promise<string> {
   if (JSON.stringify(OCR_MODELS.map(({ name, bytes, sha256 }) => ({ name, bytes, sha256 }))) !== JSON.stringify(config.models)) {
     throw new Error("OCR model pins changed. Rebuild the custom runtimes before packaging.");
   }
-  for (const file of ["build/ocr/runtime.json", "build/ocr/opencv.config.py", "build/ocr/build.py", "build/ocr/requirements.txt"]) {
+  for (const file of ["build/ocr/runtime.json", "build/ocr/opencv.config.py", "build/ocr/build.py", "build/ocr/requirements.txt",
+    "build/ocr/onnxruntime.patch", "build/ocr/model-loading.cmake"]) {
     const expected = manifest.inputs[file];
     const actual = createHash("sha256").update(await readFile(resolve(root, file))).digest("hex");
     if (actual !== expected) throw new Error(`OCR build input changed: ${file}. Rebuild the custom runtimes.`);
