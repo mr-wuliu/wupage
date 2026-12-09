@@ -39,6 +39,22 @@ function fixture(): ExtensionSettings {
 }
 
 describe("settings backup format", () => {
+  it.each(["auto", "dictionary-first", "translation-first"] as const)("round-trips the selection lookup mode %s in preferences and full backups", queryMode => {
+    const settings = fixture();
+    settings.selectionTranslation!.queryMode = queryMode;
+    for (const includeKeys of [false, true]) {
+      const backup = createSettingsBackup(settings, "1.25.0", now, { includeKeys });
+      expect(parseSettingsBackup(serializeSettingsBackup(backup)).settings.selectionTranslation?.queryMode).toBe(queryMode);
+    }
+  });
+
+  it("uses automatic lookup for older backups and rejects unsupported lookup modes", () => {
+    const backup = createSettingsBackup(fixture(), "1.25.0", now);
+    const text = serializeSettingsBackup(backup);
+    expect(parseSettingsBackup(text.replace(/^queryMode = "auto"\r?\n/mu, "")).settings.selectionTranslation?.queryMode).toBe("auto");
+    expect(() => parseSettingsBackup(text.replace('queryMode = "auto"', 'queryMode = "unsupported"'))).toThrow();
+  });
+
   it("preserves input template order and service references while omitting custom prompts from ordinary exports", () => {
     const settings = fixture();
     const [english, meow] = settings.inputTranslation!.templates;

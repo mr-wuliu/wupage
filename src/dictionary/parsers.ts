@@ -1,5 +1,5 @@
 import { t } from "../shared/i18n";
-import { dictionarySourceUrl, isChineseDictionaryQuery, isDictionaryAudioUrl, type DictionaryEntry, type DictionaryPronunciation } from "../shared/dictionary";
+import { dictionarySourceUrl, isChineseDictionaryQuery, isDictionaryAudioUrl, dictionaryHeadwordKey, type DictionaryEntry, type DictionaryPronunciation } from "../shared/dictionary";
 
 function record(value: unknown): Record<string, unknown> {
   return value && typeof value === "object" && !Array.isArray(value) ? value as Record<string, unknown> : {};
@@ -16,12 +16,25 @@ function text(value: unknown, depth = 0): string {
   return text(item["#text"] ?? item.i ?? item.l, depth + 1);
 }
 
+function matchingWord(value: unknown, query: string, allowUnnamed = true): Record<string, unknown> {
+  const words = list(value).map(record);
+  const key = dictionaryHeadwordKey(query);
+  const exact = words.find(word => dictionaryHeadwordKey(text(word["return-phrase"])) === key);
+  if (exact) return exact;
+  // Multiple headwords may describe the individual words. Only accept an unnamed
+  // definition as the phrase result when it is the only entry in this dictionary.
+  if (key.includes(" ")) {
+    return allowUnnamed && words.length === 1 && !text(words[0]["return-phrase"]).trim() ? words[0] : {};
+  }
+  return words[0] ?? {};
+}
+
 export function parseYoudaoDictionary(payload: unknown, query: string): DictionaryEntry {
   const data = record(payload);
   if (!data.ec && !data.ce && !data.simple && !data.newhh && !data.input) throw new Error(t("youdaoReturnedAnUnrecognizedResponseTryAgainLater"));
-  const ec = record(list(record(data.ec).word)[0]);
-  const ce = record(list(record(data.ce).word)[0]);
-  const simple = record(list(record(data.simple).word)[0]);
+  const ec = matchingWord(record(data.ec).word, query);
+  const ce = matchingWord(record(data.ce).word, query);
+  const simple = matchingWord(record(data.simple).word, query, false);
   const sentenceData = record(data.blng_sents_part);
   const examples = list(sentenceData["sentence-pair"] ?? sentenceData.sentence).slice(0, 30).flatMap(raw => {
     const sentence = text(record(raw).sentence).trim();

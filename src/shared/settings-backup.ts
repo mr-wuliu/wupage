@@ -247,7 +247,8 @@ const settingsShape = {
   shortcuts: optional(object(fields(TRANSLATION_SHORTCUTS.map(entry => entry.name), string))),
   localShortcuts: optional(object(fields(LOCAL_BINDINGS.map(entry => entry.name), string))),
   shortcutEnabled: optional(object(fields([...TRANSLATION_SHORTCUTS, ...LOCAL_SHORTCUTS].map(entry => entry.name), boolean))),
-  selectionTranslation: optional(object({ enabled: boolean, provider: oneOf("youdao", "bing"), style: oneOf("dot", "underline") })),
+  selectionTranslation: optional(object({ enabled: boolean, provider: oneOf("youdao", "bing"), style: oneOf("dot", "underline"),
+    queryMode: optional(oneOf("auto", "dictionary-first", "translation-first")) })),
   inputTranslation: optional(object({ enabled: boolean, templates: array(object({
     id: string, label: string, enabled: boolean, mode: oneOf("machine", "ai"),
     providerId: string, targetLang: string, prompt: string

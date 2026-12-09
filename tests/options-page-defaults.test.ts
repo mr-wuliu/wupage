@@ -21,7 +21,7 @@ beforeEach(async () => {
     floatingBallExcludedSites: ["one.example", "two.example"],
     imageTranslationContextMenuEnabled: false, imageTranslationFloatingEnabled: false,
     translationDisplayMode: "replace", frameTranslation: { enabled: false, excludeMatches: ["example.com"] },
-    selectionTranslation: { enabled: true, provider: "bing", style: "underline" },
+    selectionTranslation: { enabled: true, provider: "bing", style: "underline", queryMode: "dictionary-first" },
     autoTranslation: { enabled: true, nonTargetLanguage: true, presetSites: ["github.com"], customSites: [] },
     elementExclusions: [{ id: "private-rule", enabled: true, pattern: "example.com", selectors: [".sidebar"] }],
     elementInclusions: [{ id: "dialog-rule", enabled: true, pattern: "example.com", selectors: [".settings-dialog"] }],
@@ -61,6 +61,28 @@ async function save(): Promise<void> {
   query<HTMLButtonElement>("#save").click();
   await vi.waitFor(() => expect(query("#status").textContent).toBe("已保存。"));
 }
+
+it.each([
+  ["auto", "单个单词", "take off", false],
+  ["dictionary-first", "4 个词", "a blessing in disguise", false],
+  ["translation-first", "当前翻译服务", "example", true]
+] as const)("explains and saves selection lookup mode %s with examples", async (mode, description, example, dictionaryDisabled) => {
+  navigate("selectionTranslationSettings");
+  const picker = query<HTMLSelectElement>("#selectionQueryMode");
+  expect(picker.value).toBe("dictionary-first");
+  expect(query("#selectionQueryModeDescription").textContent).toContain("40 个字符");
+  picker.value = mode; picker.dispatchEvent(new Event("change"));
+  expect(query("#selectionQueryModeDescription").textContent).toContain(description);
+  expect(query("#selectionQueryModeExamples").textContent).toContain(example);
+  expect(query<HTMLSelectElement>("#selectionDictionary").disabled).toBe(dictionaryDisabled);
+  expect(writes()).toHaveLength(0);
+  await save();
+  expect(stored.selectionTranslation).toMatchObject({ provider: "bing", style: "underline", queryMode: mode });
+  restore();
+  expect(picker.value).toBe("auto");
+  expect(query("#selectionQueryModeDescription").textContent).toContain("单个单词");
+  expect(query<HTMLSelectElement>("#selectionDictionary").disabled).toBe(false);
+});
 
 it.each<[string, (keyof ExtensionSettings)[]]>([
   ["generalSettings", ["sourceLang", "targetLang", "translationDisplayMode", "imageTranslationEnabled", "imageTranslationContextMenuEnabled", "imageTranslationFloatingEnabled", "cacheEnabled", "floatingBallEnabled", "floatingBallExcludedSites", "translateCodeComments", "frameTranslation"]],

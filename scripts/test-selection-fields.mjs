@@ -42,6 +42,7 @@ async function translate(id, start, end) {
   await waitFor(`return !!${ui}?.querySelector('.selection-translation');`);
   calls.length = 0;
 }
+const undoShortcut = process.platform === 'darwin' ? 'Meta+z' : 'Control+z';
 const replace = () => browser.evaluate(`${ui}.querySelector('.replace-selection').click();`);
 const close = () => browser.evaluate(`${ui}.querySelector('.close').click();`);
 try {
@@ -56,12 +57,12 @@ try {
   assert.equal(await browser.evaluate(`return document.getElementById('field').value;`), 'before 译文：selected phrase after');
   assert.equal(await browser.evaluate(`return document.getElementById('saved').textContent;`), 'before 译文：selected phrase after');
   assert.equal(await browser.evaluate(`return new FormData(document.querySelector('form')).get('field');`), 'before 译文：selected phrase after');
-  await browser.press('Control+z');
+  await browser.press(undoShortcut);
   assert.equal(await browser.evaluate(`return document.getElementById('field').value;`), 'before selected phrase after');
   checks.push('input partial replacement, input notification, form value and native undo');
   await close(); await translate('draft', 7, 22); await replace();
   assert.equal(await browser.evaluate(`return document.getElementById('draft').value;`), 'before\n译文：selected phrase\nafter');
-  await browser.press('Control+z');
+  await browser.press(undoShortcut);
   assert.equal(await browser.evaluate(`return document.getElementById('draft').value;`), 'before\nselected phrase\nafter');
   checks.push('textarea selection and undo preserve surrounding newlines');
   await close();
@@ -79,7 +80,7 @@ try {
   await waitFor(`return !!${ui}?.querySelector('.selection-translation');`);
   calls.length = 0; await replace();
   assert.equal(await browser.evaluate(`return document.getElementById('rich').textContent;`), '译文：selected phrase');
-  await browser.press('Control+z');
+  await browser.press(undoShortcut);
   assert.equal(await browser.evaluate(`return document.getElementById('rich').textContent;`), 'selected phrase');
   checks.push('basic contenteditable replacement and native undo');
   await close(); await translate('readonly', 0, 16);

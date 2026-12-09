@@ -1,11 +1,13 @@
 import { t } from "./i18n";
 export type DictionaryProvider = "youdao" | "bing";
 export type SelectionTriggerStyle = "dot" | "underline";
+export type SelectionQueryMode = "auto" | "dictionary-first" | "translation-first";
 
 export interface SelectionTranslationSettings {
   enabled: boolean;
   provider: DictionaryProvider;
   style: SelectionTriggerStyle;
+  queryMode?: SelectionQueryMode;
 }
 
 export interface DictionaryPronunciation {
@@ -25,8 +27,10 @@ export interface DictionaryEntry {
 }
 
 export const DICTIONARY_LABELS: Record<DictionaryProvider, string> = { get youdao() { return t("youdaoDictionary"); }, get bing() { return t("bingDictionary"); } };
-export const DEFAULT_SELECTION_TRANSLATION: SelectionTranslationSettings = { enabled: true, provider: "youdao", style: "dot" };
+export const DEFAULT_SELECTION_TRANSLATION: SelectionTranslationSettings = { enabled: true, provider: "youdao", style: "dot", queryMode: "auto" };
 export const MAX_DICTIONARY_QUERY_LENGTH = 100;
+export const MAX_DICTIONARY_SELECTION_WORDS = 4;
+export const MAX_DICTIONARY_SELECTION_LENGTH = 40;
 export const MAX_CHINESE_DICTIONARY_QUERY_LENGTH = 8;
 export const MAX_SELECTION_TEXT_LENGTH = 5000;
 
@@ -44,6 +48,18 @@ export function isSingleDictionaryWord(value: string): boolean {
     && !/[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}]/u.test(query));
 }
 
+/** Prefer dictionaries for short words and phrases; keep sentences and lists in translation. */
+export function isDictionarySelection(value: string, mode: SelectionQueryMode = "auto"): boolean {
+  if (mode === "auto") return isSingleDictionaryWord(value);
+  if (mode === "translation-first") return false;
+  const query = normalizeDictionaryQuery(value);
+  if (!query || Array.from(query).length > MAX_DICTIONARY_SELECTION_LENGTH || /[\r\n\u2028\u2029]/u.test(value.trim())) return false;
+  if (isChineseDictionaryQuery(query)) return true;
+  if (/[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}]/u.test(query)) return false;
+  const words = query.split(" ");
+  return words.length <= MAX_DICTIONARY_SELECTION_WORDS && words.every(isSingleDictionaryWord);
+}
+
 export function isChineseDictionaryQuery(value: string): boolean {
   const query = normalizeDictionaryQuery(value);
   return /^\p{Script=Han}+$/u.test(query) && Array.from(query).length <= MAX_CHINESE_DICTIONARY_QUERY_LENGTH;
@@ -59,7 +75,8 @@ export function normalizeSelectionTranslation(value: unknown): SelectionTranslat
   return {
     enabled: typeof input.enabled === "boolean" ? input.enabled : DEFAULT_SELECTION_TRANSLATION.enabled,
     provider: input.provider === "bing" ? "bing" : "youdao",
-    style: input.style === "underline" ? "underline" : "dot"
+    style: input.style === "underline" ? "underline" : "dot",
+    queryMode: input.queryMode === "dictionary-first" || input.queryMode === "translation-first" ? input.queryMode : "auto"
   };
 }
 
@@ -68,6 +85,11 @@ export function normalizeDictionaryQuery(value: unknown): string {
   const query = value.normalize("NFC").replace(/\s+/gu, " ").trim();
   return Array.from(query).length <= MAX_DICTIONARY_QUERY_LENGTH && /\p{L}/u.test(query)
     && !/[\u0000-\u001f\u007f]/u.test(query) ? query : "";
+}
+
+/** Compare provider headwords without changing the original selection or the provider request. */
+export function dictionaryHeadwordKey(value: string): string {
+  return normalizeDictionaryQuery(value).replaceAll("’", "'").toLocaleLowerCase("und");
 }
 
 export function dictionarySourceUrl(provider: DictionaryProvider, query: string): string {

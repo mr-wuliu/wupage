@@ -202,11 +202,11 @@ async function load(): Promise<void> {
 }
 
 function render(): void {
-  const query = searchInput.value.trim().toLocaleLowerCase();
+  const query = searchInput.value.trim().replace(/\s+/gu, " ").toLocaleLowerCase();
   const filtered = entries.filter(entry => !query || [entry.term, entry.translation ?? "",
     ...entry.meanings.flatMap(item => [item.partOfSpeech, item.definition]),
     ...entry.examples.flatMap(item => [item.sentence, item.translation ?? ""]),
-    ...entry.pronunciations.map(item => item.phonetic ?? "")].join(" ").toLocaleLowerCase().includes(query));
+    ...entry.pronunciations.map(item => item.phonetic ?? "")].join(" ").replace(/\s+/gu, " ").toLocaleLowerCase().includes(query));
   const dated = renderDateBrowser(filtered);
   const ordered = [...dated];
   if (sortMode === "asc" || sortMode === "desc") {

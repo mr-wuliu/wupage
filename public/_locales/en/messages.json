@@ -361,6 +361,39 @@
   "defaultDictionary": {
     "message": "Default dictionary"
   },
+  "selectionQueryMode": {
+    "message": "Lookup mode"
+  },
+  "selectionQueryAuto": {
+    "message": "Default"
+  },
+  "selectionQueryDictionaryFirst": {
+    "message": "Dictionary first"
+  },
+  "selectionQueryTranslationFirst": {
+    "message": "Translation first"
+  },
+  "selectionQueryAutoDescription": {
+    "message": "Look up a single alphabetic word (up to 100 characters) or up to 8 Chinese characters. Translate phrases, sentences and words without a dictionary entry."
+  },
+  "selectionQueryAutoExamples": {
+    "message": "Examples: example → dictionary, take off → translation."
+  },
+  "selectionQueryDictionaryFirstDescription": {
+    "message": "Try the dictionary for alphabetic selections of up to 4 words and 40 characters, including spaces. Translate if either limit is exceeded or no definitions are found."
+  },
+  "selectionQueryDictionaryFirstExamples": {
+    "message": "Examples: take off and a blessing in disguise → dictionary, at the end of the day → translation."
+  },
+  "selectionQueryTranslationFirstDescription": {
+    "message": "Translate directly with the current translation service and source and target languages, without requesting an online dictionary."
+  },
+  "selectionQueryTranslationFirstExamples": {
+    "message": "Examples: example, take off, a blessing in disguise → translation."
+  },
+  "selectionQueryCommonHelp": {
+    "message": "All modes support favorites for selections of up to 1,000 characters. Selections in editable fields are always translated directly. Exact glossary matches take priority."
+  },
   "youdaoDictionary": {
     "message": "Youdao Dictionary"
   },

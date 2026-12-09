@@ -432,18 +432,18 @@ describe("popup translation interactions", () => {
     changes.disconnect();
   });
 
-  it("toggles selection translation while preserving the latest dictionary, style and automatic rules", async () => {
+  it("toggles selection translation while preserving the latest dictionary, style, query mode and automatic rules", async () => {
     const toggle = document.querySelector<HTMLButtonElement>("#selectionTranslation")!;
     expect(toggle.getAttribute("aria-pressed")).toBe("true");
-    stored.selectionTranslation = { enabled: true, provider: "bing", style: "underline" };
+    stored.selectionTranslation = { enabled: true, provider: "bing", style: "underline", queryMode: "translation-first" };
     stored.autoTranslation = { enabled: true, nonTargetLanguage: false, presetSites: ["github.com"], customSites: [] };
     const changes = observeOtherControls(toggle, [document.querySelector("#autoTranslation")!, document.querySelector("#addAutoTranslationSite")!]);
     toggle.click();
     await vi.waitFor(() => expect(toggle.getAttribute("aria-pressed")).toBe("false"));
-    expect(stored.selectionTranslation).toEqual({ enabled: false, provider: "bing", style: "underline" });
+    expect(stored.selectionTranslation).toEqual({ enabled: false, provider: "bing", style: "underline", queryMode: "translation-first" });
     toggle.click();
     await vi.waitFor(() => expect(toggle.getAttribute("aria-pressed")).toBe("true"));
-    expect(stored.selectionTranslation).toEqual({ enabled: true, provider: "bing", style: "underline" });
+    expect(stored.selectionTranslation).toEqual({ enabled: true, provider: "bing", style: "underline", queryMode: "translation-first" });
     expect(stored.autoTranslation).toEqual({ enabled: true, nonTargetLanguage: false, presetSites: ["github.com"], customSites: [] });
     expect(document.querySelector("#autoTranslation")!.getAttribute("aria-pressed")).toBe("true");
     expect(changes.records).toEqual([]);

@@ -1,6 +1,6 @@
 import { t } from "../shared/i18n";
 import { SETTINGS_KEY } from "../shared/defaults";
-import { DICTIONARY_LABELS, MAX_SELECTION_TEXT_LENGTH, dictionaryProviderForQuery, dictionarySourceUrl, isChineseDictionaryQuery, isSingleDictionaryWord, normalizeSelectionText, normalizeSelectionTranslation,
+import { DICTIONARY_LABELS, MAX_SELECTION_TEXT_LENGTH, dictionaryProviderForQuery, dictionarySourceUrl, isChineseDictionaryQuery, isDictionarySelection, dictionaryHeadwordKey, normalizeSelectionText, normalizeSelectionTranslation,
   type DictionaryEntry, type DictionaryProvider, type SelectionTranslationSettings } from "../shared/dictionary";
 import type { ExtensionSettings, TranslateBatchResponse } from "../shared/types";
 import { applicableGlossary, glossaryWebsite, lookupGlossary, type GlossaryGroup } from "../shared/glossary";
@@ -15,9 +15,10 @@ import { isTopLayer, renderedParent, translationNodePath } from "./dom-roots";
 import { captureSelectionSource, isEditorSelection, replaceSelectionSource, selectionReplacementAvailable,
   selectionSourceConnected, selectionSourceRects, selectionSourceUnchanged, type SelectionSource } from "./selection-source";
 import { createRenderVisibilitySnapshot } from "./visibility";
-import type { VocabularyEntry, VocabularySnapshot } from "../shared/vocabulary";
+import { VOCABULARY_MAX_TERM_LENGTH, type VocabularyEntry, type VocabularySnapshot } from "../shared/vocabulary";
 
 const HOST_ID = "wupage-selection-tools";
+const QUERY_HINT_DELAY_MS = 150;
 
 export class SelectionTranslationController {
   private settings: SelectionTranslationSettings;
@@ -46,7 +47,8 @@ export class SelectionTranslationController {
   private replacementStatus: HTMLElement;
   private translation = "";
   private favoriteSnapshot?: VocabularySnapshot;
-  private favoriteEntryId?: string;
+  // undefined while the saved state is unknown, null after a confirmed miss.
+  private favoriteEntryId?: string | null;
   private favoriteBusy = false;
   private replacementInvalidated = false;
   private query = "";
@@ -62,7 +64,7 @@ export class SelectionTranslationController {
   private overlayParent?: HTMLElement;
 
   constructor(settings: SelectionTranslationSettings) {
-    this.settings = settings;
+    this.settings = normalizeSelectionTranslation(settings);
     this.host = document.createElement("div");
     this.host.lang = t("interfaceLanguage");
     this.host.id = HOST_ID;
@@ -194,7 +196,9 @@ export class SelectionTranslationController {
   }
 
   update(settings: SelectionTranslationSettings): void {
-    if (this.settings.enabled !== settings.enabled || this.settings.style !== settings.style || this.settings.provider !== settings.provider) this.close();
+    settings = normalizeSelectionTranslation(settings);
+    if (this.settings.enabled !== settings.enabled || this.settings.style !== settings.style || this.settings.provider !== settings.provider
+      || this.settings.queryMode !== settings.queryMode) this.close();
     this.settings = settings;
   }
 
@@ -431,8 +435,10 @@ export class SelectionTranslationController {
     let translating = forceTranslation || this.usesTranslation(this.query);
     const glossaryTarget = this.glossaryTarget(this.query);
     const showGlossary = preferGlossary && glossaryTarget !== undefined;
-    this.card.classList.toggle("wide", translating && this.shouldWidenCard());
-    this.setTranslationMode(translating);
+    const pending = !translating && !showGlossary;
+    this.setCardMode(pending ? "pending" : translating ? "translation" : "dictionary");
+    this.translationService.textContent = t("translate");
+    this.translationService.title = "";
     const chinese = isChineseDictionaryQuery(this.query);
     provider = dictionaryProviderForQuery(provider, this.query);
     this.providerSelect.querySelector<HTMLOptionElement>('option[value="bing"]')!.disabled = chinese;
@@ -444,11 +450,14 @@ export class SelectionTranslationController {
     this.word.lang = chinese ? "zh-CN" : "";
     this.source.href = dictionarySourceUrl(provider, this.query);
     this.source.textContent = t("viewIn", DICTIONARY_LABELS[provider]);
-    this.body.textContent = translating ? t("translationInProgress") : t("lookingUp");
+    this.body.textContent = translating ? t("translationInProgress") : "";
     this.body.setAttribute("aria-busy", "true");
     this.resizeSourceEditor();
     if (!this.positionCard()) { this.close(); return; }
     if (focus) this.card.focus({ preventScroll: true });
+    const hintTimer = pending ? window.setTimeout(() => {
+      if (this.canRender(version)) this.body.textContent = t("lookingUp");
+    }, QUERY_HINT_DELAY_MS) : undefined;
     try {
       if (showGlossary) {
         this.card.dataset.mode = "glossary";
@@ -460,11 +469,15 @@ export class SelectionTranslationController {
       if (translating) { await this.translateSelection(version); return; }
       const entry = await sendRuntimeRequest<DictionaryEntry>({ type: "LOOKUP_DICTIONARY", provider, query: this.query });
       if (!this.canRender(version)) return;
-      if (entry.meanings.some(meaning => meaning.definition.trim())
-        || (chinese && entry.pronunciations.some(item => item.phonetic?.trim()))) this.renderEntry(entry, version);
+      const queryKey = dictionaryHeadwordKey(this.query);
+      const matchesPhrase = !queryKey.includes(" ") || dictionaryHeadwordKey(entry.word) === queryKey;
+      if (matchesPhrase && (entry.meanings.some(meaning => meaning.definition.trim())
+        || (chinese && entry.pronunciations.some(item => item.phonetic?.trim())))) this.renderEntry(entry, version);
       else { translating = true; await this.translateSelection(version); }
     } catch (error) {
       if (version !== this.version || this.disposed) return;
+      this.setCardMode(translating ? "translation" : "dictionary");
+      this.resizeSourceEditor();
       this.body.replaceChildren();
       const message = document.createElement("p");
       message.className = "notice";
@@ -474,6 +487,7 @@ export class SelectionTranslationController {
       retry.addEventListener("click", () => { void this.lookup(provider, { forceTranslation: translating, preferGlossary }); });
       this.body.append(message, retry);
     } finally {
+      window.clearTimeout(hintTimer);
       if (version === this.version) { this.body.removeAttribute("aria-busy"); this.positionCard(); }
     }
   }
@@ -547,21 +561,17 @@ export class SelectionTranslationController {
     return true;
   }
 
-  private setTranslationMode(enabled: boolean): void {
-    this.card.classList.toggle("translation-mode", enabled);
-    this.card.dataset.mode = enabled ? "translation" : "dictionary";
-    this.providerSelect.hidden = enabled;
-    this.translationService.hidden = !enabled;
-    this.translationService.textContent = t("translate");
-    this.translationService.title = "";
-    this.footer.hidden = enabled;
-    this.resizeSourceEditor();
+  private setCardMode(mode: "pending" | "dictionary" | "translation"): void {
+    this.card.classList.toggle("translation-mode", mode === "translation");
+    this.card.classList.toggle("wide", mode === "translation" && this.shouldWidenCard());
+    this.card.dataset.mode = mode;
+    this.providerSelect.hidden = mode !== "dictionary";
+    this.translationService.hidden = mode !== "translation";
+    this.footer.hidden = mode !== "dictionary";
   }
 
   private async translateSelection(version: number): Promise<void> {
     if (!this.canRender(version)) return;
-    this.setTranslationMode(true);
-    this.body.textContent = t("translationInProgress");
     const settings = await sendRuntimeRequest<ExtensionSettings>({ type: "GET_SETTINGS" });
     if (!this.canRender(version)) return;
     const provider = settings.providers.find(item => item.id === settings.activeProviderId && item.enabled !== false);
@@ -575,6 +585,10 @@ export class SelectionTranslationController {
     if (!this.canRender(version)) return;
     const translated = result.translations?.[0];
     if (typeof translated !== "string" || !translated.trim()) throw new Error(t("theServiceReturnedNoTranslationTryAgain"));
+    if (this.card.dataset.mode === "pending") {
+      this.setCardMode("translation");
+      this.resizeSourceEditor();
+    }
     this.renderTranslation(translated, version, settings.targetLang);
   }
 
@@ -585,9 +599,7 @@ export class SelectionTranslationController {
     text.lang = language;
     text.textContent = this.translation;
     this.body.replaceChildren(text);
-    if (this.selection && isSingleDictionaryWord(this.query) && !isEditorSelection(this.selection)) {
-      this.showFavorite({ term: this.query, meanings: [], pronunciations: [], translation: this.translation }, version);
-    }
+    this.showFavorite({ term: this.query, meanings: [], pronunciations: [], translation: this.translation }, version);
     this.updateReplacement();
   }
 
@@ -596,7 +608,7 @@ export class SelectionTranslationController {
   }
 
   private usesTranslation(query: string): boolean {
-    return !!this.selection && isEditorSelection(this.selection) || !isSingleDictionaryWord(query);
+    return !!this.selection && isEditorSelection(this.selection) || !isDictionarySelection(query, this.settings.queryMode);
   }
 
   private resetTranslation(): void {
@@ -606,7 +618,7 @@ export class SelectionTranslationController {
     this.favoriteBusy = false;
     this.favoriteButton.hidden = true;
     this.favoriteButton.disabled = false;
-    this.favoriteStatus.textContent = "";
+    this.setFavoriteStatus("");
     this.resultActions.hidden = true;
     this.replacementStatus.textContent = "";
   }
@@ -640,7 +652,8 @@ export class SelectionTranslationController {
   }
 
   private renderEntry(entry: DictionaryEntry, version: number): void {
-    this.word.value = entry.word;
+    this.setCardMode("dictionary");
+    this.word.value = this.query;
     this.resizeSourceEditor();
     this.body.replaceChildren();
     const phonetics = document.createElement("div");
@@ -685,16 +698,15 @@ export class SelectionTranslationController {
       empty.textContent = isChineseDictionaryQuery(this.query) ? t("noDefinitionsFoundViewTheDictionaryWebsite") : t("noDefinitionsFoundSwitchDictionariesOrViewThe");
       this.body.append(empty);
     }
-    if (isSingleDictionaryWord(this.query) && !isEditorSelection(this.selection!)) {
-      this.showFavorite({ term: entry.word || this.query,
-        dictionaryProvider: entry.provider, pronunciations: entry.pronunciations, meanings: entry.meanings, examples: entry.examples }, version);
-    }
+    this.showFavorite({ term: this.query,
+      dictionaryProvider: entry.provider, pronunciations: entry.pronunciations, meanings: entry.meanings, examples: entry.examples }, version);
   }
 
   private showFavorite(snapshot: VocabularySnapshot, version: number): void {
+    if (Array.from(snapshot.term).length > VOCABULARY_MAX_TERM_LENGTH) return;
     this.favoriteSnapshot = snapshot;
     this.favoriteEntryId = undefined;
-    this.favoriteStatus.textContent = "";
+    this.setFavoriteStatus("");
     this.favoriteButton.hidden = false;
     this.favoriteButton.disabled = true;
     this.favoriteButton.classList.remove("is-saved");
@@ -708,28 +720,42 @@ export class SelectionTranslationController {
       })
       .catch(error => {
         if (!this.canRender(version) || this.favoriteSnapshot !== snapshot) return;
-        this.favoriteStatus.textContent = this.errorMessage(error);
+        this.setFavoriteStatus(this.errorMessage(error), true);
+        this.favoriteButton.removeAttribute("aria-pressed");
+        this.favoriteButton.setAttribute("aria-label", t("retry"));
+        this.favoriteButton.title = t("retry");
         this.favoriteButton.disabled = false;
       });
   }
 
   private setFavoriteState(entry: VocabularyEntry | null, busy: boolean): void {
-    this.favoriteEntryId = entry?.id;
+    this.favoriteEntryId = entry?.id ?? null;
     this.favoriteBusy = busy;
     this.favoriteButton.disabled = busy;
     this.favoriteButton.classList.toggle("is-saved", !!entry);
     this.favoriteButton.setAttribute("aria-pressed", String(!!entry));
     this.favoriteButton.setAttribute("aria-label", t(entry ? "removeSavedWord" : "saveWord"));
+    this.favoriteButton.removeAttribute("title");
     setHtmlContent(this.favoriteButton, uiIconMarkup("star"));
-    this.favoriteStatus.textContent = busy ? t("savingWord") : entry ? t("wordSaved") : "";
+    this.setFavoriteStatus(busy ? t("savingWord") : entry ? t("wordSaved") : "");
+  }
+
+  private setFavoriteStatus(message: string, error = false): void {
+    this.favoriteStatus.textContent = message;
+    this.favoriteStatus.classList.toggle("is-error", error);
+    if (!this.card.hidden) this.positionCard();
   }
 
   private async toggleFavorite(version: number): Promise<void> {
     if (!this.favoriteSnapshot || this.favoriteBusy || !this.canRender(version)) return;
     const snapshot = this.favoriteSnapshot;
+    if (this.favoriteEntryId === undefined) {
+      this.showFavorite(snapshot, version);
+      return;
+    }
     this.favoriteBusy = true;
     this.favoriteButton.disabled = true;
-    this.favoriteStatus.textContent = t("savingWord");
+    this.setFavoriteStatus(t("savingWord"));
     try {
       if (this.favoriteEntryId) {
         await sendRuntimeRequest({ type: "VOCABULARY_DELETE", id: this.favoriteEntryId });
@@ -742,7 +768,7 @@ export class SelectionTranslationController {
       if (this.canRender(version) && this.favoriteSnapshot === snapshot) {
         this.favoriteBusy = false;
         this.favoriteButton.disabled = false;
-        this.favoriteStatus.textContent = this.errorMessage(error);
+        this.setFavoriteStatus(this.errorMessage(error), true);
       }
     }
   }

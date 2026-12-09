@@ -867,11 +867,11 @@ describe("floating translation interactions", () => {
   });
 
   it("preserves selection preferences, rolls back failed changes and follows external settings", async () => {
-    stored.selectionTranslation = { enabled: true, provider: "bing", style: "underline" };
+    stored.selectionTranslation = { enabled: true, provider: "bing", style: "underline", queryMode: "dictionary-first" };
     const toggle = query<HTMLButtonElement>("[data-action='selection-translation']");
     toggle.click();
     await vi.waitFor(() => expect(stored.selectionTranslation?.enabled).toBe(false));
-    expect(stored.selectionTranslation).toEqual({ enabled: false, provider: "bing", style: "underline" });
+    expect(stored.selectionTranslation).toEqual({ enabled: false, provider: "bing", style: "underline", queryMode: "dictionary-first" });
     const runtime = vi.mocked(sendRuntimeRequest).getMockImplementation()!;
     vi.mocked(sendRuntimeRequest).mockImplementation(async request => {
       if (request.type === "SAVE_SETTINGS") throw new Error("保存失败");

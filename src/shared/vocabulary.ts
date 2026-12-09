@@ -6,6 +6,9 @@ export const VOCABULARY_VERSION_KEY = "wupage.vocabulary.currentVersion";
 export const VOCABULARY_MAX_ENTRY_BYTES = 64_000;
 export const VOCABULARY_MAX_COLLECTION_BYTES = 2_000_000;
 const MAX_TEXT_LENGTH = 12_000;
+export const VOCABULARY_MAX_TERM_LENGTH = 1000;
+// Allow entries already saved by the long-selection preview to be listed and deleted.
+const MAX_STORED_TERM_LENGTH = 5000;
 
 export interface VocabularyExample { sentence: string; translation?: string }
 export interface VocabularyMeaning { partOfSpeech: string; definition: string; pronunciation?: string }
@@ -34,9 +37,14 @@ export interface VocabularySnapshot {
 }
 
 export function normalizeVocabularyTerm(value: unknown): string {
-  if (typeof value !== "string" || value.length > 4000) return "";
-  const normalized = value.normalize("NFC").replace(/\s+/gu, " ").trim();
-  if (!normalized || Array.from(normalized).length > 1000 || /[\u0000-\u001f\u007f]/u.test(normalized)) return "";
+  if (typeof value !== "string" || value.length > VOCABULARY_MAX_TERM_LENGTH * 4) return "";
+  const term = value.normalize("NFC").replace(/\r\n?/gu, "\n").trim();
+  return Array.from(term).length <= VOCABULARY_MAX_TERM_LENGTH ? vocabularyKey(term) : "";
+}
+
+function vocabularyKey(term: string): string {
+  const normalized = term.replace(/\s+/gu, " ");
+  if (!normalized || /[\u0000-\u001f\u007f]/u.test(normalized)) return "";
   return /\p{Script=Latin}/u.test(normalized) ? normalized.toLocaleLowerCase("und") : normalized;
 }
 
@@ -98,11 +106,16 @@ function normalizeExamples(value: unknown): VocabularyExample[] {
 }
 
 export function normalizeVocabularySnapshot(input: unknown): Omit<VocabularyEntry, "id" | "savedAt" | "updatedAt"> {
+  return validateSnapshot(input, VOCABULARY_MAX_TERM_LENGTH);
+}
+
+function validateSnapshot(input: unknown, termLimit: number): Omit<VocabularyEntry, "id" | "savedAt" | "updatedAt"> {
   if (!input || typeof input !== "object") throw new Error("The vocabulary entry is invalid.");
   const value = input as Record<string, unknown>;
   rejectUnknownFields(value, ["term", "dictionaryProvider", "pronunciations", "meanings", "examples", "translation"], "Vocabulary entry");
-  const term = boundedText(value.term, "word", 4000).normalize("NFC").replace(/\s+/gu, " ").trim();
-  const normalizedTerm = normalizeVocabularyTerm(term);
+  const term = boundedText(value.term, "word", termLimit * 4).normalize("NFC").replace(/\r\n?/gu, "\n").trim();
+  if (Array.from(term).length > termLimit) throw new Error("The saved word is invalid or too long.");
+  const normalizedTerm = vocabularyKey(term);
   if (!normalizedTerm) throw new Error("Enter a word to save.");
   const entry: Omit<VocabularyEntry, "id" | "savedAt" | "updatedAt"> = {
     term, normalizedTerm,
@@ -131,8 +144,9 @@ function validateRecord(item: Record<string, unknown>, version: 1 | 2): Vocabula
     ? ["id", "term", "normalizedTerm", "language", "targetLang", "dictionaryProvider", "pronunciations", "meanings", "translation", "savedAt", "updatedAt"]
     : ["id", "term", "normalizedTerm", "dictionaryProvider", "pronunciations", "meanings", "examples", "translation", "savedAt", "updatedAt"];
   rejectUnknownFields(item, fields, "Vocabulary record");
-  const snapshot = normalizeVocabularySnapshot({ term: item.term, dictionaryProvider: item.dictionaryProvider,
-    pronunciations: item.pronunciations, meanings: item.meanings, examples: version === 2 ? item.examples : [], translation: item.translation });
+  const snapshot = validateSnapshot({ term: item.term, dictionaryProvider: item.dictionaryProvider,
+    pronunciations: item.pronunciations, meanings: item.meanings, examples: version === 2 ? item.examples : [], translation: item.translation },
+    version === 2 ? MAX_STORED_TERM_LENGTH : VOCABULARY_MAX_TERM_LENGTH);
   if (item.normalizedTerm !== snapshot.normalizedTerm || typeof item.id !== "string" || !/^[\w-]{1,100}$/u.test(item.id)
     || !Number.isSafeInteger(item.savedAt) || (item.savedAt as number) <= 0 || (item.savedAt as number) > Date.now() + 31_536_000_000
     || !Number.isSafeInteger(item.updatedAt) || (item.updatedAt as number) <= 0 || (item.updatedAt as number) > Date.now() + 31_536_000_000) {

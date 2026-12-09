@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { describe, expect, it } from "vitest";
 import { normalizeSettings } from "../src/shared/settings";
-import { dictionaryProviderForQuery, dictionarySourceUrl, isChineseDictionaryQuery, isDictionaryAudioUrl, isSingleDictionaryWord, normalizeDictionaryQuery, normalizeSelectionText } from "../src/shared/dictionary";
+import { dictionaryProviderForQuery, dictionarySourceUrl, isChineseDictionaryQuery, isDictionaryAudioUrl, isDictionarySelection, isSingleDictionaryWord, normalizeDictionaryQuery, normalizeSelectionText } from "../src/shared/dictionary";
 import { parseBingDictionary, parseYoudaoDictionary } from "../src/dictionary/parsers";
 
 const bing = `<html><head><title>example - 搜索 词典</title></head><body><div class="qdef">
@@ -12,11 +12,15 @@ const bing = `<html><head><title>example - 搜索 词典</title></head><body><di
 
 describe("dictionary settings and input", () => {
   it("migrates old settings and rejects unknown providers/styles", () => {
-    expect(normalizeSettings({}).selectionTranslation).toEqual({ enabled: true, provider: "youdao", style: "dot" });
+    expect(normalizeSettings({}).selectionTranslation).toEqual({ enabled: true, provider: "youdao", style: "dot", queryMode: "auto" });
     expect(normalizeSettings({ selectionTranslation: { enabled: false, provider: "bing", style: "underline" } }).selectionTranslation)
-      .toEqual({ enabled: false, provider: "bing", style: "underline" });
+      .toEqual({ enabled: false, provider: "bing", style: "underline", queryMode: "auto" });
     expect(normalizeSettings({ selectionTranslation: { enabled: "true", provider: "evil", style: "unknown" } }).selectionTranslation)
-      .toEqual({ enabled: true, provider: "youdao", style: "dot" });
+      .toEqual({ enabled: true, provider: "youdao", style: "dot", queryMode: "auto" });
+    for (const queryMode of ["auto", "dictionary-first", "translation-first"] as const) {
+      expect(normalizeSettings({ selectionTranslation: { queryMode } }).selectionTranslation?.queryMode).toBe(queryMode);
+    }
+    expect(normalizeSettings({ selectionTranslation: { queryMode: "unknown" } }).selectionTranslation?.queryMode).toBe("auto");
   });
   it("normalizes phrases, preserves non-Latin words and bounds selection length", () => {
     expect(normalizeDictionaryQuery("  take\n off  ")).toBe("take off");
@@ -37,11 +41,32 @@ describe("dictionary settings and input", () => {
     expect(dictionaryProviderForQuery("bing", "hello")).toBe("bing");
     expect(new URL(dictionarySourceUrl("youdao", "齉")).searchParams.get("lang")).toBe("zh");
   });
+  it("prefers dictionaries for up to four words and forty normalized characters", () => {
+    for (const query of ["take off", "in terms of", "  in\t terms  of  ", "international trading", "a blessing in disguise", "a".repeat(40), "a".repeat(34) + " b c d", "don't give up", "well-known word", "école", "𐐀".repeat(40), "魑魅魍魉", "𠮷".repeat(8)]) {
+      expect(isDictionarySelection(query, "dictionary-first"), query).toBe(true);
+    }
+    for (const query of ["a b c d e", "at the end of the day", "a".repeat(41), "a".repeat(35) + " b c d", "How are you?", "hello!", "feat: add", "take\noff", "一".repeat(9), "中文 English", "翻訳する", "한국어", "123", ""]) {
+      expect(isDictionarySelection(query, "dictionary-first"), query).toBe(false);
+    }
+  });
   it("allows longer selections and preserves paragraph breaks for translation", () => {
+    expect(isDictionarySelection("new\u2028vocabulary", "dictionary-first")).toBe(false);
+    expect(isDictionarySelection("new\u2029vocabulary", "dictionary-first")).toBe(false);
     const paragraph = "Read this paragraph.\r\n".repeat(10).trim();
     expect(normalizeSelectionText(paragraph)).toBe(paragraph.replaceAll("\r\n", "\n"));
     expect(normalizeSelectionText("a".repeat(5000))).toHaveLength(5000);
     for (const text of ["a".repeat(5001), "hello\0", "12345", undefined]) expect(normalizeSelectionText(text)).toBe("");
+  });
+  it("defaults to single-word lookup and translates every selection with translation first", () => {
+    for (const text of ["example", "well-known", "a".repeat(100), "𐐀".repeat(100), "你好", "一".repeat(8)]) {
+      expect(isDictionarySelection(text), text).toBe(true);
+      expect(isDictionarySelection(text, "translation-first"), text).toBe(false);
+    }
+    for (const text of ["take off", "a blessing in disguise", "How are you?", "a".repeat(101), "一".repeat(9), "食べる", "한국어"]) {
+      expect(isDictionarySelection(text), text).toBe(false);
+      expect(isDictionarySelection(text, "auto"), text).toBe(false);
+      expect(isDictionarySelection(text, "translation-first"), text).toBe(false);
+    }
   });
   it("only permits HTTPS audio from the selected dictionary's fixed endpoint", () => {
     expect(isDictionaryAudioUrl("youdao", "https://dict.youdao.com/dictvoice?audio=hello&type=1")).toBe(true);
@@ -55,6 +80,47 @@ describe("dictionary settings and input", () => {
 });
 
 describe("dictionary response adapters", () => {
+  it("recognizes typographic apostrophes in dictionary phrase headings", () => {
+    const entry = parseYoudaoDictionary({ ec: { word: [
+      { "return-phrase": "don't give up", trs: [{ tran: "别放弃" }] }
+    ] } }, "don’t give up");
+    expect(entry.meanings).toEqual([{ partOfSpeech: "", definition: "别放弃" }]);
+  });
+  it("keeps a phrase definition without borrowing a component word's heading or pronunciation", () => {
+    const entry = parseYoudaoDictionary({ ec: { word: [{ trs: [{ tran: "新单词" }] }] }, simple: { word: [
+      { "return-phrase": "new", ukphone: "njuː", ukspeech: "new&type=1" },
+      { "return-phrase": "vocabulary", ukphone: "vəˈkæbjələri", ukspeech: "vocabulary&type=1" }
+    ] } }, "new vocabulary");
+    expect(entry.word).toBe("new vocabulary");
+    expect(entry.meanings).toEqual([{ partOfSpeech: "", definition: "新单词" }]);
+    expect(entry.pronunciations).toEqual([]);
+  });
+  it("finds an exact phrase entry after component words and normalizes case and whitespace for matching", () => {
+    const entry = parseYoudaoDictionary({ ec: { word: [
+      { "return-phrase": "new", trs: [{ pos: "adj.", tran: "新的" }] },
+      { "return-phrase": "New Vocabulary", trs: [{ tran: "新单词" }] }
+    ] }, simple: { word: [
+      { "return-phrase": "new", ukphone: "njuː", ukspeech: "new&type=1" },
+      { "return-phrase": "new vocabulary", ukphone: "njuː vəˈkæbjələri", ukspeech: "new vocabulary&type=1" }
+    ] } }, "new  vocabulary");
+    expect(entry.meanings).toEqual([{ partOfSpeech: "", definition: "新单词" }]);
+    expect(entry.pronunciations).toEqual([{ accent: "uk", phonetic: "njuː vəˈkæbjələri",
+      audioUrl: "https://dict.youdao.com/dictvoice?audio=New+Vocabulary&type=1" }]);
+  });
+  it("leaves phrase definitions empty when only component words are returned", () => {
+    const entry = parseYoudaoDictionary({ ec: { word: [
+      { "return-phrase": "new", trs: [{ pos: "adj.", tran: "新的" }] },
+      { "return-phrase": "vocabulary", trs: [{ pos: "n.", tran: "词汇" }] }
+    ] } }, "new vocabulary");
+    expect(entry).toMatchObject({ word: "new vocabulary", meanings: [], pronunciations: [] });
+  });
+  it("does not assign the first of several unnamed definitions to the whole phrase", () => {
+    const entry = parseYoudaoDictionary({ input: "new vocabulary", ec: { word: [
+      { trs: [{ pos: "adj.", tran: "新的" }] },
+      { trs: [{ pos: "n.", tran: "词汇" }] }
+    ] } }, "new vocabulary");
+    expect(entry.meanings).toEqual([]);
+  });
   it("reads Youdao array entries, pronunciation variants and word forms", () => {
     const entry = parseYoudaoDictionary({ ec: { word: [{ "return-phrase": { l: { i: "take off" } }, ukphone: "teɪk ɒf", usphone: "teɪk ɔːf",
       ukspeech: "take+off&type=1", usspeech: "take+off&type=2", trs: [{ tr: [{ l: { i: ["v. 起飞；脱下"] } }] }] }] } }, "take off");

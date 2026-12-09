@@ -47,7 +47,7 @@ const server = createServer(async (request, response) => {
         .scroll-pane { max-height: 110px; overflow: auto; }
         .scroll-pane div { height: 260px; }
       </style>
-      <p id="scrollSource">slow translation</p>
+      <p id="scrollSource">slow translation.</p>
       <p id="longSource">${longSource}</p>
       <div id="cssOverlay" class="overlay" hidden><p>Select text in a fixed overlay.</p><button>Page action</button></div>
       <div id="popover" class="overlay" popover><p>Select text in a native popover.</p><button>Page action</button></div>
@@ -80,7 +80,7 @@ const server = createServer(async (request, response) => {
     let input;
     try { input = JSON.parse(raw); } catch { response.writeHead(400).end('Invalid test request JSON'); return; }
     translationCalls.push(input);
-    if (input.texts.includes('slow translation')) await new Promise(resolve => setTimeout(resolve, 500));
+    if (input.texts.includes('slow translation.')) await new Promise(resolve => setTimeout(resolve, 500));
     const translations = input.texts.map(text => text === longSource ? longTranslation : `译文：${text}`);
     response.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify({ translations }));
     return;
@@ -91,7 +91,7 @@ const server = createServer(async (request, response) => {
   }
   response.writeHead(200, { 'content-type': 'text/html; charset=utf-8',
     'content-security-policy': "default-src 'self'; script-src 'self'; style-src 'self'; media-src 'none'" });
-  response.end('<!doctype html><html><head><meta charset="utf-8"><title>Dictionary reading test</title><link rel="stylesheet" href="/page.css"></head><body><h1>A quiet place to read</h1><p id="first">example</p><p id="second">running</p><p id="slow">slow</p><p id="missing">missing</p><p id="failure">failure</p><p id="title">feat: add selection translation with dictionaries</p><p id="slowTranslation">slow translation</p><p id="multiline">take off and explore a wider world</p><p id="chinese">齉</p><p id="polyphonic">重</p><p id="chinesePinyin">你好</p><p id="chineseMissing">龘</p><p id="chineseSentence">这是一句需要直接翻译的中文。</p><textarea aria-label="Draft">private draft</textarea><div id="editable" contenteditable="true">private note</div></body></html>');
+  response.end('<!doctype html><html><head><meta charset="utf-8"><title>Dictionary reading test</title><link rel="stylesheet" href="/page.css"></head><body><h1>A quiet place to read</h1><p id="first">example</p><p id="second">running</p><p id="slow">slow</p><p id="missing">missing</p><p id="failure">failure</p><p id="title">feat: add selection translation with dictionaries</p><p id="slowTranslation">slow translation.</p><p id="multiline">take off and explore a wider world</p><p id="chinese">齉</p><p id="polyphonic">重</p><p id="chinesePinyin">你好</p><p id="chineseMissing">龘</p><p id="chineseSentence">这是一句需要直接翻译的中文。</p><textarea aria-label="Draft">private draft</textarea><div id="editable" contenteditable="true">private note</div></body></html>');
 });
 await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
 const origin = `http://127.0.0.1:${server.address().port}`;
@@ -138,6 +138,13 @@ try {
       return new Response(`<html><head><title>${q} - 搜索 词典</title></head><body>${q === 'missing' ? '' : `<div class="qdef"><h1>${q}</h1><div class="hd_prUS">美 [ɪɡˈzæmpəl]</div><div class="hd_pr">英 [ɪɡˈzɑːmpəl]</div><a id="bigaud_uk" data-mp3link="/dict/mediamp3?blob=audio%2Fuk.mp3"></a><a id="bigaud_us" data-mp3link="/dict/mediamp3?blob=audio%2Fus.mp3"></a><ul><li><span class="pos">n.</span><span class="def">例子；示例</span></li></ul></div>`}</body></html>`, { headers: { 'content-type': 'text/html' } });
     };
   }, { wav: audio.toString('base64') });
+  const labels = await worker.evaluate(keys =>
+    Object.fromEntries(keys.map(key => [key, chrome.i18n.getMessage(key)])), [
+    'tooManyDictionaryRequestsTryAgainLater', 'retry', 'original',
+    'translate', 'enterTextToLookUpOrTranslate', 'theDictionaryReturnedNoUsablePronunciationAudioTry',
+    'lookUp', 'pinyin', 'replaceSelection',
+    'theSourceTextHasChangedSelectItAgain'
+  ]);
   const settings = await context.newPage();
   await settings.goto(`chrome-extension://${extensionId}/options.html#selectionTranslationSettings`);
   await settings.locator('#selectionTranslationEnabled').waitFor();
@@ -197,7 +204,7 @@ try {
   await startedOnScroll;
   await page.evaluate(() => window.scrollTo(0, 700));
   await card.locator('.selection-translation').waitFor({ timeout: 2000 });
-  assert.equal(await card.locator('.selection-translation').innerText(), '译文：slow translation');
+  assert.equal(await card.locator('.selection-translation').innerText(), '译文：slow translation.');
   await card.locator('.close').click();
   checks.push('scrolling moves the selection trigger and keeps a pending or completed translation card open');
 
@@ -280,15 +287,69 @@ try {
   await page.keyboard.press('Escape'); await open('#missing');
   await card.locator('.selection-translation').waitFor();
   assert.equal(await card.locator('.selection-translation').innerText(), '译文：missing');
+  assert.equal(await card.getAttribute('data-mode'), 'translation');
+  assert.deepEqual(await card.locator('.word').evaluate(element => {
+    const style = getComputedStyle(element);
+    return { fontSize: style.fontSize, fontWeight: style.fontWeight };
+  }), { fontSize: '13px', fontWeight: '400' });
   assert.equal(await card.locator('.translation-service').innerText(), '本地测试翻译');
   assert.equal(translationCalls.at(-1).target, 'zh-CN');
   assert.equal(translationCalls.at(-1).source, 'en');
   checks.push('unlisted single word falls back to the configured translation service');
   await page.keyboard.press('Escape'); await open('#failure');
-  await card.getByText(/词典请求过于频繁/).waitFor();
-  assert.equal(await card.getByRole('button', { name: '重试', exact: true }).count(), 1);
+  await card.getByText(labels.tooManyDictionaryRequestsTryAgainLater).waitFor();
+  assert.equal(await card.getByRole('button', { name: labels.retry, exact: true }).count(), 1);
   checks.push('dictionary request errors retain their retry action');
   await page.keyboard.press('Escape');
+  assert.equal(await settings.locator('#selectionQueryMode').inputValue(), 'auto');
+  await page.locator('#first').evaluate(element => { element.textContent = 'take off'; });
+  const beforePhrase = await worker.evaluate(() => globalThis.dictionaryCalls.length);
+  await open();
+  await card.locator('.selection-translation').waitFor();
+  assert.equal(await worker.evaluate(() => globalThis.dictionaryCalls.length), beforePhrase);
+  await card.locator('.close').click();
+  async function setLookupMode(mode) {
+    await settings.locator('#selectionQueryMode').selectOption(mode);
+    await settings.locator('#save').click();
+    await settings.waitForFunction(async expected =>
+      (await chrome.runtime.sendMessage({ type: 'GET_SETTINGS' })).data.selectionTranslation.queryMode === expected, mode);
+  }
+  await setLookupMode('dictionary-first');
+  for (const [text, lookup] of [
+    ['take off', true], ['a blessing in disguise', true], ['a'.repeat(34) + ' b c d', true],
+    ['a b c d e', false], ['at the end of the day', false], ['a'.repeat(41), false]
+  ]) {
+    await page.locator('#first').evaluate((element, value) => { element.textContent = value; }, text);
+    const lookupsBefore = await worker.evaluate(() => globalThis.dictionaryCalls.length);
+    const translationsBefore = translationCalls.length;
+    await open('#first');
+    await card.locator(lookup ? '.meanings' : '.selection-translation').waitFor();
+    assert.equal(await worker.evaluate(() => globalThis.dictionaryCalls.length), lookupsBefore + (lookup ? 1 : 0));
+    assert.equal(translationCalls.length, translationsBefore + (lookup ? 0 : 1));
+    const favorite = card.locator('.favorite-word');
+    await favorite.waitFor();
+    await favorite.click();
+    await page.waitForFunction(() => document.querySelector('#wupage-selection-tools').shadowRoot.querySelector('.favorite-word').getAttribute('aria-pressed') === 'true');
+    const saved = await settings.evaluate(async term => (await chrome.runtime.sendMessage({ type: 'VOCABULARY_GET', term })).data, text);
+    assert.equal(saved.term, text);
+    if (lookup) assert.ok(saved.meanings.length > 0);
+    else assert.equal(saved.translation, `译文：${text}`);
+    await favorite.click();
+    await page.waitForFunction(() => document.querySelector('#wupage-selection-tools').shadowRoot.querySelector('.favorite-word').getAttribute('aria-pressed') === 'false');
+    assert.equal(await settings.evaluate(async term => (await chrome.runtime.sendMessage({ type: 'VOCABULARY_GET', term })).data, text), null);
+    await card.locator('.close').click();
+  }
+  await page.locator('#first').evaluate(element => { element.textContent = 'example'; });
+  await setLookupMode('translation-first');
+  const beforeDirect = await worker.evaluate(() => globalThis.dictionaryCalls.length);
+  await open('#first');
+  await card.locator('.selection-translation').waitFor();
+  assert.equal(await card.locator('.selection-translation').innerText(), '译文：example');
+  assert.equal(await worker.evaluate(() => globalThis.dictionaryCalls.length), beforeDirect);
+  await card.locator('.close').click();
+  checks.push('translation first bypasses the dictionary for a known word');
+  await setLookupMode('auto');
+  checks.push('default phrase translation, dictionary-first boundaries and favorite storage and removal');
   const dictionaryCount = await worker.evaluate(() => globalThis.dictionaryCalls.length);
   await open('#title'); await card.locator('.selection-translation').waitFor();
   assert.match(await card.locator('.selection-translation').innerText(), /译文：feat: add selection/);
@@ -300,7 +361,7 @@ try {
   await card.screenshot({ path: path.join(output, 'text-translation.png') });
   assert.equal((await card.boundingBox()).width, 360);
   checks.push('multiword titles bypass dictionaries and use a compact source heading');
-  const editor = card.getByRole('textbox', { name: '原文', exact: true });
+  const editor = card.getByRole('textbox', { name: labels.original, exact: true });
   const originalTitle = await page.locator('#title').innerText();
   const callsBeforeEdit = translationCalls.length;
   const editedText = 'OpenCode Go is designed for OpenCode and other coding agents.\nThe source can be edited inside this card.';
@@ -308,7 +369,7 @@ try {
   assert.equal(translationCalls.length, callsBeforeEdit);
   assert.equal(await card.locator('.body').isVisible(), false);
   await card.screenshot({ path: path.join(output, 'source-editor.png') });
-  await card.getByRole('button', { name: '翻译', exact: true }).click();
+  await card.getByRole('button', { name: labels.translate, exact: true }).click();
   await card.locator('.selection-translation').waitFor();
   assert.equal(translationCalls.at(-1).texts[0], editedText);
   assert.equal(await page.locator('#title').innerText(), originalTitle);
@@ -321,8 +382,8 @@ try {
   assert.equal((await card.boundingBox()).width, 360);
   assert.equal(await worker.evaluate(() => globalThis.dictionaryCalls.at(-1).q), 'example');
   const callsBeforeInvalid = await worker.evaluate(() => globalThis.dictionaryCalls.length);
-  await editor.fill(''); await card.getByRole('button', { name: '翻译', exact: true }).click();
-  await card.getByText('请输入要查询或翻译的文字。').waitFor();
+  await editor.fill(''); await card.getByRole('button', { name: labels.translate, exact: true }).click();
+  await card.getByText(labels.enterTextToLookUpOrTranslate).waitFor();
   assert.equal(await worker.evaluate(() => globalThis.dictionaryCalls.length), callsBeforeInvalid);
   await editor.fill('edited sentence\nwith a new line'); await editor.press('Control+Enter');
   await card.locator('.selection-translation').waitFor();
@@ -339,7 +400,7 @@ try {
   await page.keyboard.press('Escape'); await open(); await card.locator('.meanings').waitFor();
   await worker.evaluate(() => { globalThis.dictionaryBadAudio = true; });
   await card.locator('.speak').first().click();
-  await card.getByText('词典未返回有效发音，请稍后重试。').waitFor();
+  await card.getByText(labels.theDictionaryReturnedNoUsablePronunciationAudioTry).waitFor();
   await worker.evaluate(() => { globalThis.dictionaryBadAudio = false; });
   checks.push('invalid audio response is reported');
   await page.keyboard.press('Escape');
@@ -367,9 +428,9 @@ try {
   const callsBeforeChinese = await worker.evaluate(() => globalThis.dictionaryCalls.length);
   await page.waitForTimeout(80);
   assert.equal(await worker.evaluate(() => globalThis.dictionaryCalls.length), callsBeforeChinese);
-  assert.equal(await page.locator(`${selector} .trigger-line`).first().getAttribute('title'), '查词');
+  assert.equal(await page.locator(`${selector} .trigger-line`).first().getAttribute('title'), labels.lookUp);
   await page.locator(`${selector} .trigger-line`).first().click(); await card.locator('.meanings').waitFor();
-  assert.match(await card.locator('.phonetics').innerText(), /拼音 nàng/);
+  assert.ok((await card.locator('.phonetics').innerText()).includes(labels.pinyin + ' nàng'));
   assert.match(await card.locator('.meanings').innerText(), /鼻子不通气/);
   assert.equal(await card.locator('select').inputValue(), 'youdao');
   assert.equal(await card.locator('option[value="bing"]').isDisabled(), true);
@@ -391,7 +452,7 @@ try {
   checks.push('polyphonic readings remain associated with their definitions in a narrow viewport');
   await page.keyboard.press('Escape');
   await page.locator('#chinesePinyin').scrollIntoViewIfNeeded(); await open('#chinesePinyin'); await card.locator('.phonetics').waitFor();
-  assert.match(await card.locator('.phonetics').innerText(), /拼音 nǐ hǎo/);
+  assert.ok((await card.locator('.phonetics').innerText()).includes(labels.pinyin + ' nǐ hǎo'));
   assert.equal(translationCalls.length, translationsBeforeChinese);
   checks.push('Chinese pinyin remains visible even without dictionary meanings');
   await page.keyboard.press('Escape');
@@ -411,7 +472,7 @@ try {
   await page.keyboard.press('Escape');
   await open('#editable'); await card.locator('.selection-translation').waitFor();
   assert.equal(translationCalls.at(-1).texts[0], 'private note');
-  assert.equal(await card.getByRole('button', { name: '替换所选' }).isVisible(), true);
+  assert.equal(await card.getByRole('button', { name: labels.replaceSelection }).isVisible(), true);
   await page.keyboard.press('Escape');
   await settings.locator('label:has(#selectionTranslationEnabled)').click(); await settings.locator('#save').click();
   await settings.waitForFunction(async () => !(await chrome.runtime.sendMessage({ type: 'GET_SETTINGS' })).data.selectionTranslation.enabled);
@@ -422,7 +483,7 @@ try {
   await settings.waitForFunction(async () => (await chrome.runtime.sendMessage({ type: 'GET_SETTINGS' })).data.selectionTranslation.enabled);
   await page.setViewportSize({ width: 1100, height: 800 }); await page.goto(`${origin}/fields`);
   await page.locator(selector).waitFor({ state: 'attached' });
-  const replace = card.getByRole('button', { name: '替换所选', exact: true });
+  const replace = card.getByRole('button', { name: labels.replaceSelection, exact: true });
   async function selectField(field, start, end, surface = page) {
     await field.scrollIntoViewIfNeeded();
     await surface.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
@@ -442,7 +503,7 @@ try {
   const callsBeforeField = translationCalls.length;
   await selectField(description, 7, 22);
   assert.equal(translationCalls.length, callsBeforeField);
-  assert.equal(await page.locator(`${selector} .trigger-dot`).getAttribute('title'), '翻译');
+  assert.equal(await page.locator(`${selector} .trigger-dot`).getAttribute('title'), labels.translate);
   await page.locator(`${selector} .trigger-dot`).click(); await card.locator('.selection-translation').waitFor();
   assert.deepEqual(translationCalls.at(-1).texts, ['selected phrase']);
   assert.equal(await description.inputValue(), 'before selected phrase after');
@@ -451,21 +512,21 @@ try {
   assert.equal(await page.evaluate(() => window.savedDraft), 'before 译文：selected phrase after');
   assert.equal(await page.evaluate(() => window.fieldInputCount), 1);
   assert.equal(await page.evaluate(() => new FormData(document.getElementById('draftForm')).get('description')), 'before 译文：selected phrase after');
-  await description.press('Control+z');
+  await description.press('ControlOrMeta+z');
   assert.equal(await description.inputValue(), 'before selected phrase after');
   checks.push('input selection, explicit partial replacement, controlled-field notification, saved form data and native undo');
   await page.keyboard.press('Escape');
   await translateField(description, 7, 22);
   await description.evaluate(element => { element.value += ' new draft'; });
   await replace.click();
-  await card.getByText('原文已变化，请重新选择后翻译。').waitFor();
+  await card.getByText(labels.theSourceTextHasChangedSelectItAgain).waitFor();
   assert.equal(await description.inputValue(), 'before selected phrase after new draft');
   assert.equal(await replace.isDisabled(), true);
   checks.push('programmatic draft changes prevent stale replacement');
   await page.keyboard.press('Escape');
   await translateField(page.locator('#draft'), 7, 22); await replace.click();
   assert.equal(await page.locator('#draft').inputValue(), 'before\n译文：selected phrase\nafter');
-  await page.locator('#draft').press('Control+z');
+  await page.locator('#draft').press('ControlOrMeta+z');
   assert.equal(await page.locator('#draft').inputValue(), 'before\nselected phrase\nafter');
   checks.push('textarea partial replacement retains surrounding line breaks and native undo');
   await page.keyboard.press('Escape');
@@ -481,7 +542,7 @@ try {
   // Native contenteditable edits may normalize strong/b and boundary spaces.
   assert.equal((await page.locator('#rich').innerText()).replaceAll('\u00a0', ' '), 'before 译文：selected phrase after');
   assert.equal(await page.locator('#rich b,#rich strong').innerText(), '译文：selected phrase');
-  await page.locator('#rich').press('Control+z');
+  await page.locator('#rich').press('ControlOrMeta+z');
   assert.equal(await page.locator('#rich').innerText(), 'before selected phrase after');
   assert.equal(await page.locator('#rich').innerHTML(), '<span>before </span><strong>selected phrase</strong><span> after</span>');
   checks.push('contenteditable replacement preserves surrounding text, inline format and native undo restores the original markup');
@@ -492,7 +553,7 @@ try {
   await frame.locator(`${selector} .trigger-dot`).click();
   await frame.locator('.selection-translation').waitFor();
   assert.deepEqual(translationCalls.at(-1).texts, ['frame selected phrase']);
-  await frame.getByRole('button', { name: '替换所选', exact: true }).click();
+  await frame.getByRole('button', { name: labels.replaceSelection, exact: true }).click();
   assert.equal(await frameField.inputValue(), 'before 译文：frame selected phrase after');
   checks.push('dormant frame activates from a native input selection and replaces only that selection');
   await page.setViewportSize({ width: 390, height: 650 });
