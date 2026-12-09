@@ -45,7 +45,8 @@ export function inputTemplateProvider(template: InputTranslationTemplate, provid
   return providers.find(provider => provider.id === template.providerId && provider.enabled !== false
     && inputTemplateAcceptsProvider(template, provider)
     && (provider.type !== "http-template" || !!provider.url.trim())
-    && (!supportsRequestTemplate(provider) || !!(provider.baseURL.trim() && provider.model.trim())));
+    && (!supportsRequestTemplate(provider) || !!(provider.model.trim()
+      && (provider.type === "gemini" ? provider.apiKey.trim() : provider.baseURL.trim()))));
 }
 
 export function normalizeInputTranslation(value: unknown): InputTranslationSettings {

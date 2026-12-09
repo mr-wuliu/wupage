@@ -21,6 +21,7 @@ export type ProviderType =
   | "anthropic-compatible"
   | "deepseek"
   | "zhipu-glm"
+  | "gemini"
   | "http-template";
 
 export const TRANSLATION_DISPLAY_MODE_VALUES = ["replace", "bilingual-accent", "bilingual", "emphasis"] as const;
@@ -160,6 +161,14 @@ export interface ZhipuGlmConfig extends LlmProviderBaseConfig {
   systemPrompt: string;
 }
 
+export interface GeminiConfig extends LlmProviderBaseConfig {
+  type: "gemini";
+  apiKey: string;
+  model: string;
+  systemPrompt: string;
+  thinkingMode?: "low-latency" | "model-default";
+}
+
 export interface IndexTranslateConfig extends LlmProviderBaseConfig {
   type: "index-translate";
   baseURL: string;
@@ -194,6 +203,7 @@ export type ProviderConfig =
   | AnthropicCompatibleConfig
   | DeepSeekConfig
   | ZhipuGlmConfig
+  | GeminiConfig
   | HttpTemplateConfig;
 
 export type DualServiceProviderConfig = Extract<ProviderConfig, DualServiceConfig & {

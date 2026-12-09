@@ -79,7 +79,7 @@ try {
       await loaded;
       console.log('Sandbox loaded; initializing models');
       let id = 0;
-      const call = (action, data) => new Promise((resolve, reject) => {
+      const call = (action, data, transfer = []) => new Promise((resolve, reject) => {
         const requestId = ++id;
         const timer = setTimeout(() => { window.removeEventListener('message', receive); reject(new Error(`OCR ${action} timed out`)); }, 120_000);
         const receive = event => {
@@ -88,10 +88,13 @@ try {
           event.data.error ? reject(new Error(event.data.error)) : resolve(event.data.result);
         };
         window.addEventListener('message', receive);
-        frame.contentWindow.postMessage({ target: 'wupage-ocr-engine', id: requestId, action, data }, '*');
+        frame.contentWindow.postMessage({ target: 'wupage-ocr-engine', id: requestId, action, data }, '*', transfer);
       });
+      // The extension transfers ready ArrayBuffers from the model store. Base64
+      // decoding is only needed to get the fixture through Playwright.
+      const buffers = models.map(base64 => Uint8Array.from(atob(base64), char => char.charCodeAt(0)).buffer);
       const started = performance.now();
-      await call('init', { models: models.map(base64 => Uint8Array.from(atob(base64), char => char.charCodeAt(0)).buffer), wasmPath: `${origin}/${variant}/ocr-runtime/` });
+      await call('init', { models: buffers, wasmPath: `${origin}/${variant}/ocr-runtime/` }, buffers);
       const initializationMs = performance.now() - started;
       console.log(`Models initialized in ${initializationMs.toFixed(0)}ms`);
       const cases = [

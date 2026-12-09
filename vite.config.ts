@@ -5,6 +5,7 @@ import { defineConfig } from "vite";
 import manifest from "./public/manifest.json";
 import { browserManifest } from "./build/manifest";
 import { verifyOcrRuntime } from "./build/ocr/verify";
+import { verifyBergamotRuntime } from "./build/bergamot/verify";
 
 // Match Vite's raw CSS imports in the separately bundled content scripts.
 const rawStyles: Plugin = {
@@ -30,7 +31,7 @@ export default defineConfig(({ mode }) => {
     plugins: [{
       name: "bundle-local-ocr-runtime",
       async closeBundle() {
-        const runtime = await verifyOcrRuntime(resolve(__dirname));
+        const [runtime, bergamot] = await Promise.all([verifyOcrRuntime(__dirname), verifyBergamotRuntime(__dirname)]);
         // Manifest content scripts are classic scripts. Bundle them independently
         // so shared helpers cannot introduce Rollup's module imports into content.js.
         const generated = browserManifest(manifest, firefox);
@@ -87,7 +88,9 @@ export default defineConfig(({ mode }) => {
         const bergamotOutput = resolve(__dirname, outDir, "bergamot-runtime");
         await mkdir(bergamotOutput, { recursive: true });
         for (const file of ["translator-worker.js", "bergamot-translator-worker.js", "bergamot-translator-worker.wasm"]) {
-          const source = resolve(__dirname, "node_modules/@browsermt/bergamot-translator/worker", file);
+          const source = file === "translator-worker.js"
+            ? resolve(__dirname, "node_modules/@browsermt/bergamot-translator/worker", file)
+            : resolve(bergamot, file);
           if (firefox && file === "translator-worker.js") {
             const contents = await readFile(source, "utf8");
             const fetchWasm = "const response = await self.fetch(new URL('./bergamot-translator-worker.wasm', self.location));";

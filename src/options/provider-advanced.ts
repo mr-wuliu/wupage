@@ -65,8 +65,16 @@ export function setupProviderTabs(container: HTMLElement, provider: ProviderConf
     const fields = advanced.querySelector<HTMLFieldSetElement>("fieldset")!;
     const headers = advanced.querySelector<HTMLTextAreaElement>("[data-field='requestHeadersTemplate']")!;
     const body = advanced.querySelector<HTMLTextAreaElement>("[data-field='requestBodyTemplate']")!;
-    const currentDefaults = () => defaultLlmRequestTemplate({ ...provider,
-      apiKey: general.querySelector<HTMLInputElement>("[data-field='apiKey']")?.value ?? provider.apiKey });
+    const apiKey = general.querySelector<HTMLInputElement>("[data-field='apiKey']");
+    const model = general.querySelector<HTMLSelectElement>("[data-field='model']");
+    const thinkingMode = general.querySelector<HTMLSelectElement>("[data-field='thinkingMode']");
+    const currentDefaults = () => {
+      const config = { ...provider, apiKey: apiKey?.value ?? provider.apiKey, model: model?.value || provider.model };
+      if (config.type === "gemini" && thinkingMode) {
+        config.thinkingMode = thinkingMode.value === "model-default" ? "model-default" : "low-latency";
+      }
+      return defaultLlmRequestTemplate(config);
+    };
     const setDefault = (input: HTMLTextAreaElement, value: string, reference: boolean): void => {
       input.value = value;
       if (reference) input.dataset.defaultTemplate = value;
@@ -96,8 +104,10 @@ export function setupProviderTabs(container: HTMLElement, provider: ProviderConf
       loadDefaults(true);
     });
     const refreshDefaults = (event: Event): void => {
-      if (!(event.target instanceof HTMLInputElement) || event.target.dataset.field !== "apiKey") return;
-      if (headers.value === headers.dataset.defaultTemplate) setDefault(headers, currentDefaults().headers, true);
+      if (event.target !== apiKey && event.target !== model && event.target !== thinkingMode) return;
+      const defaults = currentDefaults();
+      if (headers.value === headers.dataset.defaultTemplate) setDefault(headers, defaults.headers, true);
+      if (body.value === body.dataset.defaultTemplate) setDefault(body, defaults.body, true);
     };
     general.addEventListener("input", refreshDefaults);
     general.addEventListener("change", refreshDefaults);

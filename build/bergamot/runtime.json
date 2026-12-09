@@ -1,0 +1,12 @@
+{
+  "workerPackageVersion": "0.4.9",
+  "bergamot": {
+    "repository": "https://github.com/browsermt/bergamot-translator.git",
+    "revision": "4917c1124e394acd8deb78100b7c81a69999ffe8"
+  },
+  "emsdk": {
+    "repository": "https://github.com/emscripten-core/emsdk.git",
+    "revision": "c0bb220cb6e6f4e0fabb6f6db9efd53390ef5e56",
+    "version": "3.1.8"
+  }
+}

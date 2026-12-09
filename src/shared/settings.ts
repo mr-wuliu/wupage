@@ -164,6 +164,12 @@ function mergeProviders(
   return Array.from(byId.values());
 }
 
+const BUILT_IN_DOUBAO_LABELS = new Set([
+  "豆包", "Doubao", "豆包（网页登录，实验）", "豆包（实验性）", "Doubao (experimental)",
+  // Settings can contain unresolved message tokens from either version of the label.
+  "__MSG_doubaoExperimental__", "__MSG_doubao__"
+]);
+
 function normalizeProvider(
   provider: ProviderConfig,
   globalChunkSize: number,
@@ -173,8 +179,7 @@ function normalizeProvider(
     return {
       type: "doubao-web",
       id: provider.id,
-      label: provider.id === "doubao-web"
-        && ["豆包", "Doubao", "豆包（网页登录，实验）", "豆包（实验性）", "Doubao (experimental)"].includes(provider.label)
+      label: provider.id === "doubao-web" && BUILT_IN_DOUBAO_LABELS.has(provider.label)
         ? t("doubao") : provider.label,
       enabled: provider.enabled !== false,
       performanceMode: "custom",
@@ -213,6 +218,9 @@ function normalizeProvider(
       ...provider,
       ollamaCompatibility: provider.ollamaCompatibility !== false
     };
+  }
+  if (provider.type === "gemini") {
+    provider = { ...provider, thinkingMode: provider.thinkingMode === "model-default" ? "model-default" : "low-latency" };
   }
   if (supportsRequestTemplate(provider)) {
     provider = { ...provider, requestTemplate: normalizeRequestTemplate(provider.requestTemplate) };
@@ -305,6 +313,10 @@ function isProviderConfig(value: unknown): value is ProviderConfig {
     return ["id", "label", "baseURL", "apiKey", "model", "systemPrompt"].every((key) =>
       typeof value[key] === "string"
     );
+  }
+
+  if (value.type === "gemini") {
+    return ["id", "label", "apiKey", "model", "systemPrompt"].every((key) => typeof value[key] === "string");
   }
 
   if (value.type === "http-template") {

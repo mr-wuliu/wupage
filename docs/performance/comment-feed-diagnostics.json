@@ -1,0 +1,359 @@
+{
+  "date": "2026-12-07T16:01:44.846Z",
+  "browser": "Chrome",
+  "extensionVersion": "1.25.0",
+  "hashes": {
+    "content.js": "3ade17f0c7ff80fea9fdcf9ab5796181794a67be7750b39b9dbe7b053d9f433b",
+    "frame-bootstrap.js": "6db3fd252cbd7051d398f04513882764d0477c7eabc968ff767413d0c19b80d6",
+    "frame-content.js": "02cd0aac3b4ad454733f2e7262cdfadc8e75dfae5aeb376b4c853e596309470a",
+    "video-content.js": "39c69ddb5ecaa1b8140011df328f869fdff3d17110e6867863aeb3510d5f7f35",
+    "video-page-bridge.js": "ec78aaa334d9257ee7247852e980613017610c39bf44de40a2e58a1771ff26b5",
+    "background.js": "a9556db702ac81a6c325cb8b41f5d24b3dd76878f5e25f67148fade8b311974d"
+  },
+  "fixtureSha256": "6b09c0e8b90f7fcde2c3b283510439d0069e541b3d055242d590ebdd05dd854b",
+  "runnerSha256": "2f014a699ac3b7553355dba9147c63f1188728f9b6a11c4bec2815d24c43d47c",
+  "platform": "win32",
+  "osRelease": "10.0.26300",
+  "cpu": "AMD Ryzen 9 5900X 12-Core Processor            ",
+  "logicalCores": 24,
+  "ramGiB": 64,
+  "node": "v22.23.1",
+  "viewport": {
+    "width": 1280,
+    "height": 800
+  },
+  "workload": {
+    "rounds": 1,
+    "sizes": [
+      1000
+    ],
+    "steps": 40,
+    "pauseMs": 160,
+    "settleMs": 450,
+    "afterPruneMs": 1500,
+    "wheelPixels": 240,
+    "retentionCycles": 10,
+    "profileCPU": true
+  },
+  "samples": [
+    {
+      "round": 1,
+      "mode": "uninstalled",
+      "comments": 1000,
+      "firstResultMs": null,
+      "elapsedMs": 7619,
+      "taskMsPerSecond": 45,
+      "scriptMsPerSecond": 2,
+      "layoutMsPerSecond": 2,
+      "frames": 570,
+      "p50FrameMs": 13.300000000000182,
+      "p95FrameMs": 13.400000000000546,
+      "p99FrameMs": 13.5,
+      "maxFrameMs": 13.5,
+      "longTasks": 0,
+      "longestTaskMs": 0,
+      "maxScrollY": 3600,
+      "scrollY": 0,
+      "initialRequests": 0,
+      "scrollRequests": 0,
+      "before": {
+        "heapBytes": 1524224,
+        "nodes": 12245,
+        "jsEventListeners": 13,
+        "documents": 8
+      },
+      "after": {
+        "heapBytes": 1800720,
+        "nodes": 12233,
+        "jsEventListeners": 13,
+        "documents": 8
+      },
+      "afterPrune": {
+        "heapBytes": 1702800,
+        "nodes": 233,
+        "jsEventListeners": 13,
+        "documents": 8
+      },
+      "profileFile": "1796659304343-1-uninstalled-1000.cpuprofile"
+    },
+    {
+      "round": 1,
+      "mode": "idle",
+      "comments": 1000,
+      "firstResultMs": null,
+      "elapsedMs": 7601,
+      "taskMsPerSecond": 45,
+      "scriptMsPerSecond": 2,
+      "layoutMsPerSecond": 2,
+      "frames": 569,
+      "p50FrameMs": 13.300000000000182,
+      "p95FrameMs": 13.400000000000546,
+      "p99FrameMs": 13.5,
+      "maxFrameMs": 13.599999999998545,
+      "longTasks": 0,
+      "longestTaskMs": 0,
+      "maxScrollY": 3600,
+      "scrollY": 0,
+      "initialRequests": 0,
+      "scrollRequests": 0,
+      "before": {
+        "heapBytes": 3172768,
+        "nodes": 13630,
+        "jsEventListeners": 211,
+        "documents": 8
+      },
+      "after": {
+        "heapBytes": 3402796,
+        "nodes": 13617,
+        "jsEventListeners": 211,
+        "documents": 8
+      },
+      "afterPrune": {
+        "heapBytes": 3209628,
+        "nodes": 1617,
+        "jsEventListeners": 211,
+        "documents": 8
+      },
+      "profileFile": "1796659304343-1-idle-1000.cpuprofile",
+      "retention": [
+        {
+          "cycle": 0,
+          "heapBytes": 3209628,
+          "nodes": 1617,
+          "jsEventListeners": 211,
+          "documents": 8
+        },
+        {
+          "cycle": 1,
+          "heapBytes": 3210464,
+          "nodes": 1617,
+          "jsEventListeners": 211,
+          "documents": 8
+        },
+        {
+          "cycle": 2,
+          "heapBytes": 3222240,
+          "nodes": 1617,
+          "jsEventListeners": 211,
+          "documents": 8
+        },
+        {
+          "cycle": 3,
+          "heapBytes": 3222256,
+          "nodes": 1617,
+          "jsEventListeners": 211,
+          "documents": 8
+        },
+        {
+          "cycle": 4,
+          "heapBytes": 3228244,
+          "nodes": 1617,
+          "jsEventListeners": 211,
+          "documents": 8
+        },
+        {
+          "cycle": 5,
+          "heapBytes": 3228448,
+          "nodes": 1617,
+          "jsEventListeners": 211,
+          "documents": 8
+        },
+        {
+          "cycle": 6,
+          "heapBytes": 3236516,
+          "nodes": 1617,
+          "jsEventListeners": 211,
+          "documents": 8
+        },
+        {
+          "cycle": 7,
+          "heapBytes": 3236764,
+          "nodes": 1617,
+          "jsEventListeners": 211,
+          "documents": 8
+        },
+        {
+          "cycle": 8,
+          "heapBytes": 3237180,
+          "nodes": 1617,
+          "jsEventListeners": 211,
+          "documents": 8
+        },
+        {
+          "cycle": 9,
+          "heapBytes": 3247472,
+          "nodes": 1617,
+          "jsEventListeners": 211,
+          "documents": 8
+        },
+        {
+          "cycle": 10,
+          "heapBytes": 3247472,
+          "nodes": 1617,
+          "jsEventListeners": 211,
+          "documents": 8
+        }
+      ]
+    },
+    {
+      "round": 1,
+      "mode": "active",
+      "comments": 1000,
+      "firstResultMs": 1549,
+      "elapsedMs": 15706,
+      "taskMsPerSecond": 900,
+      "scriptMsPerSecond": 255,
+      "layoutMsPerSecond": 2,
+      "frames": 373,
+      "p50FrameMs": 13.399999999999636,
+      "p95FrameMs": 120,
+      "p99FrameMs": 173.39999999999964,
+      "maxFrameMs": 213.40000000000055,
+      "longTasks": 46,
+      "longestTaskMs": 126,
+      "maxScrollY": 2920,
+      "scrollY": 0,
+      "initialRequests": 3,
+      "scrollRequests": 19,
+      "before": {
+        "heapBytes": 31906908,
+        "nodes": 13675,
+        "jsEventListeners": 222,
+        "documents": 8
+      },
+      "after": {
+        "heapBytes": 35040996,
+        "nodes": 14184,
+        "jsEventListeners": 222,
+        "documents": 8
+      },
+      "afterPrune": {
+        "heapBytes": 4838888,
+        "nodes": 1674,
+        "jsEventListeners": 222,
+        "documents": 8
+      },
+      "profileFile": "1796659304343-1-active-1000.cpuprofile"
+    },
+    {
+      "round": 1,
+      "mode": "restored",
+      "comments": 1000,
+      "firstResultMs": 1398,
+      "elapsedMs": 7595,
+      "taskMsPerSecond": 31,
+      "scriptMsPerSecond": 3,
+      "layoutMsPerSecond": 2,
+      "frames": 569,
+      "p50FrameMs": 13.300000000000182,
+      "p95FrameMs": 13.400000000000546,
+      "p99FrameMs": 13.400000000001455,
+      "maxFrameMs": 13.5,
+      "longTasks": 0,
+      "longestTaskMs": 0,
+      "maxScrollY": 3600,
+      "scrollY": 0,
+      "initialRequests": 3,
+      "scrollRequests": 0,
+      "before": {
+        "heapBytes": 31948516,
+        "nodes": 13613,
+        "jsEventListeners": 214,
+        "documents": 8
+      },
+      "after": {
+        "heapBytes": 32003880,
+        "nodes": 14092,
+        "jsEventListeners": 214,
+        "documents": 8
+      },
+      "afterPrune": {
+        "heapBytes": 32003936,
+        "nodes": 14092,
+        "jsEventListeners": 214,
+        "documents": 8
+      },
+      "profileFile": "1796659304343-1-restored-1000.cpuprofile",
+      "retention": [
+        {
+          "cycle": 0,
+          "heapBytes": 32003936,
+          "nodes": 14092,
+          "jsEventListeners": 214,
+          "documents": 8
+        },
+        {
+          "cycle": 1,
+          "heapBytes": 32098660,
+          "nodes": 26092,
+          "jsEventListeners": 214,
+          "documents": 8
+        },
+        {
+          "cycle": 2,
+          "heapBytes": 32188864,
+          "nodes": 38092,
+          "jsEventListeners": 214,
+          "documents": 8
+        },
+        {
+          "cycle": 3,
+          "heapBytes": 32253040,
+          "nodes": 50092,
+          "jsEventListeners": 214,
+          "documents": 8
+        },
+        {
+          "cycle": 4,
+          "heapBytes": 32341292,
+          "nodes": 62092,
+          "jsEventListeners": 214,
+          "documents": 8
+        },
+        {
+          "cycle": 5,
+          "heapBytes": 32452540,
+          "nodes": 74092,
+          "jsEventListeners": 214,
+          "documents": 8
+        },
+        {
+          "cycle": 6,
+          "heapBytes": 32516892,
+          "nodes": 86092,
+          "jsEventListeners": 214,
+          "documents": 8
+        },
+        {
+          "cycle": 7,
+          "heapBytes": 32581132,
+          "nodes": 98092,
+          "jsEventListeners": 214,
+          "documents": 8
+        },
+        {
+          "cycle": 8,
+          "heapBytes": 32645780,
+          "nodes": 110092,
+          "jsEventListeners": 214,
+          "documents": 8
+        },
+        {
+          "cycle": 9,
+          "heapBytes": 32791772,
+          "nodes": 122092,
+          "jsEventListeners": 214,
+          "documents": 8
+        },
+        {
+          "cycle": 10,
+          "heapBytes": 32855772,
+          "nodes": 134092,
+          "jsEventListeners": 214,
+          "documents": 8
+        }
+      ]
+    }
+  ],
+  "browserVersion": "158.0.8127.108"
+}

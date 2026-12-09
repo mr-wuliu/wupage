@@ -37,7 +37,8 @@ export function isLlmProvider(provider: ProviderConfig): boolean {
     || provider.type === "anthropic-compatible"
     || provider.type === "deepseek"
     || provider.type === "index-translate"
-    || provider.type === "zhipu-glm";
+    || provider.type === "zhipu-glm"
+    || provider.type === "gemini";
 }
 
 function clamp(value: number | undefined, min: number, max: number, fallback: number): number {

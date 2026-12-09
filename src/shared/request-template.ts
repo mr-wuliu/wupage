@@ -1,4 +1,5 @@
 import { t } from "./i18n";
+import { geminiReasoningEffort } from "./gemini";
 import type { LlmRequestTemplate, ProviderConfig, TranslateBatchRequest } from "./types";
 
 export type LlmTemplateProvider = Extract<ProviderConfig, { systemPrompt: string }>;
@@ -24,7 +25,7 @@ export class RequestTemplateError extends Error {
 export function supportsRequestTemplate(provider: ProviderConfig): provider is LlmTemplateProvider {
   return provider.type === "openai-compatible" || provider.type === "anthropic-compatible"
     || provider.type === "index-translate"
-    || provider.type === "deepseek" || provider.type === "zhipu-glm";
+    || provider.type === "deepseek" || provider.type === "zhipu-glm" || provider.type === "gemini";
 }
 
 export function normalizeRequestTemplate(value: unknown): LlmRequestTemplate | undefined {
@@ -54,6 +55,7 @@ export function requestTemplateContext(
 /** Keep the editable defaults and the generated text request in sync. Never embed credentials. */
 export function defaultLlmRequestTemplate(config: LlmTemplateProvider): Pick<LlmRequestTemplate, "headers" | "body"> {
   const anthropic = config.type === "anthropic-compatible";
+  const reasoningEffort = config.type === "gemini" ? geminiReasoningEffort(config) : undefined;
   const headers: Record<string, string> = { "Content-Type": "application/json" };
   if (anthropic) {
     headers["anthropic-version"] = "2023-06-01";
@@ -68,8 +70,10 @@ export function defaultLlmRequestTemplate(config: LlmTemplateProvider): Pick<Llm
     model: "{{model}}",
     ...(anthropic ? { max_tokens: 8192 } : {}),
     // Newer Claude models reject `temperature` with 400, so Anthropic defaults omit it.
-    ...(anthropic ? {} : { temperature: 0 }),
+    // Gemini 3 and newer also recommend leaving sampling at its model default.
+    ...(anthropic || config.type === "gemini" ? {} : { temperature: 0 }),
     ...(config.type === "deepseek" ? { thinking: { type: "disabled" } } : {}),
+    ...(reasoningEffort ? { reasoning_effort: reasoningEffort } : {}),
     ...(config.type === "index-translate" ? { stream: false, chat_template_kwargs: { enable_thinking: false } } : {}),
     ...(anthropic ? { system: "{{systemPrompt}}" } : {}),
     messages: [

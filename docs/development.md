@@ -117,7 +117,19 @@ npm ci
 npm run build
 ```
 
-普通开发使用仓库内已有的 OCR 运行库，不需要本机安装 C++ 编译工具链。模型安装与翻译服务配置通过扩展界面完成。
+普通构建会校验 `vendor/ocr/` 和 `vendor/bergamot/` 中的运行库及其构建输入。模型安装与翻译服务配置通过扩展界面完成。
+
+在 Linux 或 WSL 准备 Python 3.11+、Git、Node.js 和 C/C++ 工具链后，可用以下命令重建本地推理引擎。
+
+```bash
+python3 -m venv .npm-cache/wasm-venv
+. .npm-cache/wasm-venv/bin/activate
+pip install -r build/ocr/requirements.txt
+python3 build/ocr/build.py --work-dir .npm-cache/ocr-build-native
+python3 build/bergamot/build.py --work-dir .npm-cache/bergamot-build
+```
+
+OCR 的两个模型决定算子、版本和张量类型。模型加载与图优化库按体积编译，预测内核保留 SIMD 和 `-O3`。Bergamot 与 npm Worker 使用同一原生源码版本，编译时省去训练新词表的代码。升级后可用 `OCR_BASELINE_DIR` 指向旧版解压目录运行 `npm run test:ocr-runtime`，再以 `LOCAL_MODEL_FIXTURE_DIR` 指向缓存的英中模型运行 `npm run test:structured:local`。
 
 ## 本地开发
 
@@ -179,7 +191,9 @@ Google 免费入口使用 `npm run test:google` 验证实际 Chrome 扩展中的
 
 Twitch 聊天正文适配位于 `src/content/twitch-content.ts`，仅对 Twitch 消息正文放宽侧栏过滤，昵称保持原样；消息按正文容器分组，避免与作者、相邻消息合并。`tests/twitch-content.test.ts` 覆盖正文识别、独立聊天窗口、增量扫描、原文恢复及隐藏和编辑区域过滤。构建后运行 `node scripts/test-twitch-chat.mjs`（Edge 加 `--edge`），使用本地页面和模拟服务验证完整扩展的动态消息、节点复用、三种显示模式及 1400、390、312 像素窗口；无需登录或访问 Twitch。
 
-邮件列表排版使用 `npm run test:mail-layout` 检查表格、网格和 Gmail 式弹性布局；Edge、Firefox 分别使用 `test:mail-layout:edge`、`test:mail-layout:firefox`。覆盖宽窄窗口、等待占位、三种显示模式、动态新增行及恢复原文，同场验证标题、预览和时间保持单行，以及短正文译成长句后正常换行且不横向溢出。行内插入位置不代表单行界面语义，调整换行规则时两类场景必须同时通过。涉及分段、渲染或公共译文样式时应运行此项检查。
+邮件列表排版使用 `npm run test:mail-layout` 检查表格、网格和 Gmail 式弹性布局，Edge、Firefox 分别使用 `test:mail-layout:edge`、`test:mail-layout:firefox`。用例涵盖宽窄窗口、四种显示模式、等待占位、动态新增行和恢复原文，检查标题、标签、预览与时间的排列，以及包含 `<wbr>` 的邮件正文能否整段翻译并自然换行。涉及分段、渲染或公共译文样式时应运行此项检查。
+
+整页翻译的滚动性能可用 `node scripts/benchmark-comment-feed.mjs --rounds=3 --comments=100,1000` 复测。该程序在本地模拟翻译服务，分别测量未安装、待机、翻译中和恢复原文四种状态。样例、指标口径和十轮节点回收的运行方式见[长评论页面性能基线与优化方案](performance/scrolling.md)。
 
 Outlook 网页在根节点设置 `translate="no"`。`src/content/content-policy.ts` 仅对列出的 Outlook 主机忽略这一根节点属性，邮件内部的 `translate="no"`、`notranslate`、编辑区及用户排除规则继续生效，不改写页面原有属性。`tests/outlook-content.test.ts` 覆盖正文采集、语言采样、段落翻译与恢复；构建后运行 `npm run test:outlook`（Edge 加 `-- --edge`），以本地模拟页面和服务验证三种显示模式、动态邮件、原文恢复与宽窄窗口，无需登录或访问邮箱。
 

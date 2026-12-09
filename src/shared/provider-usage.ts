@@ -133,6 +133,11 @@ export function getProviderUsage(provider: ProviderConfig): ProviderUsage {
       sources: [source(t("zhipuOfficialModelListIncludingFreeModels"), "https://docs.bigmodel.cn/cn/guide/start/model-overview"),
         source(t("zhipuOfficialRateLimits"), "https://docs.bigmodel.cn/cn/api/rate-limit")] };
   }
+  if (provider.type === "gemini") return { service: `Gemini API · ${provider.model}`,
+    quota: t("pricingAndCreditsDependOnTheModelAnd"), request: t("dependsOnTheSelectedModelSContextAnd"),
+    rate: t("geminiProjectRateLimits"), concurrency: unknown, checkedAt: "2026-12-08",
+    sources: [source(t("geminiPricing"), "https://ai.google.dev/gemini-api/docs/pricing"),
+      source(t("geminiRateLimits"), "https://ai.google.dev/gemini-api/docs/rate-limits")] };
   if (provider.type === "firefox-local") return { service: t("firefoxLocalTranslationExperimental"), quota: t("localTranslationUsesNoOnlineApiQuotaDownload"),
     request: t("limitedByTheLanguageModelAndDeviceMemory"), rate: t("notApplicableToLocalTranslation"), concurrency: t("notApplicableToLocalTranslation"),
     sources: [source(t("mozillaLocalTranslationOverview"), "https://support.mozilla.org/en-US/kb/website-translation")] };

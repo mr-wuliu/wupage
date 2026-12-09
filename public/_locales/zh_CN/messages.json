@@ -3077,6 +3077,27 @@
   "usesZhipuGlmChatCompletionsDefaultApiAddress": {
     "message": "使用智谱 GLM Chat Completions。API 地址默认使用 https://open.bigmodel.cn/api/paas/v4。"
   },
+  "geminiThinkingMode": {
+    "message": "思考模式"
+  },
+  "geminiLowLatency": {
+    "message": "低延迟（默认）"
+  },
+  "geminiModelDefault": {
+    "message": "模型默认"
+  },
+  "geminiGetApiKey": {
+    "message": "在 Google AI Studio 获取 API Key"
+  },
+  "geminiProjectRateLimits": {
+    "message": "取决于所选模型和项目等级。"
+  },
+  "geminiPricing": {
+    "message": "Gemini API 定价"
+  },
+  "geminiRateLimits": {
+    "message": "Gemini API 速率限制"
+  },
   "requestMethod": {
     "message": "请求方法"
   },

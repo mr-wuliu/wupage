@@ -9,8 +9,9 @@ vi.mock("../src/content/runtime", () => ({
 
 import { clearPageTranslation, getPageTranslationState, hidePageTranslation, setPageTranslationDisplayMode, startPageTranslation, updatePageTranslationSettings } from "../src/content/page-translation";
 import { sendRuntimeRequest } from "../src/content/runtime";
-import { collectParagraphTextSegments, renderTranslations } from "../src/content/dom";
+import { clearTranslationsIn, collectParagraphTextSegments, renderTranslations } from "../src/content/dom";
 import { ProviderError } from "../src/shared/errors";
+import { DocumentViewport } from "../src/content/document-viewport";
 import { loadTranslationStyles } from "./helpers/translation-styles";
 import { layoutDisplay } from "./helpers/layout-display";
 
@@ -169,6 +170,21 @@ describe("viewport page translation", () => {
     expect(sendRuntimeRequest).toHaveBeenCalledTimes(1);
   });
 
+  it("remembers an explicitly restored paragraph across a pause until its source changes", async () => {
+    document.body.innerHTML = "<main><p>Keep my original.</p><p>Translate the neighbour.</p></main>";
+    translateNormally();
+    await startPageTranslation(settings);
+    const paragraph = document.querySelector("p")!;
+    clearTranslationsIn(paragraph, { keepOriginal: true });
+    hidePageTranslation();
+    vi.mocked(sendRuntimeRequest).mockClear();
+    await startPageTranslation(settings);
+    expect(paragraph.textContent).toBe("Keep my original.");
+    expect(sendRuntimeRequest).not.toHaveBeenCalled();
+    paragraph.textContent = "A new message.";
+    await vi.waitFor(() => expect(paragraph.querySelector(".wupage-translation")?.textContent).toContain("A new message."));
+  });
+
   it("hides paragraph results added while the page translation is suspended", async () => {
     document.body.innerHTML = "<main><p>Original paragraph.</p></main>";
     translateNormally();
@@ -206,6 +222,18 @@ describe("viewport page translation", () => {
     expect(result.cached).toBe(1);
     expect(sendRuntimeRequest).toHaveBeenCalledTimes(1);
     expect(image.closest("picture")!.nextElementSibling?.textContent).toBe(`译文：${image.alt}`);
+  });
+
+  it("rebuilds a saved inline link whose destination changed while paused", async () => {
+    document.body.innerHTML = '<p>Read the <a href="/before">full report</a> today.</p>';
+    translateNormally();
+    await startPageTranslation(settings);
+    hidePageTranslation();
+    document.querySelector("a")!.setAttribute("href", "/after");
+    vi.mocked(sendRuntimeRequest).mockClear();
+    await startPageTranslation(settings);
+    expect(sendRuntimeRequest).toHaveBeenCalledTimes(1);
+    expect(document.querySelector(".wupage-translation a")?.getAttribute("href")).toBe("/after");
   });
 
   it("does not reuse saved results after changing language or provider configuration", async () => {
@@ -674,6 +702,65 @@ describe("viewport page translation", () => {
     } finally { resume(); vi.unstubAllGlobals(); }
   });
 
+  it("paints the first result before the tail scan finishes and restores it on stop", async () => {
+    document.body.innerHTML = '<main><p>First screen.</p>'
+      + '<p data-top="10000">Distant source.</p>'.repeat(160) + "</main>";
+    let resume!: () => void, gated = false, clock = 0;
+    const gate = new Promise<void>(resolve => { resume = resolve; });
+    vi.spyOn(performance, "now").mockImplementation(() => (clock += 15));
+    vi.stubGlobal("scheduler", { yield: () => {
+      if (!document.querySelector(".wupage-translation")) return Promise.resolve();
+      gated = true;
+      return gate;
+    } });
+    translateNormally();
+    try {
+      const task = startPageTranslation(settings);
+      await vi.waitFor(() => expect(gated).toBe(true));
+      expect(document.querySelector(".wupage-translation")?.textContent).toBe("译文：First screen.");
+      hidePageTranslation();
+      resume();
+      expect((await task).cancelled).toBe(true);
+      expect(document.querySelector("p")!.textContent).toBe("First screen.");
+    } finally { resume(); vi.unstubAllGlobals(); }
+  });
+
+  it("appends and removes independent rows without reading an untouched source again", async () => {
+    document.body.innerHTML = '<main><ul><li>Removed comment.</li><li data-top="10000">Untouched comment.</li></ul></main>';
+    translateNormally();
+    await startPageTranslation(settings);
+    const list = document.querySelector("ul")!;
+    const farText = list.lastElementChild!.firstChild as Text;
+    const read = vi.spyOn(farText, "data", "get");
+    list.firstElementChild!.remove();
+    list.insertAdjacentHTML("beforeend", "\n  <li>New comment.</li>\n");
+    window.dispatchEvent(new Event("scroll"));
+    await vi.waitFor(() => expect(list.lastElementChild!.querySelector(".wupage-translation")?.textContent).toBe("译文：New comment."));
+    expect(read).not.toHaveBeenCalled();
+  });
+
+  it("validates a ready translation again if its row changes before a scrolling write", async () => {
+    vi.spyOn(DocumentViewport.prototype, "hasLargeList", "get").mockReturnValue(true);
+    document.body.innerHTML = "<p>Old visible row.</p>";
+    let release!: () => void;
+    const wait = new Promise<void>(resolve => { release = resolve; });
+    vi.mocked(sendRuntimeRequest).mockImplementation(async request => {
+      if (request.type !== "TRANSLATE_BATCH") throw new Error("Unexpected request");
+      await wait;
+      return { translations: request.texts.map(text => "译 " + text), cached: 0 };
+    });
+    const initial = startPageTranslation(settings);
+    await waitForBatchRequests();
+    window.dispatchEvent(new Event("scroll"));
+    release();
+    await new Promise(resolve => setTimeout(resolve, 5));
+    expect(document.querySelector(".wupage-translation")).toBeNull();
+    document.querySelector("p")!.textContent = "Recycled visible row.";
+    await initial;
+    await vi.waitFor(() => expect(document.querySelector(".wupage-translation")?.textContent).toBe("译 Recycled visible row."));
+    expect(getPageTranslationState().failed).toBe(0);
+  });
+
   it("keeps retrying hidden text until it becomes visible", async () => {
     document.body.innerHTML = `<div role="main"><div id="scroller"><p id="visible" data-top="100">Visible email.</p>
       <p id="covered" data-top="200">Previously covered email body.</p></div></div><div id="overlay"></div>`;
@@ -895,7 +982,8 @@ describe("viewport page translation", () => {
     expect(requested()).toEqual(passages.slice(0, 5));
     expect(result).toMatchObject({ translated: 5, remaining: 65, failed: 0 });
     const sources = [...document.querySelectorAll("[data-wupage-prose-source]")];
-    expect(sources[0].nextElementSibling?.textContent).toBe(`译文：${passages[0]}`);
+    const firstTarget = sources[0].getAttribute("data-wupage-target-id");
+    expect(document.querySelector(`[data-wupage-translation-target="${firstTarget}"]`)?.textContent).toBe(`译文：${passages[0]}`);
     expect(sources[69].nextElementSibling).toBeNull();
     await vi.waitFor(() => expect(getPageTranslationState().pending).toBe(0));
 

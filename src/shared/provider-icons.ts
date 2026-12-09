@@ -17,6 +17,7 @@ export function providerIconMarkup(provider: Pick<ProviderConfig, "type"> | unde
     case "microsoft-web-translate":
     case "microsoft-translator": icon = "microsoft-color"; break;
     case "google-web-translate":
+    case "gemini":
     case "google-cloud-translation": icon = "google-color"; break;
     case "tencent-transmart": icon = "tencent"; break;
     case "yandex-web-translate": icon = "yandex"; break;

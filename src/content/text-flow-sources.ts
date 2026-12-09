@@ -1,7 +1,7 @@
 import { isNonProseElement, isTranslationOptedOut } from "./content-policy";
 import { containsElementRuleBoundary } from "./element-exclusions";
 import { nexusCommentBody } from "./nexus-content";
-import { TEXT_FLOW_SOURCE_SELECTOR, TextFlowSnapshot, type TextFlow } from "./text-flow";
+import { HEADING_SELECTOR, TEXT_FLOW_SOURCE_SELECTOR, TextFlowSnapshot, type TextFlow } from "./text-flow";
 import { tiktokCommentBody } from "./tiktok-content";
 import { TWITCH_MESSAGE_BODY_SELECTOR } from "./twitch-content";
 
@@ -9,10 +9,13 @@ const sources = new Set<Element>();
 let pendingSources = new WeakMap<Node, Element>();
 let pendingMoves = new WeakMap<Node, { from: Element; to: Element }>();
 let cleanupQueued = false;
+// Webmail scroll panes take keyboard focus while their contents remain ordinary prose.
+const READING_PANE = "html,body,:is(main,article,section,div)"
+  + ":is(:not([role]),[role='main'],[role='article'],[role='region'],[role='document'],[role='list'],[role='listitem'])";
 // Specialized post/description readers already preserve their authored lines.
-const EXCLUDED = "pre,code,kbd,samp,nav,header,footer,button,summary,label,h1,h2,h3,h4,h5,h6,a,[role='button'],[role='navigation'],"
+const EXCLUDED = `pre,code,kbd,samp,nav,header,footer,button,summary,label,${HEADING_SELECTOR},a,[role='button'],[role='navigation'],`
   + ".highlight,.example-wrap,.blob-code,.react-code-text,"
-  + "[role='tab'],[role='menuitem'],[tabindex],[onclick],[slot],.wupage-translation,"
+  + `[role='tab'],[role='menuitem'],[tabindex]:not(${READING_PANE}),[onclick],[slot],.wupage-translation,`
   + "[data-testid='tweetText'],[id^='message-content-'],.ytAttributedStringHost,"
   + "ytd-comment-view-model,ytd-comment-renderer,#description,[data-wupage-scientific-source],.MATH,"
   + TWITCH_MESSAGE_BODY_SELECTOR + "," + TEXT_FLOW_SOURCE_SELECTOR;
@@ -69,7 +72,7 @@ export function prepareTextFlowParagraphs(root: Element | ShadowRoot, directText
     ...(!directTextOnly ? root.querySelectorAll("*") : [])
   ];
   for (const element of candidates.reverse()) {
-    if (element.namespaceURI !== "http://www.w3.org/1999/xhtml" || !element.childNodes.length
+    if (element.namespaceURI !== "http://www.w3.org/1999/xhtml" || !element.firstElementChild
       || isExcludedTextFlow(element)) continue;
     for (const unit of snapshot.units(element)) if (!unit.whole) materializeTextFlow(unit);
   }
@@ -82,7 +85,10 @@ export function isTextFlowMutation(record: MutationRecord): boolean {
     && [...record.removedNodes].every(node => pendingMoves.get(node)?.from === record.target);
 }
 
-export function clearTextFlowSources(): void {
-  for (const source of sources) source.replaceWith(...source.childNodes);
-  sources.clear();
+export function clearTextFlowSources(detachedOnly = false): void {
+  for (const source of sources) {
+    if (detachedOnly && source.isConnected) continue;
+    source.replaceWith(...source.childNodes);
+    sources.delete(source);
+  }
 }

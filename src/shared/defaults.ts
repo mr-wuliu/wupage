@@ -6,6 +6,10 @@ import { DEFAULT_APPEARANCE } from "./appearance";
 import { DEFAULT_SHORTCUTS, DEFAULT_SHORTCUT_ENABLED } from "./shortcuts";
 import { DEFAULT_LOCAL_SHORTCUTS } from "./local-shortcuts";
 import { ELEMENT_EXCLUSION_DEFAULTS_VERSION, normalizeElementExclusions } from "./element-exclusions";
+import { GEMINI_MODELS } from "./gemini";
+
+export const DEFAULT_LLM_PROMPT =
+  "You are a translation engine. Translate each input item into {{targetLang}}. Preserve meaning, numbers, links, code-like tokens, placeholders like ⟪WUPAGE0⟫, and formatting. Return only a JSON array of strings in the same order.";
 
 export const DEFAULT_SETTINGS: ExtensionSettings = {
   glossaryGroups: [],
@@ -119,8 +123,7 @@ export const DEFAULT_SETTINGS: ExtensionSettings = {
       ollamaCompatibility: true,
       apiKey: "",
       model: "gpt-4o-mini",
-      systemPrompt:
-        "You are a translation engine. Translate each input item into {{targetLang}}. Preserve meaning, numbers, links, code-like tokens, placeholders like ⟪WUPAGE0⟫, and formatting. Return only a JSON array of strings in the same order."
+      systemPrompt: DEFAULT_LLM_PROMPT
     },
     {
       type: "deepseek",
@@ -133,8 +136,7 @@ export const DEFAULT_SETTINGS: ExtensionSettings = {
       baseURL: "https://api.deepseek.com",
       apiKey: "",
       model: "deepseek-flash",
-      systemPrompt:
-        "You are a translation engine. Translate each input item into {{targetLang}}. Preserve meaning, numbers, links, code-like tokens, placeholders like ⟪WUPAGE0⟫, and formatting. Return only a JSON array of strings in the same order."
+      systemPrompt: DEFAULT_LLM_PROMPT
     },
     {
       type: "zhipu-glm",
@@ -147,8 +149,20 @@ export const DEFAULT_SETTINGS: ExtensionSettings = {
       baseURL: "https://open.bigmodel.cn/api/paas/v4",
       apiKey: "",
       model: "glm-4-flash-250414",
-      systemPrompt:
-        "You are a translation engine. Translate each input item into {{targetLang}}. Preserve meaning, numbers, links, code-like tokens, placeholders like ⟪WUPAGE0⟫, and formatting. Return only a JSON array of strings in the same order."
+      systemPrompt: DEFAULT_LLM_PROMPT
+    },
+    {
+      type: "gemini",
+      id: "gemini",
+      label: "Gemini (AI Studio)",
+      enabled: true,
+      performanceMode: "custom",
+      chunkSize: 3200,
+      concurrency: 5,
+      apiKey: "",
+      model: GEMINI_MODELS[0],
+      systemPrompt: DEFAULT_LLM_PROMPT,
+      thinkingMode: "low-latency"
     },
     {
       type: "http-template",

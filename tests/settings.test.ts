@@ -103,6 +103,8 @@ describe("normalizeSettings", () => {
         chunkSize: 3200,
         concurrency: 5
       });
+    expect(settings.providers.find((provider) => provider.id === "gemini"))
+      .toMatchObject({ apiKey: "", model: "gemini-3.5-flash-lite", thinkingMode: "low-latency" });
     expect(settings.providers.map((provider) => provider.id)).toEqual([
       "microsoft-web-translate",
       "google-web-translate",
@@ -116,6 +118,7 @@ describe("normalizeSettings", () => {
       "openai-compatible",
       "deepseek",
       "zhipu-glm",
+      "gemini",
       "http-template",
       "firefox-local"
     ]);
@@ -257,7 +260,8 @@ describe("Doubao settings migration", () => {
   });
 
   it.each([
-    "豆包（网页登录，实验）", "豆包（实验性）", "Doubao (experimental)"
+    "豆包（网页登录，实验）", "豆包（实验性）", "Doubao (experimental)",
+    "__MSG_doubaoExperimental__", "__MSG_doubao__"
   ])("updates the built-in Doubao label %s without overwriting custom names", (previousLabel) => {
     const result = normalizeSettings({
       activeProviderId: "doubao-web",

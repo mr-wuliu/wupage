@@ -45,15 +45,8 @@
   pointer-events: none !important;
 }
 
-.wupage-translation[data-wupage-mode="block"] {
-  display: block;
-  margin: 0.18em 0 0.38em;
-  color: inherit;
-  font: inherit;
-  line-height: inherit;
-}
-
-.wupage-translation[data-wupage-mode="block"][data-wupage-container="heading"] {
+.wupage-translation[data-wupage-mode="block"],
+.wupage-translation[data-wupage-container="heading"] {
   display: block;
   margin: 0.18em 0 0.38em;
   color: inherit;

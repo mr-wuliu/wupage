@@ -43,6 +43,26 @@ describe("provider icon picker", () => {
     expect(document.activeElement).toBe(document.querySelector(".wupage-provider-trigger"));
   });
 
+  it("keeps the open list focused and aligned when the popup resizes", () => {
+    setup();
+    const trigger = document.querySelector<HTMLButtonElement>(".wupage-provider-trigger")!;
+    const list = document.querySelector<HTMLElement>(".wupage-provider-list")!;
+    const triggerRect = vi.spyOn(trigger, "getBoundingClientRect").mockReturnValue(new DOMRect(75, 40, 120, 36));
+    trigger.click();
+    expect(list.style.left).toBe("75px");
+    expect(list.style.top).toBe("80px");
+
+    triggerRect.mockReturnValue(new DOMRect(105, 85, 140, 36));
+    window.dispatchEvent(new Event("resize"));
+
+    expect(list.hidden).toBe(false);
+    expect(trigger.getAttribute("aria-expanded")).toBe("true");
+    expect(document.activeElement).toBe(list.querySelector("[aria-selected='true']"));
+    expect(list.style.left).toBe("105px");
+    expect(list.style.top).toBe("125px");
+    expect(list.style.width).toBe("140px");
+  });
+
   it("supports keyboard navigation, skips disabled choices and cancels without changing the value", () => {
     const select = setup();
     select.options[1].disabled = true;

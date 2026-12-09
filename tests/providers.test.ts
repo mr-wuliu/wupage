@@ -1,5 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createProvider } from "../src/background/providers";
+import { DEFAULT_SETTINGS } from "../src/shared/defaults";
+import type { GeminiConfig } from "../src/shared/types";
 import { googleHtmlReply, withGoogleAuth } from "./helpers/google-web";
 
 describe("MicrosoftWebTranslateProvider", () => {
@@ -243,6 +245,52 @@ describe("GoogleCloudTranslationProvider", () => {
       target: "zh-CN",
       format: "text"
     });
+  });
+});
+
+describe("Gemini (AI Studio)", () => {
+  const config = DEFAULT_SETTINGS.providers.find(provider => provider.type === "gemini")!;
+  const request = { texts: ["Hello", "World"], sourceLang: "en", targetLang: "zh-CN", context: "Greeting" };
+
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("requires an API key before sending a request", async () => {
+    const fetchMock = vi.fn();
+    vi.stubGlobal("fetch", fetchMock);
+    const missingKey = createProvider(config);
+    expect(missingKey.validateConfig().ok).toBe(false);
+    await expect(missingKey.translateBatch(request)).rejects.toThrow();
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it.each<[string, GeminiConfig["thinkingMode"], string | undefined]>([
+    [config.model, undefined, "minimal"],
+    ["gemini-3.6-flash", "low-latency", "minimal"],
+    ["gemini-3.8-flash", "low-latency", "low"],
+    ["gemini-3.1-pro-preview", "low-latency", "low"],
+    ["gemini-2.5-flash-lite", "low-latency", "none"],
+    ["gemini-custom-model", "low-latency", undefined],
+    [config.model, "model-default", undefined]
+  ])("translates through the official endpoint using %s and %s thinking", async (model, thinkingMode, effort) => {
+    const payload = { choices: [{ message: { content: '["你好","世界"]' } }], usage: { total_tokens: 24 } };
+    const fetchMock = vi.fn().mockResolvedValue(Response.json(payload));
+    const usage = vi.fn();
+    vi.stubGlobal("fetch", fetchMock);
+
+    const provider = createProvider({ ...config, model, apiKey: "gemini-test-key", thinkingMode });
+    await expect(provider.translateBatch(request, undefined, usage)).resolves.toEqual(["你好", "世界"]);
+    expect(usage).toHaveBeenCalledExactlyOnceWith(payload);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
+    expect(url).toBe("https://generativelanguage.googleapis.com/v1beta/openai/chat/completions");
+    expect(new Headers(init.headers).get("Authorization")).toBe("Bearer gemini-test-key");
+    const body = JSON.parse(String(init.body));
+    expect(body.model).toBe(model);
+    if (effort === undefined) expect(body).not.toHaveProperty("reasoning_effort");
+    else expect(body.reasoning_effort).toBe(effort);
+    expect(body).not.toHaveProperty("temperature");
+    expect(body.messages[0].role).toBe("system");
+    expect(JSON.parse(body.messages[1].content)).toEqual(request);
   });
 });
 

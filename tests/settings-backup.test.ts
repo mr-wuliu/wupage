@@ -28,6 +28,9 @@ function fixture(): ExtensionSettings {
     bodyTemplate: '{"api_key":"plain-value","q":{{json texts}}}', responsePath: "translations" });
   const deepseek = settings.providers.find(p => p.type === "deepseek")!;
   Object.assign(deepseek, { apiKey: "saved-key", customModels: ["private-model"], requestTemplate: { enabled: true, headers: '{"X-Private":"another-secret"}', body: '{"token":"value"}' } });
+  const gemini = settings.providers.find(p => p.type === "gemini")!;
+  Object.assign(gemini, { apiKey: "gemini-dummy-key", thinkingMode: "model-default", systemPrompt: "private-gemini-prompt",
+    requestTemplate: { enabled: true, headers: "{}", body: '{"context":"private-gemini-context"}' } });
   Object.assign(settings.providers[0], { serviceMode: "api", api: { apiKey: "azure-key", endpoint: "https://api.example.com", region: "eastasia", secretAccessKey: "signing-key" } });
   settings.autoTranslation = { enabled: true, nonTargetLanguage: true, presetSites: ["github.com"], customSites: [{ id: "site-1", pattern: "*.example.com/docs/*", enabled: true }] };
   settings.elementExclusions = [{ id: "exclude-1", name: "菜单", pattern: "example.com", selectors: ["nav"], enabled: true }];
@@ -218,7 +221,8 @@ describe("settings backup format", () => {
     expect(backup.includesKeys).toBe(false);
     const text = serializeSettingsBackup(backup);
     for (const secret of ["saved-key", "azure-key", "signing-key", "password", "short-secret", "opaque-value", "plain-value",
-      "another-secret", "X-Private", "private-path", "ocr-dummy-key", "private-ocr-model", "private-ocr-revision"]) {
+      "another-secret", "X-Private", "private-path", "ocr-dummy-key", "private-ocr-model", "private-ocr-revision",
+      "gemini-dummy-key", "private-gemini-prompt", "private-gemini-context"]) {
       expect(text).not.toContain(secret);
     }
     expect(settings).toEqual(before);
@@ -234,6 +238,8 @@ describe("settings backup format", () => {
     expect(restored.providers.find(p => p.id === "custom-http")).toMatchObject({
       url: "", headers: {}, bodyTemplate: "", responsePath: "translations" });
     expect(restored.providers.find(p => p.type === "deepseek")).toMatchObject({ requestTemplate: undefined });
+    expect(restored.providers.find(p => p.type === "gemini"))
+      .toMatchObject({ apiKey: "", thinkingMode: "model-default", systemPrompt: "", requestTemplate: undefined });
     expect(restored).toMatchObject({ imageTranslationEnabled: false, ocr: { mode: "builtin", endpoint: "", apiKey: "" } });
     expect(restored).toEqual(backup.settings);
   });
