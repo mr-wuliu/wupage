@@ -265,6 +265,12 @@ describe("automatic page translation", () => {
     expect(start).toHaveBeenCalledTimes(1);
   });
 
+  it("stays off on local files even when language rules match", async () => {
+    vi.stubGlobal("location", new URL("file:///C:/notes/article.html"));
+    mount({ nonTargetLanguage: true }); await settle();
+    expect(start).not.toHaveBeenCalled(); expect(detect).not.toHaveBeenCalled();
+  });
+
   it("discards pending language detection when the current website is excluded", async () => {
     let release!: (value: { languages: Array<{ language: string; percentage: number }> }) => void;
     detect.mockReturnValueOnce(new Promise(resolve => { release = resolve; }));

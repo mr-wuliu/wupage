@@ -275,7 +275,7 @@
     "message": "On any page, hold Ctrl and click a paragraph to translate it. Click again to restore the original."
   },
   "enableAllowAccessToFileUrlsInThe": {
-    "message": "Enable “Allow access to file URLs” in the extension details, then reopen WuPage from the PDF."
+    "message": "Enable “Allow access to file URLs” in the extension details, then reopen the local file or PDF."
   },
   "openExtensionSettings": {
     "message": "Open extension settings"
@@ -4222,7 +4222,7 @@
     "message": "Switch to a web page or PDF to translate."
   },
   "couldNotReadTheCurrentPageAddressFor": {
-    "message": "Could not read the current page address. For a local PDF, allow file access or choose Open PDF to select the file."
+    "message": "Could not read the current page address. For a local HTML file or PDF, allow file access; for a PDF you can also choose Open PDF."
   },
   "pdfsOpenInASeparateSideBySide": {
     "message": "PDFs open in a separate side-by-side translation view."
@@ -5992,5 +5992,29 @@
   },
   "settingsSyncOptionsOnly": {
     "message": "Restore synced preferences from the WuPage settings page."
+  },
+  "localFiles": {
+    "message": "Local HTML"
+  },
+  "localFileHelp": {
+    "message": "Allow the extension to access local HTML files: enable “Allow access to file URLs” in the extension details on Chrome or Edge, or allow local file access in the extension permissions on Firefox. Automatic translation, site rules and image translation do not apply to local HTML files. Click Save at the bottom of the page to apply the change."
+  },
+  "aboutLocalFiles": {
+    "message": "About local HTML translation"
+  },
+  "localFilePermissionRequired": {
+    "message": "Local HTML access is required"
+  },
+  "localFilePermissionInstructions": {
+    "message": "Chrome / Edge: enable “Allow access to file URLs” in the extension details. Firefox: allow local file access in the extension permissions. Return to this page after enabling it, then turn on the Local HTML switch and click Save at the bottom of the page."
+  },
+  "gotIt": {
+    "message": "Got it"
+  },
+  "localFileTranslationIsOff": {
+    "message": "Local HTML translation is off. Turn it on in Settings → General → Local HTML, then refresh this page."
+  },
+  "localFileTranslationNotActive": {
+    "message": "Local HTML translation is not active on this page. Refresh the page after enabling the setting."
   }
 }

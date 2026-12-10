@@ -70,6 +70,7 @@ const imageTranslationContextMenuEnabled = query<HTMLInputElement>("#imageTransl
 const imageTranslationFloatingEnabled = query<HTMLInputElement>("#imageTranslationFloatingEnabled");
 imageTranslationEnabled.addEventListener("change", () => setImageTranslationToggle(imageTranslationEnabled, imageTranslationEnabled.checked));
 const translateCodeComments = query<HTMLInputElement>("#translateCodeComments");
+const localFileTranslationEnabled = query<HTMLInputElement>("#localFileTranslationEnabled");
 const translationDisplayMode = query<HTMLSelectElement>("#translationDisplayMode");
 const translationDisplayModeDescription = query<HTMLSpanElement>("#translationDisplayModeDescription");
 const providerPicker = query<HTMLDivElement>("#providerPicker");
@@ -156,6 +157,7 @@ async function init(): Promise<void> {
     settings.imageTranslationEnabled = false; setImageTranslationToggle(imageTranslationEnabled, false);
   }, settings.ocr, field => settingsNavigation.reveal(field));
   render();
+  setupLocalFileSettings();
   setupSettingsActionFeedback(document);
   setupSettingsBackupControls({ status: setStatus, imported: imported => {
     invalidateProviderTest();
@@ -270,6 +272,7 @@ function renderGeneralPageSettings(value: ExtensionSettings): void {
   imageTranslationContextMenuEnabled.checked = value.imageTranslationContextMenuEnabled !== false;
   imageTranslationFloatingEnabled.checked = value.imageTranslationFloatingEnabled !== false;
   translateCodeComments.checked = value.translateCodeComments;
+  localFileTranslationEnabled.checked = value.localFileTranslationEnabled === true;
   translationDisplayMode.innerHTML = TRANSLATION_DISPLAY_MODES
     .map((mode) => `<option value="${mode.value}">${mode.label}</option>`)
     .join("");
@@ -299,6 +302,84 @@ selectionTranslationEnabled.addEventListener("change", () => { selectionTranslat
 function updatePdfTranslationScope(): void {
   pdfTranslationPageRadiusField.hidden = pdfTranslationScope.value === "unlimited";
   pdfTranslationPageRadius.disabled = pdfTranslationPageRadiusField.hidden;
+}
+
+/** Hover/focus help for the local file row, matching the image translation icon. */
+function setupLocalFileHelp(): void {
+  const help = query<HTMLElement>("#localFileHelp");
+  const trigger = query<HTMLButtonElement>("#localFileHelpTrigger");
+  const panel = query<HTMLElement>("#localFileHelpPanel");
+  const controller = new AbortController();
+  const options = { signal: controller.signal };
+  const position = () => {
+    if (panel.hidden) return;
+    const anchor = trigger.getBoundingClientRect();
+    const bounds = panel.getBoundingClientRect();
+    panel.style.left = `${Math.max(12, Math.min(anchor.left, window.innerWidth - bounds.width - 12))}px`;
+    const top = anchor.bottom + 8 + bounds.height <= window.innerHeight - 12
+      ? anchor.bottom + 8 : anchor.top - bounds.height - 8;
+    panel.style.top = `${Math.max(12, top)}px`;
+  };
+  const show = () => { panel.hidden = false; position(); };
+  const hide = () => {
+    if (!help.matches(":hover") && !help.contains(document.activeElement)) panel.hidden = true;
+  };
+  help.addEventListener("mouseenter", show, options);
+  help.addEventListener("mouseleave", hide, options);
+  help.addEventListener("focusin", show, options);
+  help.addEventListener("focusout", () => queueMicrotask(hide), options);
+  trigger.addEventListener("click", show, options);
+  trigger.addEventListener("keydown", event => {
+    if (event.key === "Escape") { panel.hidden = true; trigger.blur(); event.stopPropagation(); }
+  }, options);
+  window.addEventListener("resize", position, options);
+  window.addEventListener("scroll", position, { ...options, capture: true });
+  window.addEventListener("pagehide", event => { if (!event.persisted) controller.abort(); }, options);
+}
+
+/** Hover help, permission gate and the local HTML switch. */
+function setupLocalFileSettings(): void {
+  setupLocalFileHelp();
+  const dialog = query<HTMLDialogElement>("#localFilePermissionDialog");
+  query<HTMLButtonElement>("#closeLocalFilePermission").addEventListener("click", () => dialog.close());
+  localFileTranslationEnabled.addEventListener("change", () => {
+    if (!localFileTranslationEnabled.checked) return;
+    // Keep the draft off until the browser confirms the grant. The page save
+    // still writes the setting, like every other control in this section.
+    localFileTranslationEnabled.checked = false;
+    localFileTranslationEnabled.disabled = true;
+    void localFileAccessAllowed().then(allowed => {
+      localFileTranslationEnabled.disabled = false;
+      if (allowed) localFileTranslationEnabled.checked = true;
+      else if (!dialog.open) dialog.showModal();
+    }).catch((error: unknown) => {
+      localFileTranslationEnabled.disabled = false;
+      setStatus(error instanceof Error ? error.message : String(error));
+    });
+  });
+}
+
+async function localFileAccessAllowed(): Promise<boolean> {
+  const api = chrome.extension?.isAllowedFileSchemeAccess as
+    ((this: unknown, callback?: (allowed: boolean) => void) => Promise<boolean> | void) | undefined;
+  // Match the PDF workspace: browsers without this API keep the switch usable.
+  if (typeof api !== "function") return true;
+  return new Promise<boolean>(resolve => {
+    let done = false;
+    const timer = setTimeout(() => finish(true), 2000);
+    function finish(value: unknown): void {
+      if (done) return;
+      done = true;
+      clearTimeout(timer);
+      resolve(value === true);
+    }
+    try {
+      // Firefox and Chromium forks may expose only the callback form, so accept
+      // either a callback or the MV3 promise rather than reading undefined.
+      const result = api.call(chrome.extension, finish);
+      if (result && typeof result.then === "function") void result.then(finish, () => finish(false));
+    } catch { finish(false); }
+  });
 }
 
 function updateTranslationDisplayModeDescription(): void {
@@ -1185,6 +1266,7 @@ function readSettingsFromForm(): ExtensionSettings {
     pdfTranslationPageRadius: pdfTranslationScope.value === "unlimited" ? null
       : pdfTranslationPageRadius.value === "" ? DEFAULT_SETTINGS.pdfTranslationPageRadius : Number(pdfTranslationPageRadius.value),
     cacheEnabled: cacheEnabled.checked,
+    localFileTranslationEnabled: localFileTranslationEnabled.checked,
     statisticsEnabled: statisticsControls.read(),
     floatingBallEnabled: floatingBallEnabled.checked,
     floatingBallExcludedSites: floatingBallExclusions.read(),

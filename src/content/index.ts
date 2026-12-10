@@ -35,6 +35,14 @@ import { startTouchParagraph } from "./touch-paragraph";
 let pageActionVersion = 0;
 const supported = supportsHtmlContent();
 const languageReady = supported ? initializeInterfaceLanguage() : undefined;
+// Local documents are opt-in: page features only start after the user enabled
+// local file translation in settings. The browser still owns file URL access.
+const localPage = location.protocol === "file:";
+const localFileReady = localPage
+  ? sendRuntimeRequest<ExtensionSettings>({ type: "GET_SETTINGS" })
+    .then(settings => settings.localFileTranslationEnabled === true)
+    .catch(() => false)
+  : Promise.resolve(true);
 
 addRuntimeMessageListener((request: RuntimeRequest, _sender, sendResponse) => {
   if (request.type.startsWith("FRAME_")) return;
@@ -42,18 +50,28 @@ addRuntimeMessageListener((request: RuntimeRequest, _sender, sendResponse) => {
     void initializeInterfaceLanguage().then(() => sendResponse({ ok: false, error: t("switchToARegularWebPageToTranslate") }));
     return true;
   }
-  languageReady.then(() => handleMessage(request))
-    .then((data): RuntimeResponse => ({ ok: true, data }))
-    .catch((error: unknown): RuntimeResponse => ({
-      ok: false,
-      error: error instanceof Error ? error.message : String(error)
-    }))
-    .then(sendResponse);
+  void Promise.all([languageReady, localFileReady]).then(([, localFileAllowed]) => {
+    if (localPage && !localFileAllowed) {
+      sendResponse({ ok: false, error: t("localFileTranslationNotActive") });
+      return;
+    }
+    return handleMessage(request)
+      .then((data): RuntimeResponse => ({ ok: true, data }))
+      .catch((error: unknown): RuntimeResponse => ({
+        ok: false,
+        error: error instanceof Error ? error.message : String(error)
+      }))
+      .then(sendResponse);
+  });
 
   return true;
 });
 
-if (languageReady) void languageReady.then(initializeContent);
+if (languageReady) {
+  void Promise.all([languageReady, localFileReady]).then(([, localFileAllowed]) => {
+    if (!localPage || localFileAllowed) initializeContent();
+  });
+}
 
 function initializeContent(): void {
   initializeFeature("styles", injectContentStyles);

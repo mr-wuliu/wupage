@@ -275,7 +275,7 @@
     "message": "所有网页生效；按住 Ctrl 点击段落翻译，再次点击恢复原文。"
   },
   "enableAllowAccessToFileUrlsInThe": {
-    "message": "在扩展详情中开启「允许访问文件网址」或「允许访问文件 URL」，然后回到 PDF 重新打开 WuPage。"
+    "message": "在扩展详情中开启「允许访问文件网址」或「允许访问文件 URL」，然后重新打开本地文件或 PDF。"
   },
   "openExtensionSettings": {
     "message": "打开扩展设置"
@@ -4222,7 +4222,7 @@
     "message": "此页面不支持翻译，请切换到网页或 PDF。"
   },
   "couldNotReadTheCurrentPageAddressFor": {
-    "message": "无法读取当前页面地址。若为本地 PDF，请开启扩展的文件访问权限，或点击“打开 PDF”选择文件。"
+    "message": "无法读取当前页面地址。若为本地 HTML 文件或 PDF，请开启扩展的文件访问权限；PDF 也可点击“打开 PDF”选择文件。"
   },
   "pdfsOpenInASeparateSideBySide": {
     "message": "PDF 使用独立的双栏翻译页面。"
@@ -5992,5 +5992,29 @@
   },
   "settingsSyncOptionsOnly": {
     "message": "请在 WuPage 设置页面恢复同步的偏好。"
+  },
+  "localFiles": {
+    "message": "本地HTML"
+  },
+  "localFileHelp": {
+    "message": "需要允许扩展访问本地HTML文件：Chrome / Edge 在扩展详情中开启「允许访问文件网址」，Firefox 在扩展权限中允许访问本地文件。自动翻译、网站规则和图片翻译不作用于本地HTML文件。修改后点击页面底部的「保存」生效。"
+  },
+  "aboutLocalFiles": {
+    "message": "本地HTML翻译说明"
+  },
+  "localFilePermissionRequired": {
+    "message": "需要允许访问本地HTML文件"
+  },
+  "localFilePermissionInstructions": {
+    "message": "Chrome / Edge：在扩展详情中开启「允许访问文件网址」。Firefox：在扩展权限中允许访问本地文件。开启后回到本页，再打开「本地HTML」开关并点击页面底部的「保存」。"
+  },
+  "gotIt": {
+    "message": "知道了"
+  },
+  "localFileTranslationIsOff": {
+    "message": "本地HTML翻译已关闭。请在「设置 → 通用 → 本地HTML」中开启后刷新此页。"
+  },
+  "localFileTranslationNotActive": {
+    "message": "本地HTML翻译未在此页启用。刚开启设置时请刷新此页。"
   }
 }

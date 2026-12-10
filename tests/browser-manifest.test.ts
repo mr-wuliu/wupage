@@ -25,6 +25,20 @@ describe("browser package boundaries", () => {
     expect(firefox).not.toHaveProperty("update_url");
   });
 
+  it("runs page content scripts on local HTML files", () => {
+    const scripts = manifest.content_scripts as Array<{ js?: string[]; matches?: string[] }>;
+    const page = scripts.find(entry => entry.js?.includes("content.js"));
+    const bootstrap = scripts.find(entry => entry.js?.includes("frame-bootstrap.js"));
+    const video = scripts.find(entry => entry.js?.includes("video-page-bridge.js"));
+    expect(page?.matches).toContain("file:///*");
+    // content.js depends on the RE2 bundle injected by the bootstrap entry.
+    expect(bootstrap?.matches).toContain("file:///*");
+    expect(video?.matches).not.toContain("file:///*");
+    const firefox = browserManifest(manifest, true) as { content_scripts?: Array<{ js?: string[]; matches?: string[] }> };
+    expect(firefox.content_scripts?.find(entry => entry.js?.includes("content.js"))?.matches)
+      .toContain("file:///*");
+  });
+
   it("pins the extension ID to the public key used for signed Chromium builds", () => {
     const hex = createHash("sha256").update(Buffer.from(signing.publicKey, "base64")).digest("hex").slice(0, 32);
     expect([...hex].map(c => String.fromCharCode(97 + parseInt(c, 16))).join("")).toBe(signing.extensionId);

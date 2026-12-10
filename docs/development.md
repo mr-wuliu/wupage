@@ -46,6 +46,8 @@ flowchart LR
 
 主要入口是 `src/background/index.ts`、`src/content/index.ts`，以及根目录的 `popup.html`、`options.html`、`pdf.html`、`vocabulary.html`。消息协议在 `src/shared/types.ts`，默认配置与旧设置兼容分别由 `defaults.ts`、`settings.ts` 管理。
 
+页面内容脚本同时匹配 `http://*/*`、`https://*/*` 和 `file:///*`，但本地文件默认不启用：`localFileTranslationEnabled` 为显式开关（默认关闭），点击开关时通过 `chrome.extension.isAllowedFileSchemeAccess()` 校验，未授权则保持关闭并弹窗说明所需权限，校验通过后仍由页面底部「保存」写入设置；内容脚本读取该设置后才在 `file://` 文档中初始化页面功能。文件访问权限只能由用户在扩展详情中开启（Chrome / Edge「允许访问文件网址」，Firefox 154+ 在扩展权限中允许访问本地文件），扩展无法代为开启；未授权时浏览器不向扩展暴露标签页地址。页面地址判定集中在 `src/shared/content-access.ts` 的 `isTranslatablePageUrl`、`isLocalFileUrl` 与 `isRestrictedContentUrl`，修改 `content_scripts.matches` 时需同步更新这些匹配规则。自动翻译、网站规则、图片抓取和图片右键菜单仍只处理 HTTP/HTTPS 地址，本地页面上非 http(s) 来源的图片不显示翻译入口。
+
 单词本数据模型和规范化位于 `src/shared/vocabulary.ts`，由 `src/background/vocabulary.ts` 统一校验并串行读写 `chrome.storage.local` 中的独立数据项；收藏按规范化词条去重，不记录语言元数据。不要将收藏写入扩展设置、翻译缓存或统计。单词本页面通过后台消息读取和修改数据，设置备份及清缓存不会触碰单词本。Chrome / Edge 与 Firefox 构建都包含 `vocabulary.html` 页面入口。
 
 翻译区域的预置规则位于 `src/shared/element-exclusions.ts`，通过网站和 CSS 选择器复用内容排除逻辑。X 默认保留左侧导航、右侧新闻、趋势、推荐关注和页脚的原文，包含卡片内的关注按钮和更多入口；选择器使用 `data-testid` 或固定链接地址，不依赖界面语言或生成的类名。`elementExclusionDefaultsVersion` 标记新预置规则的迁移，按引入版本补充新增规则，保留同 ID 的修改与关闭状态、显式空列表及此前版本中删除的规则。配置备份保留此标记。`tests/element-exclusions*.test.ts` 和 `npm run test:element-exclusions`（Edge 加 `-- --edge`）验证配置、动态内容与实际扩展行为。
@@ -174,6 +176,8 @@ npm run build
 ```
 
 涉及 DOM、布局、浏览器权限或消息生命周期时，再运行对应浏览器验证。`package.json` 中的 `test:*` 命令列出全部入口，例如 `test:page`、`test:appearance` 和 `test:firefox`；运行前先构建对应的 `dist/` 或 `dist-firefox/`。
+
+本地文件翻译涉及扩展文件访问权限，构建后需手工验证：Chrome / Edge 在扩展详情开启「允许访问文件网址」并重新加载扩展，打开本地 HTML 文件确认悬浮球、全文翻译、恢复原文和段落翻译；关闭权限后重新打开文件，确认弹窗提示开启权限且没有翻译入口。Firefox 154+ 在扩展权限中允许访问本地文件后重复同样流程。通过命令行或临时加载的测试扩展可能默认具备文件访问，无法复现商店安装的未授权状态；该状态由 `tests/popup-language.test.ts`、`tests/options-local-files.test.ts` 和 `tests/content-access.test.ts` 覆盖。
 
 Chromium 浏览器测试需要可导入的 Playwright 和可用浏览器，可单独准备：
 
