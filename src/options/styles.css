@@ -171,7 +171,8 @@ body {
 .backup-dav-fields input { box-sizing: border-box; width: 100%; min-width: 0; }
 
 .provider-dialog.backup-dialog,
-.provider-dialog.reset-dialog {
+.provider-dialog.reset-dialog,
+.provider-dialog.local-file-dialog {
   box-sizing: border-box;
   width: 520px;
   max-width: min(520px, calc(100vw - 32px));
@@ -182,12 +183,13 @@ body {
 }
 
 .backup-dialog[open],
-.reset-dialog[open] {
+.reset-dialog[open],
+.local-file-dialog[open] {
   display: grid;
   gap: 16px;
 }
 
-.backup-dialog p, .reset-dialog p { margin: 0; }
+.backup-dialog p, .reset-dialog p, .local-file-dialog p { margin: 0; }
 .backup-dialog #settingsBackupDialogStatus:empty, #settingsResetStatus:empty { display: none; }
 #settingsResetCaution { padding: 12px; border-inline-start: 4px solid var(--wp-danger, #b42318); background: var(--wp-danger-soft, #fff0f0); }
 .backup-key-choice { display: flex; align-items: flex-start; gap: 10px; font-size: 14px; }

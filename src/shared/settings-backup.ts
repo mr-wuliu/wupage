@@ -19,6 +19,7 @@ const SYNC_PREFERENCES = [
   "targetLang", "sourceLang", "translationDisplayMode", "appearance", "chunkSize", "concurrency",
   "cacheEnabled", "floatingBallEnabled", "floatingBallExcludedSites", "videoFloatingExcludedSites",
   "contextMenuTranslationEnabled", "imageTranslationContextMenuEnabled", "imageTranslationFloatingEnabled",
+  "localFileTranslationEnabled",
   "translateCodeComments", "pdfTranslationPageRadius", "selectionTranslation", "frameTranslation",
   "videoTranslation", "autoTranslation", "elementExclusions", "elementInclusions",
   "elementExclusionDefaultsVersion", "glossaryGroups", "shortcuts", "localShortcuts", "shortcutEnabled"
@@ -243,6 +244,7 @@ const settingsShape = {
   cacheEnabled: boolean, floatingBallEnabled: boolean, floatingBallExcludedSites: optional(strings),
   videoFloatingExcludedSites: optional(strings), translateCodeComments: boolean,
   statisticsEnabled: optional(boolean), contextMenuTranslationEnabled: optional(boolean), imageTranslationEnabled: optional(boolean),
+  localFileTranslationEnabled: optional(boolean),
   imageTranslationContextMenuEnabled: optional(boolean), imageTranslationFloatingEnabled: optional(boolean),
   ocr: optional(object({ mode: oneOf("builtin", "http"), endpoint: string, model: string, apiKey: string, modelRevision: string })),
   translationDisplayMode: oneOf(...TRANSLATION_DISPLAY_MODE_VALUES), providers: array(provider, 1000),

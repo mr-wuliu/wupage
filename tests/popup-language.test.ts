@@ -234,7 +234,7 @@ describe("popup language controls", () => {
     await vi.waitFor(() => {
       expect(query<HTMLElement>("#status").textContent)
         .toBe(url ? "此页面不支持翻译，请切换到网页或 PDF。"
-          : "无法读取当前页面地址。若为本地 PDF，请开启扩展的文件访问权限，或点击“打开 PDF”选择文件。");
+          : "无法读取当前页面地址。若为本地 HTML 文件或 PDF，请开启扩展的文件访问权限；PDF 也可点击“打开 PDF”选择文件。");
     });
 
     expect(query<HTMLButtonElement>("#pageToggle").disabled).toBe(true);
@@ -290,6 +290,61 @@ describe("popup language controls", () => {
     await vi.waitFor(() => expect(createTab).toHaveBeenCalledWith({
       url: `chrome-extension://test-extension/pdf.html?url=${encodeURIComponent(url)}&translate=1`
     }));
+    expect(sendToTab).not.toHaveBeenCalled();
+  });
+
+  it("translates a local HTML file when the extension can read file URLs", async () => {
+    document.open();
+    document.write(readFileSync(resolve(process.cwd(), "popup.html"), "utf8"));
+    document.close();
+    const sendMessage = vi.fn(async (request: RuntimeRequest): Promise<RuntimeResponse> => {
+      if (request.type === "GET_OCR_STATUS") return { ok: true, data: { state: "installed", total: 100, downloaded: 100 } };
+      if (request.type === "GET_SETTINGS") return { ok: true, data: { ...structuredClone(DEFAULT_SETTINGS), localFileTranslationEnabled: true } };
+      return { ok: true };
+    });
+    const sendToTab = vi.fn(async (_tabId: number, request: RuntimeRequest): Promise<RuntimeResponse> => {
+      if (request.type === "GET_PARAGRAPH_MODE") return { ok: true, data: { enabled: false } };
+      if (request.type === "GET_TRANSLATION_STATE") return { ok: true, data: { translated: false } };
+      if (request.type === "TRANSLATE_PAGE") return { ok: true, data: { translated: 3, cached: 0 } };
+      return { ok: true };
+    });
+    vi.stubGlobal("chrome", {
+      runtime: { id: "test-extension", sendMessage, getURL: (path: string) => `chrome-extension://test-extension/${path}` },
+      tabs: { query: vi.fn(async () => [{ id: 6, url: "file:///C:/notes/article.html" }]), sendMessage: sendToTab, create: vi.fn() }
+    });
+
+    await import("../src/popup/index");
+    const translate = query<HTMLButtonElement>("#pageToggle");
+    await vi.waitFor(() => expect(translate.disabled).toBe(false));
+    expect(translate.textContent).toBe("翻译全文");
+    expect(query<HTMLElement>("#fileAccessHelp").hidden).toBe(true);
+    expect(query<HTMLElement>("#status").textContent).toBe("");
+
+    translate.click();
+    await vi.waitFor(() => expect(sendToTab).toHaveBeenCalledWith(6, { type: "TRANSLATE_PAGE" }, { frameId: 0 }));
+  });
+
+  it("keeps local HTML translation off until the user enables the setting", async () => {
+    document.open();
+    document.write(readFileSync(resolve(process.cwd(), "popup.html"), "utf8"));
+    document.close();
+    const sendMessage = vi.fn(async (request: RuntimeRequest): Promise<RuntimeResponse> => {
+      if (request.type === "GET_OCR_STATUS") return { ok: true, data: { state: "installed", total: 100, downloaded: 100 } };
+      if (request.type === "GET_SETTINGS") return { ok: true, data: structuredClone(DEFAULT_SETTINGS) };
+      return { ok: true };
+    });
+    const sendToTab = vi.fn(async (): Promise<RuntimeResponse> => ({ ok: true }));
+    vi.stubGlobal("chrome", {
+      runtime: { id: "test-extension", sendMessage, getURL: (path: string) => `chrome-extension://test-extension/${path}` },
+      tabs: { query: vi.fn(async () => [{ id: 7, url: "file:///C:/notes/article.html" }]), sendMessage: sendToTab, create: vi.fn() }
+    });
+
+    await import("../src/popup/index");
+    expect(query<HTMLElement>("#fileAccessHelp").hidden).toBe(true);
+    await vi.waitFor(() => expect(query<HTMLElement>("#status").textContent)
+      .toBe("本地HTML翻译已关闭。请在「设置 → 通用 → 本地HTML」中开启后刷新此页。"));
+    expect(query<HTMLButtonElement>("#pageToggle").disabled).toBe(true);
+    expect(query<HTMLButtonElement>("#paragraphMode").disabled).toBe(true);
     expect(sendToTab).not.toHaveBeenCalled();
   });
 

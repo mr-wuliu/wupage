@@ -91,6 +91,17 @@ describe("live image translation settings", () => {
     expect(host()?.shadowRoot?.querySelectorAll("button")).toHaveLength(1);
   });
 
+  it("skips local images the background cannot download", async () => {
+    finishRead(settings);
+    await vi.waitFor(() => expect(host()).not.toBeNull());
+    expect(host()?.shadowRoot?.querySelectorAll("button")).toHaveLength(1);
+    document.body.innerHTML = '<img src="file:///C:/notes/photo.png">';
+    Object.defineProperties(document.querySelector("img")!, {
+      complete: { value: true }, naturalWidth: { value: 672 }, naturalHeight: { value: 378 }
+    });
+    await vi.waitFor(() => expect(host()?.shadowRoot?.querySelectorAll("button")).toHaveLength(0));
+  });
+
   it("replaces image controls when the OCR service or model cache version changes", async () => {
     finishRead(settings);
     await vi.waitFor(() => expect(host()).not.toBeNull());

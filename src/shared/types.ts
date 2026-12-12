@@ -239,6 +239,8 @@ export interface ExtensionSettings {
   floatingBallExcludedSites?: string[];
   videoFloatingExcludedSites?: string[];
   contextMenuTranslationEnabled?: boolean;
+  /** Allow page features on file:// documents after the browser grants file access. */
+  localFileTranslationEnabled?: boolean;
   imageTranslationEnabled?: boolean;
   imageTranslationContextMenuEnabled?: boolean;
   imageTranslationFloatingEnabled?: boolean;

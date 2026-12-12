@@ -189,7 +189,7 @@ function scanImages(): void {
   }
   if (!floatingEnabled) { updateLayout(); return; }
   for (const image of document.images) {
-    if (entries.has(image) || !imageSource(image) || !image.complete || !image.naturalWidth
+    if (entries.has(image) || isFileImageSource(imageSource(image)) || !image.complete || !image.naturalWidth
       || image.naturalWidth < 80 || image.naturalHeight < 40
       || isNonProseElement(image) || isTranslationOptedOut(image) || image.closest(".wupage-translation")) continue;
     createEntry(image);
@@ -303,6 +303,11 @@ function showContextNotice(message: string): void {
 }
 
 function imageSource(image: HTMLImageElement): string { return image.currentSrc || image.src; }
+
+/** The background cannot download file:// images; keep their translate button hidden. */
+function isFileImageSource(source: string): boolean {
+  try { return new URL(source).protocol === "file:"; } catch { return false; }
+}
 
 function scheduleLayout(): void {
   if (!enabled || frame !== undefined) return;

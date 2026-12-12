@@ -36,6 +36,7 @@ export const DEFAULT_SETTINGS: ExtensionSettings = {
   floatingBallExcludedSites: [],
   videoFloatingExcludedSites: [],
   contextMenuTranslationEnabled: false,
+  localFileTranslationEnabled: false,
   imageTranslationEnabled: false,
   imageTranslationContextMenuEnabled: true,
   imageTranslationFloatingEnabled: true,
