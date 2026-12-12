@@ -30,7 +30,7 @@ export function initAutoTranslation(overrides: Partial<AutoTranslationDependenci
     ...overrides
   };
   let settings: ExtensionSettings | undefined;
-  let route = routeKey();
+  let route = new URL(location.href);
   let handled = deps.active();
   let previouslyActive = handled;
   let owned = false;
@@ -76,14 +76,19 @@ export function initAutoTranslation(overrides: Partial<AutoTranslationDependenci
   }
 
   function checkRoute(): void {
-    const next = routeKey();
-    if (next === route) return;
-    generation++; route = next; lastSample = "";
+    if (location.href === route.href) return;
+    const previous = route;
+    route = new URL(location.href);
+    const config = settings?.autoTranslation;
+    const siteMatch = config && matchesAutoTranslationSite(config, route.href);
+    // Discourse writes the visible post number to history. Removing translations
+    // changes post heights and can make the forum switch right back (#145).
+    if (isDiscourseReadingProgress(previous, route)
+      && (!config || matchesAutoTranslationSite(config, previous.href) === siteMatch)) return;
+    generation++; lastSample = "";
     // A selected site/path still owns this same document. Its existing DOM
     // observer already handles new posts, including replies arriving later.
-    if (owned && deps.active() && settings?.autoTranslation?.enabled
-      && !isAutoTranslationWebsiteExcluded(settings.autoTranslation, location.href)
-      && matchesAutoTranslationSite(settings.autoTranslation, location.href)) return;
+    if (owned && deps.active() && siteMatch) return;
     stopOwned(); handled = deps.active();
   }
 
@@ -215,7 +220,11 @@ export function initAutoTranslation(overrides: Partial<AutoTranslationDependenci
   return dispose;
 }
 
-function routeKey(): string {
-  const url = new URL(location.href);
-  return url.origin + url.pathname + url.search + url.hash;
+function isDiscourseReadingProgress(previous: URL, next: URL): boolean {
+  if (previous.origin !== next.origin || previous.search !== next.search || previous.hash !== next.hash) return false;
+  const topicPath = /^(\/t\/[^/]+\/\d+)(?:\/\d+)?\/?$/u;
+  const topic = topicPath.exec(previous.pathname)?.[1];
+  if (!topic || topic !== topicPath.exec(next.pathname)?.[1]) return false;
+  return next.hostname === "forums.unrealengine.com"
+    || Boolean(document.head?.querySelector('meta[name="generator"][content^="Discourse "]'));
 }

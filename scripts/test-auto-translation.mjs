@@ -25,7 +25,8 @@ const server=createServer(async(req,res)=>{
   }
   res.setHeader('content-type','text/html;charset=utf-8');
   const body=req.url==='/zh'?chinese:req.url==='/zh-hant'?traditional:req.url==='/unknown'?'1234567890 '.repeat(20):english;
-  res.end(`<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Automatic translation</title></head><body><main>${req.url==='/dynamic'?'':`<p>${body}</p>`}</main>${req.url==='/dynamic'?`<script>setTimeout(()=>{document.querySelector('main').innerHTML='<p>${english}</p>';},800)</script>`:''}</body></html>`);
+  const generator=req.url.startsWith('/t/')?'<meta name="generator" content="Discourse 2026.11.0">':'';
+  res.end(`<!doctype html><html lang="en"><head><meta charset="utf-8">${generator}<title>Automatic translation</title></head><body><main>${req.url==='/dynamic'?'':`<p>${body}</p>`}</main>${req.url==='/dynamic'?`<script>setTimeout(()=>{document.querySelector('main').innerHTML='<p>${english}</p>';},800)</script>`:''}</body></html>`);
 });
 await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
 const origin=`http://127.0.0.1:${server.address().port}`;
@@ -140,6 +141,20 @@ try{
   assert.ok(requests.flat().some(text=>text.includes('這是一篇以繁體中文撰寫的文章')));
   const foreign=await openPage('/foreign');await foreign.locator(translation).first().waitFor({timeout:12000});await foreign.close();
   const dynamic=await openPage('/dynamic');await dynamic.locator(translation).first().waitFor({timeout:12000});await dynamic.close();
+  // Discourse tracks the first visible reply in the URL as bilingual text changes the page height.
+  const topic=await openPage('/t/discussion/145');
+  const firstTranslation=await topic.locator(translation).first().elementHandle({timeout:12000});
+  baseline=requests.length;
+  for(const post of [8,9,8]){
+    await topic.evaluate(post=>history.replaceState({},'',`/t/discussion/145/${post}`),post);
+    await topic.waitForTimeout(500);
+    assert.ok(await firstTranslation.evaluate(node=>node.isConnected),'post number change removed the original translation');
+  }
+  assert.equal(requests.length,baseline,'reading progress restarted translation');
+  await topic.evaluate(()=>document.querySelector('main').insertAdjacentHTML('beforeend','<p>A newly loaded reply should still receive its own translation.</p>'));
+  await topic.locator(translation).nth(1).waitFor({timeout:12000});
+  assert.ok(await firstTranslation.evaluate(node=>node.isConnected),'translating the new reply replaced the existing translation');
+  await topic.close();
   await options.evaluate(async()=>{
     const {data:settings}=await chrome.runtime.sendMessage({type:'GET_SETTINGS'});
     settings.autoTranslation={enabled:false,nonTargetLanguage:false,presetSites:[],customSites:[]};
@@ -237,7 +252,7 @@ try{
   await quick.close();
   assert.deepEqual(errors,[]);
   const report={passed:true,persistedRules:true,inlineSiteEditing:true,deletedPresetPreserved:true,conditionalLanguageCheckbox:true,defaultLanguageSelection:true,narrowWidths:[390,320],siteMatch:true,manualStopRespected:true,
-    spaPathBoundaries:true,nestedUrlPath:true,targetLanguageSkipped:true,unknownLanguageSkipped:true,foreignLanguage:true,chineseScriptConversion:true,dynamicContent:true,
+    spaPathBoundaries:true,discourseReadingProgress:true,nestedUrlPath:true,targetLanguageSkipped:true,unknownLanguageSkipped:true,foreignLanguage:true,chineseScriptConversion:true,dynamicContent:true,
     popupSwitch:true,floatingSwitch:true,firstUseLanguageRule:true,pageActionSynchronized:true,addCurrentSite:true,duplicateSitePrevented:true,addedRuleInSettings:true,siteAdditionStartsTranslation:true,siteToggleExclusion:true,exclusionOverridesLanguage:true,exclusionPersists:true,requests:requests.length};
   await fs.writeFile(path.join(output,'report.json'),JSON.stringify(report,null,2));console.log(JSON.stringify({...report,output}));
 }catch(error){

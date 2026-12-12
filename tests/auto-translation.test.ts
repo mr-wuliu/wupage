@@ -146,6 +146,68 @@ describe("automatic page translation", () => {
     expect(stop).not.toHaveBeenCalled();
   });
 
+  it("keeps one language session while the Unreal forum updates the visible post in a topic", async () => {
+    const topic = "https://forums.unrealengine.com/t/rendering/123";
+    vi.stubGlobal("location", new URL(topic));
+    mount({ nonTargetLanguage: true });
+    await settle();
+    for (const suffix of ["/3", "/8", "/9", "/8", ""]) {
+      vi.stubGlobal("location", new URL(topic + suffix));
+      notify();
+      await settle();
+    }
+    expect(active).toBe(true);
+    expect(stop).not.toHaveBeenCalled();
+    expect(start).toHaveBeenCalledOnce();
+    expect(detect).toHaveBeenCalledOnce();
+
+    active = false; notify("stopped");
+    vi.stubGlobal("location", new URL(topic + "/4"));
+    document.querySelector("main")!.append(document.createElement("p"));
+    await settle();
+    expect(start).toHaveBeenCalledOnce();
+
+    vi.stubGlobal("location", new URL("https://forums.unrealengine.com/t/rendering/456/4"));
+    notify();
+    await settle();
+    expect(start).toHaveBeenCalledTimes(2);
+    expect(detect).toHaveBeenCalledTimes(2);
+  });
+
+  it.each([
+    ["example.com", "/t/rendering/123/2"],
+    ["forums.unrealengine.com", "/t/rendering/123/2?filter=summary"],
+    ["forums.unrealengine.com", "/t/rendering/123/2#details"]
+  ])("rechecks language on navigation to %s%s outside a Discourse position update", async (host, path) => {
+    const topic = new URL(`https://${host}/t/rendering/123`);
+    vi.stubGlobal("location", topic);
+    mount({ nonTargetLanguage: true });
+    await settle();
+    detect.mockResolvedValue({ languages: [{ language: "zh", percentage: 99 }] });
+    vi.stubGlobal("location", new URL(path, topic));
+    notify();
+    await settle();
+    expect(stop).toHaveBeenCalledOnce();
+    expect(detect).toHaveBeenCalledTimes(2);
+    expect(active).toBe(false);
+  });
+
+  it("still honors an exact automatic translation path when the forum changes post number", async () => {
+    const topic = "https://forums.unrealengine.com/t/rendering/123";
+    vi.stubGlobal("location", new URL(topic));
+    mount({ customSites: [{ id: "topic", pattern: topic, enabled: true }] });
+    await settle();
+    vi.stubGlobal("location", new URL(topic + "/2"));
+    notify();
+    await settle();
+    expect(stop).toHaveBeenCalledOnce();
+    expect(active).toBe(false);
+    vi.stubGlobal("location", new URL(topic));
+    notify();
+    await settle();
+    expect(start).toHaveBeenCalledTimes(2);
+  });
+
   it("waits for the background stop before evaluating a new page's language", async () => {
     let finish!: () => void;
     stop.mockImplementation(() => {
