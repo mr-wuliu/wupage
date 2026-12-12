@@ -16,6 +16,7 @@ export type ProviderType =
   | "microsoft-translator"
   | "google-cloud-translation"
   | "deepl"
+  | "niutrans"
   | "index-translate"
   | "openai-compatible"
   | "anthropic-compatible"
@@ -115,6 +116,11 @@ export interface DeepLConfig extends ProviderBaseConfig {
   apiKey: string;
 }
 
+export interface NiuTransConfig extends ProviderBaseConfig {
+  type: "niutrans";
+  apiKey: string;
+}
+
 export interface LlmRequestTemplate {
   enabled: boolean;
   /** JSON object: string values override headers; null removes them. */
@@ -198,6 +204,7 @@ export type ProviderConfig =
   | MicrosoftTranslatorConfig
   | GoogleCloudTranslationConfig
   | DeepLConfig
+  | NiuTransConfig
   | IndexTranslateConfig
   | OpenAICompatibleConfig
   | AnthropicCompatibleConfig

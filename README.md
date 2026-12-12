@@ -153,6 +153,7 @@ Chrome / Edge 若将 WuPage 限制在特定网站运行，请保留待译网站�
 | MyMemory | 匿名免费服务或 RapidAPI，适合少量文本 |
 | 豆包 | 在同一浏览器中登录豆包，无需 API Key；仅支持 Chrome / Edge |
 | DeepL | DeepL API Key；按密钥自动选择官方 Free / Pro 地址，也可填写兼容接口地址 |
+| 小牛翻译（NiuTrans） | 在[小牛翻译控制台](https://niutrans.com/cloud/overview)的「API 应用」中复制 API Key，填入后点击「测试服务」。按翻译字符数扣除积分 |
 | Index-Translate | 连接官方本地桥接或自行部署的 OpenAI 兼容服务，支持自定义模型和可选密钥 |
 | DeepSeek / Zhipu GLM | 对应平台的 API Key 和模型 |
 | Gemini (AI Studio) | Google AI Studio API Key。预选 `gemini-3.5-flash-lite`，支持切换或添加模型 |

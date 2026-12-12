@@ -246,9 +246,11 @@ async function handleMessage(request: RuntimeRequest, sender: chrome.runtime.Mes
       const provider = createProvider(providerConfig);
       const validation = provider.validateConfig();
       if (!validation.ok) throw new Error(validation.message);
+      // NiuTrans rejects same-language pairs. Always test the key against the API.
+      const testFromChinese = providerConfig.type === "niutrans" && settings.targetLang === "en";
       const [translation] = await provider.translateBatch({
-        texts: ["Hello world"],
-        sourceLang: "en",
+        texts: [testFromChinese ? "你好，世界" : "Hello world"],
+        sourceLang: testFromChinese ? "zh-CN" : "en",
         targetLang: settings.targetLang
       });
       return { translation };

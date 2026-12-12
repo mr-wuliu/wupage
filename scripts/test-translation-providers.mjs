@@ -70,11 +70,15 @@ try {
   const url = await browser.api('return chrome.runtime.getURL("options.html#providerSettings");');
   await browser.navigate(url);
   await waitFor('return !document.getElementById("providerSettings").hidden && !!document.querySelector("[data-action=select][data-provider-id=deepl]");');
-  for (const providerId of ['deepl', 'index-translate']) {
+  for (const providerId of ['deepl', 'niutrans', 'index-translate']) {
     await browser.evaluate(`document.getElementById('providerTrigger').click();
       document.querySelector('[data-action="select"][data-provider-id="${providerId}"]').click();`);
     await waitFor(`return document.getElementById('providerForm').dataset.providerId==='${providerId}';`);
     assert.equal(await browser.evaluate(`return document.querySelector('[data-field="apiKey"]').type;`), 'password');
+    if (providerId === 'niutrans') {
+      assert.equal(await browser.evaluate('return document.querySelector("#providerForm .provider-endpoints code").textContent;'),
+        'https://api.niutrans.com/NiuTransServer/translation');
+    }
     await browser.capture(`${providerId}-desktop.png`);
     await browser.resize(390, 844);
     await delay(100);

@@ -6,6 +6,7 @@ import { MicrosoftTranslatorProvider, GoogleCloudTranslationProvider, CloudTrans
 import { OpenAICompatibleProvider, AnthropicCompatibleProvider, DeepSeekProvider, ZhipuGlmProvider } from "./providers/llm";
 import { HttpTemplateProvider } from "./providers/http-template";
 import { DeepLProvider } from "./providers/deepl";
+import { NiuTransProvider } from "./providers/niutrans";
 
 export function createProvider(config: ProviderConfig): TranslatorProvider {
   if (supportsServiceMode(config) && config.serviceMode === "api") {
@@ -35,6 +36,7 @@ export function createProvider(config: ProviderConfig): TranslatorProvider {
     return new GoogleCloudTranslationProvider(config);
   }
   if (config.type === "deepl") return new DeepLProvider(config);
+  if (config.type === "niutrans") return new NiuTransProvider(config);
   if (config.type === "openai-compatible" || config.type === "index-translate" || config.type === "gemini") return new OpenAICompatibleProvider(config);
   if (config.type === "anthropic-compatible") return new AnthropicCompatibleProvider(config);
   if (config.type === "deepseek") return new DeepSeekProvider(config);

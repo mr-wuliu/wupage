@@ -223,6 +223,7 @@ const providerShapes = {
   "microsoft-translator": { ...providerBase, endpoint: string, apiKey: string, region: string },
   "google-cloud-translation": { ...providerBase, apiKey: string },
   deepl: { ...providerBase, endpoint: string, apiKey: string },
+  niutrans: { ...providerBase, apiKey: string },
   "index-translate": compatibleLlm,
   "openai-compatible": { ...compatibleLlm, ollamaCompatibility: optional(boolean) },
   "anthropic-compatible": compatibleLlm, deepseek: compatibleLlm, "zhipu-glm": compatibleLlm,

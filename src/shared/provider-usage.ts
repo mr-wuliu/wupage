@@ -102,6 +102,11 @@ export function getProviderUsage(provider: ProviderConfig): ProviderUsage {
   if (provider.type === "microsoft-translator") return officialHost(provider.endpoint, ["cognitive.microsofttranslator.com", "cognitiveservices.azure.com"])
     ? azureUsage() : customUsage(t("microsoftTranslatorCustomApiAddress"));
   if (provider.type === "google-cloud-translation") return googleUsage();
+  if (provider.type === "niutrans") return {
+    service: `${t("niuTrans")} API`, quota: t("niuTransQuota"), request: t("niuTransRequestLimit"),
+    rate: t("niuTransRequestRate"), concurrency: unknown, checkedAt: "2026-12-12",
+    sources: [source(`${t("niuTrans")} API`, "https://niutrans.com/documents/contents/trans_detection")]
+  };
   if (provider.type === "deepl") {
     let endpoint: string;
     try { endpoint = deepLEndpoint(provider); } catch { return customUsage("DeepL"); }

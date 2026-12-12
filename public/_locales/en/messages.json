@@ -115,6 +115,30 @@
   "translationApiEndpoint": {
     "message": "API endpoint"
   },
+  "niuTrans": {
+    "message": "NiuTrans"
+  },
+  "niuTransGetApiKey": {
+    "message": "Get an API key under API Applications in the NiuTrans console"
+  },
+  "niuTransQuota": {
+    "message": "Credits are charged by character. Check your balance in the NiuTrans console."
+  },
+  "niuTransRequestLimit": {
+    "message": "NiuTrans accepts up to 5,000 characters per request, including newlines between items."
+  },
+  "niuTransRequestRate": {
+    "message": "5 requests per second for free accounts and 50 for paid accounts."
+  },
+  "niuTransRateLimited": {
+    "message": "NiuTrans received too many requests. Try again later or reduce concurrency."
+  },
+  "niuTransAccessDenied": {
+    "message": "NiuTrans rejected the request. Check your API key, API access and remaining credits."
+  },
+  "niuTransUnsupportedLanguage": {
+    "message": "NiuTrans does not support this language pair. Choose a different source or target language."
+  },
   "deepLEndpointLabel": {
     "message": "API endpoint (optional)"
   },

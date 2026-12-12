@@ -114,6 +114,7 @@ describe("normalizeSettings", () => {
       "volcengine-web-translate",
       "mymemory",
       "deepl",
+      "niutrans",
       "index-translate",
       "openai-compatible",
       "deepseek",

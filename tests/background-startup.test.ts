@@ -47,6 +47,26 @@ describe("background startup compatibility", () => {
     expect(stored[SETTINGS_KEY]).toMatchObject({ targetLang: "ja", autoTranslation: { enabled: true }, imageTranslationEnabled: Boolean(modelRevision) });
   });
 
+  it("actually checks NiuTrans credentials when English is the target language", async () => {
+    const settings = structuredClone(DEFAULT_SETTINGS);
+    settings.targetLang = "en";
+    Object.assign(settings.providers.find(provider => provider.id === "niutrans")!, { apiKey: "test-key" });
+    const addListener = vi.fn();
+    const fetch = vi.fn().mockResolvedValue(Response.json({ error_code: "13001" }));
+    vi.stubGlobal("fetch", fetch);
+    vi.stubGlobal("chrome", {
+      runtime: { onMessage: { addListener }, onConnect: { addListener: vi.fn() } },
+      storage: { local: { get: async () => ({ [SETTINGS_KEY]: settings }), set: vi.fn() } }
+    });
+    await import("../src/background/index");
+    const result = await new Promise<RuntimeResponse>(resolve =>
+      addListener.mock.calls[0][0]({ type: "TEST_PROVIDER", providerId: "niutrans" }, {}, resolve));
+    expect(result).toMatchObject({ ok: false, errorCode: "service-rejected" });
+    expect(fetch).toHaveBeenCalledOnce();
+    expect(Object.fromEntries(new URLSearchParams(fetch.mock.calls[0][1].body)))
+      .toMatchObject({ from: "zh", to: "en", apikey: "test-key" });
+  });
+
   it("allows explicitly testing a disabled service while rejecting ordinary translation requests to it", async () => {
     const settings = structuredClone(DEFAULT_SETTINGS);
     Object.assign(settings.providers.find(provider => provider.id === "openai-compatible")!, {
