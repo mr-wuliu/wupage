@@ -140,7 +140,11 @@ export async function readJsonResponse<T>(response: Response, providerLabel: str
       t("providerReturnedHtml", providerLabel), "protocol-changed"
     );
   }
+  return readJsonBody<T>(response, providerLabel, onUsage);
+}
 
+/** Parse a size-limited JSON body independently of the declared media type. */
+export async function readJsonBody<T>(response: Response, providerLabel: string, onUsage?: (payload: unknown) => void): Promise<T> {
   try {
     // Empty-body responses still use the browser's ordinary JSON error. Stream
     // nonempty bodies with a byte budget before allocating/parsing their text.

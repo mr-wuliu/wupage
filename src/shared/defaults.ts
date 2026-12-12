@@ -99,6 +99,16 @@ export const DEFAULT_SETTINGS: ExtensionSettings = {
       apiKey: ""
     },
     {
+      type: "niutrans",
+      id: "niutrans",
+      get label() { return t("niuTrans"); },
+      enabled: true,
+      performanceMode: "custom",
+      chunkSize: 3200,
+      concurrency: 1,
+      apiKey: ""
+    },
+    {
       type: "index-translate",
       id: "index-translate",
       label: "Index-Translate",

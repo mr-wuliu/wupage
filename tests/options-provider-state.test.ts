@@ -103,6 +103,30 @@ describe("options provider model and test state", () => {
     expect(query<HTMLSelectElement>("[data-field='thinkingMode']").value).toBe("model-default");
   });
 
+  it("configures NiuTrans with only an API key and tests its fixed site", async () => {
+    const grant = vi.fn().mockResolvedValue(true);
+    Object.assign(chrome, { permissions: { request: grant } });
+    await mount();
+    await selectProvider("niutrans");
+    expect(query<HTMLInputElement>("[data-field='label']").value).toBe("小牛翻译");
+    expect(query<HTMLElement>("[data-role='provider-endpoints'] code").textContent)
+      .toBe("https://api.niutrans.com/NiuTransServer/translation");
+    expect(query<HTMLElement>("#providerUsage").textContent).toContain("5,000");
+    expect(document.querySelector("[data-field='serviceMode'], [data-field='endpoint']")).toBeNull();
+    const key = query<HTMLInputElement>("[data-field='apiKey']");
+    expect(key.type).toBe("password");
+    key.value = "  niutrans-test-key  ";
+    query<HTMLButtonElement>("#test").click();
+    await vi.waitFor(() => expect(testService).toHaveBeenCalledExactlyOnceWith("niutrans"));
+    expect(grant).toHaveBeenCalledExactlyOnceWith({ origins: ["https://api.niutrans.com:443/*"] });
+    expect(stored.providers.find(p => p.type === "niutrans")).toMatchObject({ apiKey: "niutrans-test-key" });
+    expect(stored.activeProviderId).toBe("niutrans");
+    await selectProvider("deepl");
+    expect(query<HTMLInputElement>("[data-field='apiKey']").value).toBe("");
+    await selectProvider("niutrans");
+    expect(query<HTMLInputElement>("[data-field='apiKey']").value).toBe("niutrans-test-key");
+  });
+
   it("saves and restores DeepL and Index-Translate configuration without mixing their fields", async () => {
     await mount();
     await selectProvider("deepl");

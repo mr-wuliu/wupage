@@ -194,6 +194,7 @@ function normalizeProvider(
     "tencent-transmart": ["腾讯翻译", "Tencent Translate", "腾讯 TranSmart"],
     "yandex-web-translate": ["Yandex 翻译", "Yandex Translate", "Yandex 免费翻译"],
     "volcengine-web-translate": ["火山翻译", "Volcengine Translate", "火山免费翻译"],
+    niutrans: ["小牛翻译", "NiuTrans"],
     "firefox-local": ["Firefox 本地翻译（实验）", "Firefox local translation (experimental)"]
   };
   if (builtInLabels[provider.id]?.includes(provider.label)) {
@@ -287,7 +288,7 @@ function isProviderConfig(value: unknown): value is ProviderConfig {
     return ["id", "label", "endpoint", "apiKey"].every((key) => typeof value[key] === "string");
   }
 
-  if (value.type === "google-cloud-translation") {
+  if (value.type === "google-cloud-translation" || value.type === "niutrans") {
     return ["id", "label", "apiKey"].every((key) => typeof value[key] === "string");
   }
 

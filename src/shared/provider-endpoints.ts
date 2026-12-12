@@ -2,6 +2,7 @@ export const TRANSLATION_ENDPOINTS = {
   googleWebHtml: "https://translate-pa.googleapis.com/v1/translateHtml",
   googleWebDictionary: "https://clients5.google.com/translate_a/t",
   googleCloud: "https://translation.googleapis.com/language/translate/v2",
+  niutrans: "https://api.niutrans.com/NiuTransServer/translation",
   microsoftWeb: "https://edge.microsoft.com/translate/translatetext",
   tencentWeb: "https://transmart.qq.com/api/imt",
   yandexWeb: "https://translate.yandex.net/api/v1/tr.json/translate",

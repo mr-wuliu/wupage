@@ -115,6 +115,30 @@
   "translationApiEndpoint": {
     "message": "API 端点"
   },
+  "niuTrans": {
+    "message": "小牛翻译"
+  },
+  "niuTransGetApiKey": {
+    "message": "在小牛翻译控制台的「API 应用」中获取 API Key"
+  },
+  "niuTransQuota": {
+    "message": "按翻译字符数扣除积分，剩余额度可在小牛翻译控制台查看。"
+  },
+  "niuTransRequestLimit": {
+    "message": "小牛翻译单次请求最多 5,000 个字符，包含分隔文本的换行符。"
+  },
+  "niuTransRequestRate": {
+    "message": "免费用户每秒 5 次，付费用户每秒 50 次。"
+  },
+  "niuTransRateLimited": {
+    "message": "小牛翻译请求过于频繁，请稍后重试或降低并发数。"
+  },
+  "niuTransAccessDenied": {
+    "message": "小牛翻译拒绝了请求，请检查 API Key、接口权限和剩余积分。"
+  },
+  "niuTransUnsupportedLanguage": {
+    "message": "小牛翻译不支持所选语言，请更换源语言或目标语言。"
+  },
   "deepLEndpointLabel": {
     "message": "接口地址（可选）"
   },

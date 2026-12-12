@@ -521,13 +521,15 @@ function renderProviderForm(rebuildPerformance = true): void {
     return;
   }
 
-  if (provider.type === "google-cloud-translation") {
+  if (provider.type === "google-cloud-translation" || provider.type === "niutrans") {
+    const niuTrans = provider.type === "niutrans";
     setProviderFormMarkup(provider, `
       <div class="grid">
         <label>${htmlMessage("displayName")} <input data-field="label" type="text" value="${escapeAttr(provider.label)}" /></label>
-        <label>API key <input data-field="apiKey" type="password" value="${escapeAttr(provider.apiKey)}" /></label>
+        <label>API Key <input data-field="apiKey" type="password" value="${escapeAttr(provider.apiKey)}" autocomplete="off" /></label>
       </div>
-      ${renderProviderEndpoints(TRANSLATION_ENDPOINTS.googleCloud)}
+      ${niuTrans ? `<p class="hint"><a href="https://niutrans.com/cloud/overview" target="_blank" rel="noopener noreferrer">${htmlMessage("niuTransGetApiKey")}</a></p>` : ""}
+      ${renderProviderEndpoints(niuTrans ? TRANSLATION_ENDPOINTS.niutrans : TRANSLATION_ENDPOINTS.googleCloud)}
     `);
     return;
   }
@@ -692,7 +694,7 @@ function setProviderFormMarkup(provider: ProviderConfig, markup: string): void {
   if (!providerForm.querySelector("#test")) {
     providerForm.insertAdjacentHTML("beforeend", `<div class="provider-test-action">${renderTestButton()}</div>`);
   }
-  if (location.protocol !== "moz-extension:" && (supportsRequestTemplate(provider)
+  if (location.protocol !== "moz-extension:" && (supportsRequestTemplate(provider) || provider.type === "niutrans"
     || (provider.type === "doubao-web" && isDoubaoBrowserSupported()))) {
     providerForm.insertAdjacentHTML("beforeend", `<p id="providerSiteAccessHint" class="hint">${htmlMessage("providerSiteAccessTestHint")}</p>`);
     providerForm.querySelectorAll("#test, [data-action='test-provider']").forEach(button =>
@@ -1068,6 +1070,8 @@ async function testProvider(): Promise<void> {
     report(t("testing"));
     if (supportsRequestTemplate(provider)) {
       await requestProviderSiteAccess(provider.type === "gemini" ? GEMINI_BASE_URL : provider.baseURL);
+    } else if (provider.type === "niutrans" && provider.apiKey) {
+      await requestProviderSiteAccess(TRANSLATION_ENDPOINTS.niutrans);
     }
     if (!isCurrent()) return;
     await persistSettings(false);
@@ -1284,11 +1288,11 @@ function readProviderFromForm(provider: ProviderConfig): ProviderConfig {
     return { ...provider, label: field("label").trim() || provider.label,
       endpoint: field("endpoint").trim(), apiKey: field("apiKey").trim() };
   }
-  if (provider.type === "google-cloud-translation") {
+  if (provider.type === "google-cloud-translation" || provider.type === "niutrans") {
     return {
       ...provider,
       label: field("label").trim() || provider.label,
-      apiKey: field("apiKey")
+      apiKey: field("apiKey").trim()
     };
   }
   if (provider.type === "openai-compatible" || provider.type === "anthropic-compatible" || provider.type === "index-translate") {

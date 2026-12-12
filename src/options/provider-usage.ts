@@ -40,7 +40,7 @@ export function updateProviderScheduling(container: HTMLElement, provider: Provi
   const performance = getEffectiveProviderPerformance(settings, provider.id);
   const useApi = "serviceMode" in provider && provider.serviceMode === "api";
   const inner = provider.type === "google-web-translate" && !useApi ? t("upToFourInternalRequestsPerTask")
-    : ["yandex-web-translate", "volcengine-web-translate", "mymemory", "firefox-local", "deepl"].includes(provider.type)
+    : ["yandex-web-translate", "volcengine-web-translate", "mymemory", "firefox-local", "deepl", "niutrans"].includes(provider.type)
       || provider.type === "tencent-transmart" && useApi ? t("sequentialProcessingWithinEachTask") : "";
   output.textContent = t("currentSettingsChunkSizeCharactersConcurrency", performance.chunkSize.toLocaleString(t("interfaceLanguage")), performance.concurrency, inner);
 }
