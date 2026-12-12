@@ -1,8 +1,9 @@
 import { t } from "../shared/i18n";
 import { SETTINGS_KEY } from "../shared/defaults";
-import { DICTIONARY_LABELS, MAX_SELECTION_TEXT_LENGTH, dictionaryProviderForQuery, dictionarySourceUrl, isChineseDictionaryQuery, isDictionarySelection, dictionaryHeadwordKey, normalizeSelectionText, normalizeSelectionTranslation,
+import { DEFAULT_SELECTION_TRANSLATION, DICTIONARY_LABELS, MAX_SELECTION_TEXT_LENGTH, dictionaryProviderForQuery, dictionarySourceUrl,
+  isChineseDictionaryQuery, isDictionarySelection, dictionaryHeadwordKey, normalizeSelectionText, normalizeSelectionTranslation,
   type DictionaryEntry, type DictionaryProvider, type SelectionTranslationSettings } from "../shared/dictionary";
-import type { ExtensionSettings, TranslateBatchResponse } from "../shared/types";
+import type { ExtensionSettings, TranslateBatchRequest, TranslateBatchResponse } from "../shared/types";
 import { applicableGlossary, glossaryWebsite, lookupGlossary, type GlossaryGroup } from "../shared/glossary";
 import { sendRuntimeRequest } from "./runtime";
 import { SELECTION_TRANSLATION_STYLES } from "./selection-translation-styles";
@@ -19,6 +20,22 @@ import { VOCABULARY_MAX_TERM_LENGTH, type VocabularyEntry, type VocabularySnapsh
 
 const HOST_ID = "wupage-selection-tools";
 const QUERY_HINT_DELAY_MS = 150;
+
+type TranslationSettings = Pick<ExtensionSettings, "sourceLang" | "targetLang" | "activeProviderId" | "providers">;
+
+export interface SelectionTranslationContext {
+  captureSelection(): SelectionSource | undefined;
+  websiteUrl(): string | undefined;
+  getSettings(): TranslationSettings | Promise<TranslationSettings>;
+  translate(request: TranslateBatchRequest, source: SelectionSource, signal: AbortSignal): Promise<TranslateBatchResponse>;
+}
+
+const webpageSelection: SelectionTranslationContext = {
+  captureSelection: captureSelectionSource,
+  websiteUrl: () => glossaryWebsite(location.href, document.referrer),
+  getSettings: () => sendRuntimeRequest<ExtensionSettings>({ type: "GET_SETTINGS" }),
+  translate: request => sendRuntimeRequest({ type: "TRANSLATE_BATCH", ...request })
+};
 
 export class SelectionTranslationController {
   private settings: SelectionTranslationSettings;
@@ -46,6 +63,7 @@ export class SelectionTranslationController {
   private replaceButton: HTMLButtonElement;
   private replacementStatus: HTMLElement;
   private translation = "";
+  private pendingTranslation?: AbortController;
   private favoriteSnapshot?: VocabularySnapshot;
   // undefined while the saved state is unknown, null after a confirmed miss.
   private favoriteEntryId?: string | null;
@@ -63,7 +81,7 @@ export class SelectionTranslationController {
   private overlayScope?: AbortController;
   private overlayParent?: HTMLElement;
 
-  constructor(settings: SelectionTranslationSettings) {
+  constructor(settings: SelectionTranslationSettings, private readonly context = webpageSelection) {
     this.settings = normalizeSelectionTranslation(settings);
     this.host = document.createElement("div");
     this.host.lang = t("interfaceLanguage");
@@ -197,9 +215,11 @@ export class SelectionTranslationController {
 
   update(settings: SelectionTranslationSettings): void {
     settings = normalizeSelectionTranslation(settings);
+    const enabling = !this.settings.enabled && settings.enabled;
     if (this.settings.enabled !== settings.enabled || this.settings.style !== settings.style || this.settings.provider !== settings.provider
       || this.settings.queryMode !== settings.queryMode) this.close();
     this.settings = settings;
+    if (enabling) this.scheduleSelection();
   }
 
   updateGlossary(groups: GlossaryGroup[] | undefined): void {
@@ -295,7 +315,7 @@ export class SelectionTranslationController {
 
   private captureSelection(): void {
     if (this.disposed || !this.settings.enabled || !this.card.hidden) return;
-    const selection = captureSelectionSource();
+    const selection = this.context.captureSelection();
     const query = normalizeSelectionText(selection?.text);
     if (!selection || !query) { this.close(); return; }
     this.selection = selection; this.query = query;
@@ -572,16 +592,17 @@ export class SelectionTranslationController {
 
   private async translateSelection(version: number): Promise<void> {
     if (!this.canRender(version)) return;
-    const settings = await sendRuntimeRequest<ExtensionSettings>({ type: "GET_SETTINGS" });
-    if (!this.canRender(version)) return;
+    const settings = await this.context.getSettings();
+    if (!this.canRender(version) || !this.selection) return;
     const provider = settings.providers.find(item => item.id === settings.activeProviderId && item.enabled !== false);
     if (!provider) throw new Error(t("chooseAnAvailableTranslationServiceInSettings"));
     this.translationService.textContent = provider.label;
     this.translationService.title = `${provider.label} → ${settings.targetLang}`;
-    const result = await sendRuntimeRequest<TranslateBatchResponse>({
-      type: "TRANSLATE_BATCH", texts: [this.query], providerId: provider.id,
+    this.pendingTranslation = new AbortController();
+    const result = await this.context.translate({
+      texts: [this.query], providerId: provider.id,
       sourceLang: settings.sourceLang, targetLang: settings.targetLang
-    });
+    }, this.selection, this.pendingTranslation.signal);
     if (!this.canRender(version)) return;
     const translated = result.translations?.[0];
     if (typeof translated !== "string" || !translated.trim()) throw new Error(t("theServiceReturnedNoTranslationTryAgain"));
@@ -604,7 +625,7 @@ export class SelectionTranslationController {
   }
 
   private glossaryTarget(query: string, groups = this.glossaryGroups): string | undefined {
-    return lookupGlossary(applicableGlossary(groups, glossaryWebsite(location.href, document.referrer)), query);
+    return lookupGlossary(applicableGlossary(groups, this.context.websiteUrl()), query);
   }
 
   private usesTranslation(query: string): boolean {
@@ -612,6 +633,8 @@ export class SelectionTranslationController {
   }
 
   private resetTranslation(): void {
+    this.pendingTranslation?.abort();
+    this.pendingTranslation = undefined;
     this.translation = "";
     this.favoriteSnapshot = undefined;
     this.favoriteEntryId = undefined;
@@ -811,7 +834,8 @@ export class SelectionTranslationController {
     return true;
   }
 
-  private close(): void {
+  close(within?: Element): void {
+    if (within && (!this.selection || !within.contains(this.selection.kind === "range" ? this.selection.startNode : this.selection.element))) return;
     window.clearTimeout(this.selectionTimer);
     if (this.positionFrame !== undefined) window.cancelAnimationFrame(this.positionFrame);
     this.positionFrame = undefined;
@@ -832,22 +856,35 @@ export class SelectionTranslationController {
 
 let controller: SelectionTranslationController | undefined;
 
-export function initSelectionTranslation(): void {
-  if (typeof document === "undefined" || !chrome?.runtime?.id || controller) return;
+export function initSelectionTranslation(context = webpageSelection, initialSettings?: Promise<ExtensionSettings>): SelectionTranslationController | undefined {
+  if (typeof document === "undefined" || !globalThis.chrome?.runtime?.id || controller) return controller;
+  const active = new SelectionTranslationController({ ...DEFAULT_SELECTION_TRANSLATION, enabled: false }, context);
+  controller = active;
   let revision = 0;
   const apply = (settings: Partial<ExtensionSettings> | undefined) => {
-    const normalized = normalizeSelectionTranslation(settings?.selectionTranslation);
-    if (controller) controller.update(normalized);
-    else controller = new SelectionTranslationController(normalized);
-    controller.updateGlossary(settings?.glossaryGroups);
-    controller.updateShortcuts(settings?.shortcutEnabled, settings?.localShortcuts);
+    active.update(normalizeSelectionTranslation(settings?.selectionTranslation));
+    active.updateGlossary(settings?.glossaryGroups);
+    active.updateShortcuts(settings?.shortcutEnabled, settings?.localShortcuts);
   };
-  chrome.storage.onChanged.addListener((changes, area) => {
+  const onChanged = (changes: Record<string, chrome.storage.StorageChange>, area: string) => {
     if (area !== "local" || !changes[SETTINGS_KEY]) return;
     revision++;
     apply(changes[SETTINGS_KEY].newValue as Partial<ExtensionSettings> | undefined);
-  });
-  void sendRuntimeRequest<ExtensionSettings>({ type: "GET_SETTINGS" }).then(settings => {
+  };
+  const storageChanges = chrome.storage?.onChanged;
+  storageChanges?.addListener(onChanged);
+  const loading = initialSettings ?? sendRuntimeRequest<ExtensionSettings>({ type: "GET_SETTINGS" });
+  void loading.then(settings => {
     if (!revision) apply(settings);
   }).catch(() => undefined);
+  const onPageHide = (event: PageTransitionEvent) => {
+    if (event.persisted) return;
+    revision++;
+    storageChanges?.removeListener(onChanged);
+    window.removeEventListener("pagehide", onPageHide);
+    active.dispose();
+    controller = undefined;
+  };
+  window.addEventListener("pagehide", onPageHide);
+  return active;
 }
