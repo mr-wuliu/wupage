@@ -39,6 +39,36 @@ beforeEach(async () => {
 afterEach(() => { vi.unstubAllGlobals(); vi.resetModules(); });
 
 describe("vocabulary storage writes", () => {
+  it("rejects new oversized favorites while keeping existing preview entries readable and removable", async () => {
+    const term = "a".repeat(5000);
+    const previous = { id: "preview", term, normalizedTerm: term, meanings: [], pronunciations: [], examples: [],
+      translation: "旧译文", savedAt: Date.now(), updatedAt: Date.now() };
+    stored["wupage.vocabulary.v2"] = { version: 2, entries: [previous] };
+    const saved = await request("VOCABULARY_SAVE", { entry: { term: "word", translation: "词" } });
+    await expect(request("VOCABULARY_SAVE", { entry: { term: "b".repeat(1001), translation: "译文" } })).rejects.toThrow(/too long/i);
+    expect(await request("VOCABULARY_LIST")).toEqual(expect.arrayContaining([previous, saved]));
+    await request("VOCABULARY_DELETE", { id: previous.id });
+    expect(await request("VOCABULARY_LIST")).toEqual([saved]);
+  });
+  it("preserves paragraph breaks and spacing while finding the same favorite across layouts", async () => {
+    const term = "Line one.\n\nLine  two.";
+    const saved = await request("VOCABULARY_SAVE", { entry: { term, translation: "第一行。\n第二行。" } }) as VocabularyEntry;
+    expect(saved.term).toBe(term);
+    expect(await request("VOCABULARY_GET", { term: "Line one. Line two." })).toEqual(saved);
+    expect(await request("VOCABULARY_LIST")).toEqual([saved]);
+  });
+  it("saves, reloads, deduplicates and removes a translation at the 1000-character favorite limit", async () => {
+    const term = "Long text ".repeat(99) + "abcdefghij";
+    const saved = await request("VOCABULARY_SAVE", { entry: { term, translation: "第一版译文" } }) as VocabularyEntry;
+    expect(saved.term).toBe(term.trim());
+    expect(await request("VOCABULARY_GET", { term: term.toUpperCase() })).toEqual(saved);
+    const updated = await request("VOCABULARY_SAVE", { entry: { term, translation: "新译文" } }) as VocabularyEntry;
+    expect(updated).toMatchObject({ id: saved.id, savedAt: saved.savedAt, translation: "新译文", meanings: [], pronunciations: [] });
+    expect(await request("VOCABULARY_LIST")).toEqual([updated]);
+    expect(await request("VOCABULARY_DELETE", { id: saved.id })).toEqual({ deleted: true });
+    expect(await request("VOCABULARY_LIST")).toEqual([]);
+  });
+
   it("replaces dictionary data on provider change and can still list and delete the word", async () => {
     const youdao: VocabularySnapshot = {
       term: "taxi", dictionaryProvider: "youdao",

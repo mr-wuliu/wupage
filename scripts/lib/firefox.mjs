@@ -1,6 +1,7 @@
 // Drive the installed Firefox through its built-in Marionette test protocol.
 // No driver download or changes to the user's Firefox profile are required.
 import fs from 'node:fs/promises';
+import { existsSync } from 'node:fs';
 import path from 'node:path';
 import net from 'node:net';
 import { spawn } from 'node:child_process';
@@ -27,8 +28,10 @@ export async function startFirefox(output, extension, preferences = {}) {
   };
   await fs.writeFile(path.join(profile, 'user.js'), Object.entries(prefs)
     .map(([key, value]) => `user_pref(${JSON.stringify(key)}, ${JSON.stringify(value)});`).join('\n'));
+  const macBinary = '/Applications/Firefox.app/Contents/MacOS/firefox';
   const binary = process.env.FIREFOX_BINARY || (process.platform === 'win32'
-    ? 'C:/Program Files/Mozilla Firefox/firefox.exe' : 'firefox');
+    ? 'C:/Program Files/Mozilla Firefox/firefox.exe'
+    : process.platform === 'darwin' && existsSync(macBinary) ? macBinary : 'firefox');
   const child = spawn(binary, ['--headless', '--no-remote', '--wait-for-browser', '--profile', profile,
     '--marionette', '--remote-allow-system-access'], { windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'],
     env: { ...process.env, MOZ_REMOTE_ALLOW_SYSTEM_ACCESS: '1' } });
@@ -40,7 +43,11 @@ export async function startFirefox(output, extension, preferences = {}) {
   let socket;
   for (let attempt = 0; attempt < 150; attempt++) {
     if (launchError) throw launchError;
-    if (child.exitCode !== null) throw new Error(`Firefox exited (${child.exitCode}): ${log}`);
+    // On macOS the launcher can exit successfully before Marionette is ready.
+    const launcherExited = process.platform === 'darwin' && child.exitCode === 0;
+    if (!launcherExited && (child.exitCode !== null || child.signalCode)) {
+      throw new Error(`Firefox exited (${child.signalCode ?? child.exitCode}): ${log}`);
+    }
     try {
       socket = await new Promise((resolve, reject) => {
         const candidate = net.createConnection({ port, host: '127.0.0.1' });
@@ -50,7 +57,10 @@ export async function startFirefox(output, extension, preferences = {}) {
       break;
     } catch { await delay(200); }
   }
-  if (!socket) { child.kill(); throw new Error(`Firefox did not start: ${log}`); }
+  if (!socket) {
+    if (child.exitCode === null) child.kill();
+    throw new Error(`Firefox Marionette did not connect on port ${port} within 30s (launcher exit: ${child.exitCode}): ${log}`);
+  }
   let buffer = Buffer.alloc(0);
   let serial = 0;
   const pending = new Map();

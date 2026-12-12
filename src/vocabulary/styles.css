@@ -41,7 +41,7 @@ h1 { margin: 0; font-size: 22px; letter-spacing: -0.3px; }
 .entries { display: grid; gap: 6px; }
 .vocabulary-entry { min-width: 0; padding: 7px 12px; border: 1px solid var(--wp-border, #d7dedb); border-radius: 8px; background: var(--wp-surface, #fff); }
 .entry-topline { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; gap: 12px; }
-.word-toggle { display: block; min-width: 0; min-height: 38px; padding: 5px 0; border: 0; background: transparent; color: var(--wp-foreground, #172026); text-align: left; font-size: 16px; font-weight: 600; overflow-wrap: anywhere; transition: color .12s; }
+.word-toggle { display: block; min-width: 0; min-height: 38px; padding: 5px 0; border: 0; background: transparent; color: var(--wp-foreground, #172026); text-align: left; font-size: 16px; font-weight: 600; white-space: pre-wrap; overflow-wrap: anywhere; transition: color .12s; }
 .word-toggle:hover, .word-toggle[aria-expanded="true"] { color: var(--wp-accent, #116466); background: transparent; }
 .entry-details { min-width: 0; margin-top: 5px; padding: 9px 0 2px; border-top: 1px solid var(--wp-border, #d7dedb); }
 .secondary, .danger, .audio-button { min-height: 34px; padding: 6px 10px; border: 1px solid color-mix(in srgb, currentColor 20%, transparent); border-radius: 7px; background: transparent; }

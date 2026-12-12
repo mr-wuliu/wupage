@@ -361,6 +361,39 @@
   "defaultDictionary": {
     "message": "默认词典"
   },
+  "selectionQueryMode": {
+    "message": "查询方式"
+  },
+  "selectionQueryAuto": {
+    "message": "默认"
+  },
+  "selectionQueryDictionaryFirst": {
+    "message": "查词优先"
+  },
+  "selectionQueryTranslationFirst": {
+    "message": "翻译优先"
+  },
+  "selectionQueryAutoDescription": {
+    "message": "单个单词（最多 100 个字符）或不超过 8 个纯汉字优先查词，短语和句子直接翻译。查无结果时自动翻译。"
+  },
+  "selectionQueryAutoExamples": {
+    "message": "示例：example → 查词，take off → 翻译。"
+  },
+  "selectionQueryDictionaryFirstDescription": {
+    "message": "单词和短语同时满足最多 4 个词、总长不超过 40 个字符（含空格）时先查词。超过任一限制或查无释义时翻译。"
+  },
+  "selectionQueryDictionaryFirstExamples": {
+    "message": "示例：take off、a blessing in disguise → 查词，at the end of the day → 翻译。"
+  },
+  "selectionQueryTranslationFirstDescription": {
+    "message": "直接使用当前翻译服务及源语言、目标语言设置生成译文，不请求在线词典。"
+  },
+  "selectionQueryTranslationFirstExamples": {
+    "message": "示例：example、take off、a blessing in disguise → 直接翻译。"
+  },
+  "selectionQueryCommonHelp": {
+    "message": "所有查询方式均可收藏不超过 1000 个字符的原文及其结果。输入框中的选区始终直接翻译；完全命中术语库时优先显示固定译文。"
+  },
   "youdaoDictionary": {
     "message": "有道词典"
   },

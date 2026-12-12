@@ -33,7 +33,7 @@ header { display: flex; flex-wrap: wrap; align-items: center; flex: 0 0 auto; ga
 .word:hover { border-color: var(--line); background: var(--soft); }
 .word:focus { border-color: var(--accent); background: var(--soft); }
 .word[aria-invalid="true"] { border-color: #ad3737; }
-.translation-mode .word { font-size: 13px; font-weight: 400; line-height: 1.5; color: var(--muted); }
+[data-mode="pending"] .word, .translation-mode .word { font-size: 13px; font-weight: 400; line-height: 1.5; color: var(--muted); }
 .source-actions { display: flex; align-items: center; justify-content: flex-end; gap: 10px; padding: 0 16px 12px; font-size: 12px; }
 .source-actions [role="alert"] { flex: 1; min-width: 0; color: #ad3737; overflow-wrap: anywhere; }
 .submit-source { flex: 0 0 auto; padding: 5px 12px; border: 1px solid var(--line); border-radius: 6px; background: var(--soft); color: var(--accent); }
@@ -53,6 +53,7 @@ select :is(option, optgroup) { color: var(--fg); background-color: var(--bg); }
 .favorite-word svg { width: 20px; height: 20px; }
 .favorite-word:not(.is-saved) svg { fill: none !important; stroke: currentColor !important; stroke-width: .65 !important; stroke-linejoin: round; }
 .favorite-status { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; border: 0; }
+.favorite-status.is-error { position: static; order: 1; flex: 1 0 100%; width: auto; height: auto; margin: 0; overflow: visible; clip-path: none; white-space: normal; color: #ad3737; font-size: 12px; overflow-wrap: anywhere; }
 .close svg, .speak svg { width: 14px; height: 14px; }
 .close:hover { background: var(--soft); }
 .body { min-width: 0; min-height: 44px; padding: 0 16px 14px; overflow: auto; overflow-wrap: anywhere; overscroll-behavior: contain; }

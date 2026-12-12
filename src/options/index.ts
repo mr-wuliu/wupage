@@ -25,7 +25,7 @@ import { setupStatisticsControls } from "./statistics";
 import { setupShortcutSettings } from "./shortcuts";
 import { setupAppearanceControls } from "./appearance";
 import "../shared/appearance.css";
-import { normalizeSelectionTranslation, type DictionaryProvider, type SelectionTriggerStyle } from "../shared/dictionary";
+import { normalizeSelectionTranslation, type DictionaryProvider, type SelectionQueryMode, type SelectionTriggerStyle } from "../shared/dictionary";
 import { RequestTemplateError, supportsRequestTemplate, validateRequestTemplate } from "../shared/request-template";
 import { readRequestTemplate, setupProviderTabs } from "./provider-advanced";
 import { DOUBAO_LAUNCH_ENDPOINT, DOUBAO_ORIGIN, DOUBAO_TRANSLATE_ENDPOINT, isDoubaoBrowserSupported } from "../shared/doubao";
@@ -65,6 +65,9 @@ const selectionTranslationEnabled = query<HTMLInputElement>("#selectionTranslati
 const selectionTranslationFields = query<HTMLFieldSetElement>("#selectionTranslationFields");
 const selectionDictionary = query<HTMLSelectElement>("#selectionDictionary");
 const selectionTriggerStyle = query<HTMLSelectElement>("#selectionTriggerStyle");
+const selectionQueryMode = query<HTMLSelectElement>("#selectionQueryMode");
+const selectionQueryModeDescription = query<HTMLElement>("#selectionQueryModeDescription");
+const selectionQueryModeExamples = query<HTMLElement>("#selectionQueryModeExamples");
 const imageTranslationEnabled = query<HTMLInputElement>("#imageTranslationEnabled");
 const imageTranslationContextMenuEnabled = query<HTMLInputElement>("#imageTranslationContextMenuEnabled");
 const imageTranslationFloatingEnabled = query<HTMLInputElement>("#imageTranslationFloatingEnabled");
@@ -283,6 +286,18 @@ function renderSelectionSettings(value: ExtensionSettings): void {
   selectionTranslationFields.disabled = !selection.enabled;
   selectionDictionary.value = selection.provider;
   selectionTriggerStyle.value = selection.style;
+  selectionQueryMode.value = selection.queryMode ?? "auto";
+  updateSelectionQueryModeDescription();
+}
+
+function updateSelectionQueryModeDescription(): void {
+  const mode = selectionQueryMode.value;
+  selectionQueryModeDescription.textContent = t(mode === "dictionary-first" ? "selectionQueryDictionaryFirstDescription"
+    : mode === "translation-first" ? "selectionQueryTranslationFirstDescription" : "selectionQueryAutoDescription");
+  selectionQueryModeExamples.textContent = t(mode === "dictionary-first" ? "selectionQueryDictionaryFirstExamples"
+    : mode === "translation-first" ? "selectionQueryTranslationFirstExamples" : "selectionQueryAutoExamples");
+  selectionDictionary.disabled = mode === "translation-first";
+  query<HTMLElement>("#selectionDictionaryHelp").hidden = mode === "translation-first";
 }
 
 function renderPerformanceSettings(value: ExtensionSettings): void {
@@ -295,6 +310,7 @@ function renderPerformanceSettings(value: ExtensionSettings): void {
 
 translationDisplayMode.addEventListener("change", updateTranslationDisplayModeDescription);
 selectionTranslationEnabled.addEventListener("change", () => { selectionTranslationFields.disabled = !selectionTranslationEnabled.checked; });
+selectionQueryMode.addEventListener("change", updateSelectionQueryModeDescription);
 
 function updatePdfTranslationScope(): void {
   pdfTranslationPageRadiusField.hidden = pdfTranslationScope.value === "unlimited";
@@ -1192,7 +1208,8 @@ function readSettingsFromForm(): ExtensionSettings {
     selectionTranslation: {
       enabled: selectionTranslationEnabled.checked,
       provider: selectionDictionary.value as DictionaryProvider,
-      style: selectionTriggerStyle.value as SelectionTriggerStyle
+      style: selectionTriggerStyle.value as SelectionTriggerStyle,
+      queryMode: selectionQueryMode.value as SelectionQueryMode
     },
     imageTranslationEnabled: imageTranslationEnabled.checked,
     imageTranslationContextMenuEnabled: imageTranslationContextMenuEnabled.checked,

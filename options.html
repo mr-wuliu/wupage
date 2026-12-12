@@ -189,6 +189,15 @@
               <span class="setting-toggle-control" aria-hidden="true"></span>
             </label>
             <fieldset id="selectionTranslationFields" class="selection-translation-fields">
+              <label data-i18n="selectionQueryMode">查询方式
+                <select id="selectionQueryMode" aria-describedby="selectionQueryModeDescription selectionQueryModeExamples">
+                  <option value="auto" data-i18n="selectionQueryAuto">默认</option>
+                  <option value="dictionary-first" data-i18n="selectionQueryDictionaryFirst">查词优先</option>
+                  <option value="translation-first" data-i18n="selectionQueryTranslationFirst">翻译优先</option>
+                </select>
+              </label>
+              <p id="selectionQueryModeDescription" class="hint"></p>
+              <p id="selectionQueryModeExamples" class="hint"></p>
               <div class="grid">
                 <label data-i18n="defaultDictionary">默认词典
                   <select id="selectionDictionary"><option value="youdao" data-i18n="youdaoDictionary">有道词典</option><option value="bing" data-i18n="bingDictionary">Bing 词典</option></select>
@@ -197,7 +206,8 @@
                   <select id="selectionTriggerStyle"><option value="dot" data-i18n="dot">小圆点</option><option value="underline" data-i18n="underline">下划线</option></select>
                 </label>
               </div>
-              <p class="hint" data-i18n="singleChineseCharactersAndTermsOfUpTo">中文单字和不超过 8 个汉字的词语使用有道汉语词典，显示拼音和释义；字母单词使用上方选择的词典。</p>
+              <p id="selectionDictionaryHelp" class="hint" data-i18n="singleChineseCharactersAndTermsOfUpTo">中文单字和不超过 8 个汉字的词语使用有道汉语词典，显示拼音和释义；字母单词使用上方选择的词典。</p>
+              <p class="hint" data-i18n="selectionQueryCommonHelp">所有查询方式均可收藏不超过 1000 个字符的原文及其结果。输入框中的选区始终直接翻译；完全命中术语库时优先显示固定译文。</p>
             </fieldset>
           </section>
 

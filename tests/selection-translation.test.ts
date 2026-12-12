@@ -46,7 +46,255 @@ afterEach(() => {
   delete (Range.prototype as Partial<Range>).getClientRects; vi.restoreAllMocks(); vi.mocked(sendRuntimeRequest).mockReset();
 });
 
+describe("selection through dictionary and vocabulary handlers", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it.each([true, false])("round-trips the full phrase through storage, exact match: %s", async exact => {
+    const stored: Record<string, unknown> = {};
+    vi.stubGlobal("chrome", {
+      runtime: { id: "test" },
+      storage: { local: {
+        get: async () => structuredClone(stored),
+        set: async (values: Record<string, unknown>) => { Object.assign(stored, structuredClone(values)); }
+      } }
+    });
+    const { lookupDictionary } = await import("../src/background/dictionary");
+    const { handleVocabularyRequest } = await import("../src/background/vocabulary");
+    const fetcher = vi.fn(async (url: string) => {
+      expect(new URL(url).searchParams.get("q")).toBe("take off");
+      return Response.json({ ec: { word: [
+        { "return-phrase": "take", trs: [{ tran: "拿" }] },
+        ...(exact ? [{ "return-phrase": "take off", trs: [{ tran: "起飞" }] }] : [])
+      ] } });
+    });
+    vi.stubGlobal("fetch", fetcher);
+    const sender = { id: "test" };
+    const fallback = vi.mocked(sendRuntimeRequest).getMockImplementation()!;
+    vi.mocked(sendRuntimeRequest).mockImplementation(async request => {
+      if (request.type === "LOOKUP_DICTIONARY") return lookupDictionary(request.provider, request.query);
+      if (request.type.startsWith("VOCABULARY_")) return handleVocabularyRequest({ ...request }, sender);
+      return fallback(request);
+    });
+    controller.update({ enabled: true, provider: "youdao", style: "dot", queryMode: "dictionary-first" });
+    document.getElementById("first")!.textContent = "take  off";
+    await show(); open();
+    const star = root().querySelector<HTMLButtonElement>(".favorite-word")!;
+    await vi.waitFor(() => expect(!star.hidden && !star.disabled).toBe(true));
+    expect(fetcher).toHaveBeenCalledOnce();
+    star.click();
+    await vi.waitFor(() => expect(star.getAttribute("aria-pressed")).toBe("true"));
+    const saved = await handleVocabularyRequest({ type: "VOCABULARY_GET", term: "TAKE OFF" }, sender);
+    expect(saved).toMatchObject({ term: "take  off", ...(exact
+      ? { meanings: [{ definition: "起飞" }] } : { translation: "翻译结果", meanings: [] }) });
+    star.click();
+    await vi.waitFor(() => expect(star.getAttribute("aria-pressed")).toBe("false"));
+    expect(await handleVocabularyRequest({ type: "VOCABULARY_LIST" }, sender)).toEqual([]);
+  });
+});
+
 describe("selection dictionary UI", () => {
+  it("keeps one pending card from the first lookup through a slow fallback translation", async () => {
+    controller.update({ enabled: true, provider: "youdao", style: "dot", queryMode: "dictionary-first" });
+    document.getElementById("first")!.textContent = "new vocabulary";
+    let finishLookup!: (entry: DictionaryEntry) => void;
+    let finishTranslation!: (result: { translations: string[] }) => void;
+    vi.mocked(sendRuntimeRequest)
+      .mockImplementationOnce(() => new Promise(resolve => { finishLookup = resolve; }))
+      .mockResolvedValueOnce(translationSettings)
+      .mockImplementationOnce(() => new Promise(resolve => { finishTranslation = resolve; }));
+    await show();
+    vi.useFakeTimers();
+    open();
+    const body = root().querySelector<HTMLElement>(".body")!;
+    function expectPending() {
+      expect(card().hidden).toBe(false);
+      expect(source().value).toBe("new vocabulary");
+      expect(card().dataset.mode).toBe("pending");
+      expect(body.getAttribute("aria-busy")).toBe("true");
+      for (const selector of ["select", ".translation-service", "footer", ".favorite-word"]) {
+        expect(card().querySelector<HTMLElement>(selector)!.hidden).toBe(true);
+      }
+    }
+    expectPending();
+    await vi.advanceTimersByTimeAsync(149);
+    expect(body.textContent).toBe("");
+    await vi.advanceTimersByTimeAsync(1);
+    expect(body.textContent).toBe("正在查询…");
+    finishLookup({ ...entry, word: "new" });
+    await vi.advanceTimersByTimeAsync(0);
+    expectPending();
+    expect(body.textContent).toBe("正在查询…");
+    finishTranslation({ translations: ["新单词"] });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(body.textContent).toBe("新单词");
+    expect(card().dataset.mode).toBe("translation");
+    expect(card().querySelector<HTMLElement>(".translation-service")!.hidden).toBe(false);
+    expect(body.hasAttribute("aria-busy")).toBe(false);
+  });
+
+  it("renders a fast dictionary result immediately and skips the delayed hint", async () => {
+    await show();
+    vi.useFakeTimers();
+    open();
+    expect(card().dataset.mode).toBe("pending");
+    await vi.advanceTimersByTimeAsync(0);
+    expect(card().dataset.mode).toBe("dictionary");
+    expect(card().querySelector<HTMLElement>("footer")!.hidden).toBe(false);
+    await vi.advanceTimersByTimeAsync(200);
+    expect(card().querySelector(".meanings")?.textContent).toContain("例子");
+  });
+  it("shows a failed save and clears its visible error on retry and success", async () => {
+    await show(); open();
+    const favorite = root().querySelector<HTMLButtonElement>(".favorite-word")!;
+    const status = root().querySelector<HTMLElement>(".favorite-status")!;
+    await vi.waitFor(() => { expect(favorite.hidden).toBe(false); expect(favorite.disabled).toBe(false); });
+    vi.mocked(sendRuntimeRequest).mockRejectedValueOnce(new Error("Vocabulary data exceeds the local storage limit."));
+    favorite.click();
+    await vi.waitFor(() => expect(status.classList.contains("is-error")).toBe(true));
+    expect(status.textContent).toContain("storage limit");
+    expect(status.getAttribute("role")).toBe("status");
+    expect(favorite.disabled).toBe(false);
+    expect(favorite.getAttribute("aria-pressed")).toBe("false");
+    favorite.click();
+    expect(status.classList.contains("is-error")).toBe(false);
+    await vi.waitFor(() => expect(favorite.getAttribute("aria-pressed")).toBe("true"));
+    expect(status.classList.contains("is-error")).toBe(false);
+  });
+  it("shows a failed removal without changing the saved state and allows retry", async () => {
+    await show(); open();
+    const favorite = root().querySelector<HTMLButtonElement>(".favorite-word")!;
+    const status = root().querySelector<HTMLElement>(".favorite-status")!;
+    await vi.waitFor(() => { expect(favorite.hidden).toBe(false); expect(favorite.disabled).toBe(false); });
+    favorite.click();
+    await vi.waitFor(() => expect(favorite.getAttribute("aria-pressed")).toBe("true"));
+    vi.mocked(sendRuntimeRequest).mockRejectedValueOnce(new Error("Could not update vocabulary storage."));
+    favorite.click();
+    await vi.waitFor(() => expect(status.classList.contains("is-error")).toBe(true));
+    expect(status.textContent).toContain("Could not update");
+    expect(favorite.disabled).toBe(false);
+    expect(favorite.getAttribute("aria-pressed")).toBe("true");
+    favorite.click();
+    await vi.waitFor(() => expect(favorite.getAttribute("aria-pressed")).toBe("false"));
+    expect(status.classList.contains("is-error")).toBe(false);
+  });
+  it("shows favorite lookup errors and clears them for the next selection", async () => {
+    const runtime = vi.mocked(sendRuntimeRequest).getMockImplementation()!;
+    vi.mocked(sendRuntimeRequest).mockImplementation(async request => {
+      if (request.type === "VOCABULARY_GET") throw new Error("Could not read vocabulary storage.");
+      return runtime(request);
+    });
+    await show(); open();
+    const status = root().querySelector<HTMLElement>(".favorite-status")!;
+    await vi.waitFor(() => expect(status.classList.contains("is-error")).toBe(true));
+    expect(status.textContent).toContain("Could not read");
+    vi.mocked(sendRuntimeRequest).mockImplementation(runtime);
+    document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
+    expect(status.classList.contains("is-error")).toBe(false);
+    select("second");
+    await vi.waitFor(() => expect(root().querySelector(".trigger-dot")).not.toBeNull());
+    open();
+    await vi.waitFor(() => expect(root().querySelector<HTMLButtonElement>(".favorite-word")!.disabled).toBe(false));
+    expect(status.textContent).toBe("");
+    expect(status.classList.contains("is-error")).toBe(false);
+  });
+  it("rechecks an unknown favorite state before allowing a write", async () => {
+    const runtime = vi.mocked(sendRuntimeRequest);
+    runtime.mockResolvedValueOnce(entry).mockRejectedValueOnce(new Error("Storage temporarily unavailable"))
+      .mockResolvedValueOnce({ id: "existing" });
+    await show(); open();
+    const favorite = root().querySelector<HTMLButtonElement>(".favorite-word")!;
+    await vi.waitFor(() => expect(root().querySelector(".favorite-status")?.textContent).toContain("unavailable"));
+    favorite.click();
+    await vi.waitFor(() => expect(favorite.getAttribute("aria-pressed")).toBe("true"));
+    expect(runtime.mock.calls.map(([message]) => message.type)).toEqual(["LOOKUP_DICTIONARY", "VOCABULARY_GET", "VOCABULARY_GET"]);
+    favorite.click();
+    expect(runtime).toHaveBeenLastCalledWith({ type: "VOCABULARY_DELETE", id: "existing" });
+  });
+  it.each(["youdao", "bing"] as const)("keeps the full phrase and falls back to translation when %s returns only a component word", async provider => {
+    controller.update({ enabled: true, provider, style: "dot", queryMode: "dictionary-first" });
+    document.getElementById("first")!.textContent = "new vocabulary";
+    vi.mocked(sendRuntimeRequest).mockResolvedValueOnce({ ...entry, provider, query: "new vocabulary", word: "new",
+      meanings: [{ partOfSpeech: "adj.", definition: "新的" }] });
+    await show(); open();
+    await vi.waitFor(() => expect(root().querySelector(".selection-translation")?.textContent).toBe("翻译结果"));
+    expect(source().value).toBe("new vocabulary");
+    expect(card().classList.contains("translation-mode")).toBe(true);
+    expect(card().dataset.mode).toBe("translation");
+    expect(root().querySelector<HTMLSelectElement>("select")?.hidden).toBe(true);
+    expect(root().querySelector<HTMLElement>("footer")?.hidden).toBe(true);
+    expect(root().querySelector(".phonetics,.meanings")).toBeNull();
+    expect(sendRuntimeRequest).toHaveBeenCalledWith(expect.objectContaining({ type: "TRANSLATE_BATCH", texts: ["new vocabulary"] }));
+    const favorite = root().querySelector<HTMLButtonElement>(".favorite-word")!;
+    await vi.waitFor(() => expect(favorite.disabled).toBe(false));
+    favorite.click();
+    await vi.waitFor(() => expect(favorite.getAttribute("aria-pressed")).toBe("true"));
+    expect(sendRuntimeRequest).toHaveBeenCalledWith({ type: "VOCABULARY_SAVE", entry: {
+      term: "new vocabulary", meanings: [], pronunciations: [], translation: "翻译结果"
+    } });
+  });
+  it("retains the selected spelling in the heading and favorites when the dictionary returns a lemma", async () => {
+    document.getElementById("first")!.textContent = "Running";
+    vi.mocked(sendRuntimeRequest).mockResolvedValueOnce({ ...entry, query: "Running", word: "run" });
+    await show(); open();
+    await vi.waitFor(() => expect(root().querySelector(".meanings")).not.toBeNull());
+    expect(source().value).toBe("Running");
+    const favorite = root().querySelector<HTMLButtonElement>(".favorite-word")!;
+    await vi.waitFor(() => expect(favorite.disabled).toBe(false));
+    favorite.click();
+    await vi.waitFor(() => expect(favorite.getAttribute("aria-pressed")).toBe("true"));
+    expect(sendRuntimeRequest).toHaveBeenCalledWith({ type: "VOCABULARY_SAVE", entry: expect.objectContaining({ term: "Running" }) });
+  });
+  it("displays the full dictionary phrase despite a typographic apostrophe in the selection", async () => {
+    controller.update({ enabled: true, provider: "youdao", style: "dot", queryMode: "dictionary-first" });
+    document.getElementById("first")!.textContent = "don’t give up";
+    vi.mocked(sendRuntimeRequest).mockResolvedValueOnce({ ...entry, word: "don't give up" });
+    await show(); open();
+    await vi.waitFor(() => expect(root().querySelector(".body")?.hasAttribute("aria-busy")).toBe(false));
+    expect(card().dataset.mode).toBe("dictionary");
+    expect(source().value).toBe("don’t give up");
+  });
+  it("translates a single word directly when translation is preferred and keeps favorites available", async () => {
+    controller.update({ enabled: true, provider: "youdao", style: "dot", queryMode: "translation-first" });
+    await show();
+    expect(root().querySelector(".trigger-dot")?.getAttribute("title")).toBe("翻译");
+    open();
+    expect(card().dataset.mode).toBe("translation");
+    await vi.waitFor(() => expect(root().querySelector(".selection-translation")?.textContent).toBe("翻译结果"));
+    expect(dictionaryRequests()).toHaveLength(0);
+    expect(root().querySelector<HTMLButtonElement>(".favorite-word")?.hidden).toBe(false);
+  });
+  it.each([false, true])("looks up a four-word phrase with Bing when dictionaries are preferred, missing definitions: %s", async missing => {
+    const phrase = "a blessing in disguise";
+    controller.update({ enabled: true, provider: "bing", style: "dot", queryMode: "dictionary-first" });
+    document.getElementById("first")!.textContent = phrase;
+    vi.mocked(sendRuntimeRequest).mockResolvedValueOnce({ ...entry, provider: "bing", query: phrase, word: phrase,
+      meanings: missing ? [] : entry.meanings });
+    await show(); open();
+    await vi.waitFor(() => expect(root().querySelector(missing ? ".selection-translation" : ".meanings")).not.toBeNull());
+    expect(dictionaryRequests()).toEqual([{ type: "LOOKUP_DICTIONARY", provider: "bing", query: phrase }]);
+    expect(vi.mocked(sendRuntimeRequest).mock.calls.filter(([request]) => request.type === "TRANSLATE_BATCH")).toHaveLength(missing ? 1 : 0);
+  });
+  it.each(["take off", "a blessing in disguise"])("translates %s directly by default", async phrase => {
+    document.getElementById("first")!.textContent = phrase;
+    await show();
+    expect(root().querySelector(".trigger-dot")?.getAttribute("title")).toBe("翻译");
+    open();
+    await vi.waitFor(() => expect(root().querySelector(".selection-translation")).not.toBeNull());
+    expect(dictionaryRequests()).toHaveLength(0);
+    expect(sendRuntimeRequest).toHaveBeenCalledWith(expect.objectContaining({ type: "TRANSLATE_BATCH", texts: [phrase] }));
+  });
+  it("invalidates a pending lookup when the query mode changes", async () => {
+    let finish!: (value: DictionaryEntry) => void;
+    vi.mocked(sendRuntimeRequest).mockImplementationOnce(() => new Promise(resolve => { finish = resolve as typeof finish; }));
+    await show(); open();
+    controller.update({ enabled: true, provider: "youdao", style: "dot", queryMode: "translation-first" });
+    expect(card().hidden).toBe(true);
+    await show(); open();
+    await vi.waitFor(() => expect(root().querySelector(".selection-translation")?.textContent).toBe("翻译结果"));
+    finish(entry); await Promise.resolve(); await Promise.resolve();
+    expect(card().dataset.mode).toBe("translation");
+    expect(root().querySelector(".meanings")).toBeNull();
+  });
   it("shows and saves an exact glossary translation locally and allows switching to an online dictionary", async () => {
     controller.updateGlossary([{ id: "custom", name: "自定义", enabled: true,
       entries: [{ id: "example", site: "*", source: "example", target: "示范" }] }]);
@@ -213,7 +461,7 @@ describe("selection dictionary UI", () => {
   it.each(["这是一句需要直接翻译的中文", "你好！", "翻訳する"])("translates sentences and kana selections directly: %s", async text => {
     document.getElementById("first")!.textContent = text;
     await show(); open(); await vi.waitFor(() => expect(root().querySelector(".selection-translation")).not.toBeNull());
-    expect(sendRuntimeRequest).toHaveBeenLastCalledWith(expect.objectContaining({ type: "TRANSLATE_BATCH", texts: [text] }));
+    expect(sendRuntimeRequest).toHaveBeenCalledWith(expect.objectContaining({ type: "TRANSLATE_BATCH", texts: [text] }));
     expect(vi.mocked(sendRuntimeRequest).mock.calls.some(([request]) => request.type === "LOOKUP_DICTIONARY")).toBe(false);
   });
   it("ignores stale text selections in form fields, oversized text and a disabled feature", async () => {
@@ -248,11 +496,49 @@ describe("selection dictionary UI", () => {
     expect(dictionaryRequests().at(-1)).toEqual({ type: "LOOKUP_DICTIONARY", provider: "bing", query: "example" });
     expect(root().querySelector("footer a")?.getAttribute("href")).toContain("cn.bing.com/dict/search");
   });
-  it("translates multiple words directly with the active service and configured languages", async () => {
+  it.each(["take off", "in terms of", "international trading", "a blessing in disguise", "a".repeat(34) + " b c d"])("looks up and saves a short phrase before requesting translation: %s", async phrase => {
+    controller.update({ enabled: true, provider: "youdao", style: "dot", queryMode: "dictionary-first" });
+    document.getElementById("first")!.textContent = phrase;
+    vi.mocked(sendRuntimeRequest).mockResolvedValueOnce({ ...entry, query: phrase, word: phrase });
+    await show();
+    expect(root().querySelector(".trigger-dot")?.getAttribute("title")).toBe("查词");
+    open();
+    await vi.waitFor(() => expect(root().querySelector(".meanings")).not.toBeNull());
+    expect(card().classList.contains("translation-mode")).toBe(false);
+    expect(dictionaryRequests()).toEqual([{ type: "LOOKUP_DICTIONARY", provider: "youdao", query: phrase }]);
+    expect(sendRuntimeRequest).not.toHaveBeenCalledWith(expect.objectContaining({ type: "TRANSLATE_BATCH" }));
+    const favorite = root().querySelector<HTMLButtonElement>(".favorite-word")!;
+    await vi.waitFor(() => expect(favorite.disabled).toBe(false));
+    favorite.click();
+    await vi.waitFor(() => expect(favorite.getAttribute("aria-pressed")).toBe("true"));
+    expect(sendRuntimeRequest).toHaveBeenCalledWith({ type: "VOCABULARY_SAVE", entry: expect.objectContaining({
+      term: phrase, dictionaryProvider: "youdao", meanings: entry.meanings
+    }) });
+  });
+  it("falls back to translation and can save a short phrase without dictionary meanings", async () => {
+    controller.update({ enabled: true, provider: "youdao", style: "dot", queryMode: "dictionary-first" });
     document.getElementById("first")!.textContent = "take off";
+    vi.mocked(sendRuntimeRequest).mockResolvedValueOnce({ ...entry, query: "take off", word: "take off", meanings: [] });
+    await show(); open();
+    await vi.waitFor(() => expect(root().querySelector(".selection-translation")?.textContent).toBe("翻译结果"));
+    expect(card().classList.contains("translation-mode")).toBe(true);
+    expect(card().dataset.mode).toBe("translation");
+    expect(vi.mocked(sendRuntimeRequest).mock.calls.map(([request]) => request.type))
+      .toEqual(["LOOKUP_DICTIONARY", "GET_SETTINGS", "TRANSLATE_BATCH", "VOCABULARY_GET"]);
+    const favorite = root().querySelector<HTMLButtonElement>(".favorite-word")!;
+    await vi.waitFor(() => expect(favorite.disabled).toBe(false));
+    favorite.click();
+    await vi.waitFor(() => expect(favorite.getAttribute("aria-pressed")).toBe("true"));
+    expect(sendRuntimeRequest).toHaveBeenCalledWith({ type: "VOCABULARY_SAVE", entry: {
+      term: "take off", meanings: [], pronunciations: [], translation: "翻译结果"
+    } });
+  });
+  it.each(["a b c d e", "at the end of the day", "a".repeat(41), "a".repeat(35) + " b c d"])("translates text beyond the word or character limit directly: %s", async text => {
+    controller.update({ enabled: true, provider: "youdao", style: "dot", queryMode: "dictionary-first" });
+    document.getElementById("first")!.textContent = text;
     await show(); expect(sendRuntimeRequest).not.toHaveBeenCalled(); open();
     await vi.waitFor(() => expect(root().querySelector(".selection-translation")?.textContent).toBe("翻译结果"));
-    expect(sendRuntimeRequest).toHaveBeenCalledWith({ type: "TRANSLATE_BATCH", texts: ["take off"],
+    expect(sendRuntimeRequest).toHaveBeenCalledWith({ type: "TRANSLATE_BATCH", texts: [text],
       providerId: translationSettings.activeProviderId, sourceLang: "en", targetLang: translationSettings.targetLang });
     expect(vi.mocked(sendRuntimeRequest).mock.calls.some(([request]) => request.type === "LOOKUP_DICTIONARY")).toBe(false);
     expect(card().dataset.mode).toBe("translation");
@@ -260,6 +546,37 @@ describe("selection dictionary UI", () => {
     expect(root().querySelector<HTMLElement>("footer")?.hidden).toBe(true);
     expect(root().querySelector(".translation-service")?.textContent).toBe("Microsoft 翻译");
     expect(root().querySelector(".phonetics")).toBeNull();
+  });
+  it("hides favorites above 1000 characters and still translates the entire edited selection", async () => {
+    document.getElementById("first")!.textContent = "𠮷".repeat(1000);
+    await show(); open();
+    const favorite = root().querySelector<HTMLButtonElement>(".favorite-word")!;
+    await vi.waitFor(() => expect(favorite.hidden).toBe(false));
+    for (const size of [1001, 5000]) {
+      const text = "𠮷".repeat(size);
+      edit(text); submit();
+      await vi.waitFor(() => expect(card().querySelector(".selection-translation")?.textContent).toBe("翻译结果"));
+      expect(favorite.hidden).toBe(true);
+      expect(sendRuntimeRequest).toHaveBeenCalledWith(expect.objectContaining({ type: "TRANSLATE_BATCH", texts: [text] }));
+      expect(sendRuntimeRequest).not.toHaveBeenCalledWith({ type: "VOCABULARY_GET", term: text });
+    }
+  });
+  it("saves and removes a sentence translation with the same favorite button", async () => {
+    const text = "This is a sentence to translate.";
+    document.getElementById("first")!.textContent = text;
+    await show(); open();
+    await vi.waitFor(() => expect(root().querySelector(".selection-translation")).not.toBeNull());
+    const favorite = root().querySelector<HTMLButtonElement>(".favorite-word")!;
+    expect(favorite.hidden).toBe(false);
+    await vi.waitFor(() => expect(favorite.disabled).toBe(false));
+    favorite.click();
+    await vi.waitFor(() => expect(favorite.getAttribute("aria-pressed")).toBe("true"));
+    expect(sendRuntimeRequest).toHaveBeenCalledWith({ type: "VOCABULARY_SAVE", entry: {
+      term: text, meanings: [], pronunciations: [], translation: "翻译结果"
+    } });
+    favorite.click();
+    await vi.waitFor(() => expect(favorite.getAttribute("aria-pressed")).toBe("false"));
+    expect(sendRuntimeRequest).toHaveBeenCalledWith({ type: "VOCABULARY_DELETE", id: "saved-example" });
   });
   it("falls back to translation only when the single word has no dictionary meanings", async () => {
     vi.mocked(sendRuntimeRequest).mockResolvedValueOnce({ ...entry, meanings: [], pronunciations: [] });
@@ -272,10 +589,10 @@ describe("selection dictionary UI", () => {
   it("uses the Firefox local provider without choosing another online translation service", async () => {
     const settings = { ...translationSettings, activeProviderId: "firefox-local", sourceLang: "fr", targetLang: "en" };
     vi.mocked(sendRuntimeRequest).mockResolvedValueOnce(settings).mockResolvedValueOnce({ translations: ["hello world"], cached: 0 });
-    document.getElementById("first")!.textContent = "bonjour le monde";
+    document.getElementById("first")!.textContent = "bonjour le monde!";
     await show(); open();
     await vi.waitFor(() => expect(root().querySelector(".selection-translation")?.textContent).toBe("hello world"));
-    expect(sendRuntimeRequest).toHaveBeenLastCalledWith({ type: "TRANSLATE_BATCH", texts: ["bonjour le monde"],
+    expect(sendRuntimeRequest).toHaveBeenCalledWith({ type: "TRANSLATE_BATCH", texts: ["bonjour le monde!"],
       providerId: "firefox-local", sourceLang: "fr", targetLang: "en" });
   });
   it("accepts paragraphs longer than the dictionary limit and preserves line breaks", async () => {
@@ -284,7 +601,7 @@ describe("selection dictionary UI", () => {
     vi.mocked(sendRuntimeRequest).mockResolvedValueOnce(translationSettings).mockResolvedValueOnce({ translations: ["第一行\n第二行"], cached: 0 });
     await show(); open();
     await vi.waitFor(() => expect(root().querySelector(".selection-translation")?.textContent).toBe("第一行\n第二行"));
-    expect(sendRuntimeRequest).toHaveBeenLastCalledWith(expect.objectContaining({ type: "TRANSLATE_BATCH", texts: [paragraph] }));
+    expect(sendRuntimeRequest).toHaveBeenCalledWith(expect.objectContaining({ type: "TRANSLATE_BATCH", texts: [paragraph] }));
     expect(source().value).toBe(paragraph);
   });
   it("retries a failed fallback translation without querying the empty dictionary again", async () => {
@@ -304,7 +621,7 @@ describe("selection dictionary UI", () => {
   });
   it("ignores a translation that finishes after a different word is selected", async () => {
     let finish!: (value: unknown) => void;
-    document.getElementById("first")!.textContent = "old selected phrase";
+    document.getElementById("first")!.textContent = "old selected phrase.";
     vi.mocked(sendRuntimeRequest).mockResolvedValueOnce(translationSettings)
       .mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
     await show(); open();
@@ -354,7 +671,8 @@ describe("selection dictionary UI", () => {
   });
   it("renders dictionary strings as text rather than page markup", async () => {
     vi.mocked(sendRuntimeRequest).mockResolvedValue({ ...entry, word: '<img src=x onerror="alert(1)">', meanings: [{ partOfSpeech: "n.", definition: "<script>bad()</script>" }] });
-    await show(); open(); await vi.waitFor(() => expect(source().value).toContain("<img"));
+    await show(); open(); await vi.waitFor(() => expect(root().querySelector(".meanings")?.textContent).toContain("<script>bad()</script>"));
+    expect(source().value).toBe("example");
     expect(root().querySelector("img,script")).toBeNull();
   });
 });
@@ -377,7 +695,7 @@ describe("selection translation in form fields", () => {
     const field = await showControl();
     expect(sendRuntimeRequest).not.toHaveBeenCalled();
     const replace = await translated();
-    expect(sendRuntimeRequest).toHaveBeenLastCalledWith(expect.objectContaining({ type: "TRANSLATE_BATCH", texts: ["selected phrase"] }));
+    expect(sendRuntimeRequest).toHaveBeenCalledWith(expect.objectContaining({ type: "TRANSLATE_BATCH", texts: ["selected phrase"] }));
     expect(field.value).toBe("Before selected phrase after");
     expect(document.activeElement?.id).toBe("wupage-selection-tools");
     const input = vi.fn(); field.addEventListener("input", input);
@@ -386,10 +704,23 @@ describe("selection translation in form fields", () => {
     expect(field.selectionStart).toBe("Before 翻译结果".length);
     expect(input).toHaveBeenCalledOnce(); expect(card().hidden).toBe(true);
   });
-  it("translates single words in fields directly and uses a dot for the underline setting", async () => {
-    controller.update({ enabled: true, provider: "youdao", style: "underline" });
+  it.each(["auto", "dictionary-first", "translation-first"] as const)("translates single words in fields directly in %s mode and uses a dot for the underline setting", async queryMode => {
+    controller.update({ enabled: true, provider: "youdao", style: "underline", queryMode });
     await showControl("example", 0, 7); await translated();
-    expect(vi.mocked(sendRuntimeRequest).mock.calls.map(([request]) => request.type)).toEqual(["GET_SETTINGS", "TRANSLATE_BATCH"]);
+    expect(vi.mocked(sendRuntimeRequest).mock.calls.map(([request]) => request.type)).toEqual(["GET_SETTINGS", "TRANSLATE_BATCH", "VOCABULARY_GET"]);
+  });
+  it("can save an input translation without replacing the draft", async () => {
+    const field = await showControl(); await translated();
+    const favorite = root().querySelector<HTMLButtonElement>(".favorite-word")!;
+    expect(favorite.hidden).toBe(false);
+    await vi.waitFor(() => expect(favorite.disabled).toBe(false));
+    favorite.click();
+    await vi.waitFor(() => expect(favorite.getAttribute("aria-pressed")).toBe("true"));
+    expect(sendRuntimeRequest).toHaveBeenCalledWith({ type: "VOCABULARY_SAVE", entry: {
+      term: "selected phrase", meanings: [], pronunciations: [], translation: "翻译结果"
+    } });
+    expect(field.value).toBe("Before selected phrase after");
+    expect(root().querySelector<HTMLButtonElement>(".replace-selection")!.disabled).toBe(false);
   });
   it("recovers an input selection made before a lazily loaded controller is initialized", async () => {
     controller.dispose();
@@ -405,7 +736,7 @@ describe("selection translation in form fields", () => {
     const field = await showControl();
     field.setSelectionRange(0, 6);
     await translated();
-    expect(sendRuntimeRequest).toHaveBeenLastCalledWith(expect.objectContaining({ texts: ["Before"] }));
+    expect(sendRuntimeRequest).toHaveBeenCalledWith(expect.objectContaining({ texts: ["Before"] }));
   });
   it("supports a contenteditable selection without translating its surrounding draft", async () => {
     document.getElementById("editable")!.textContent = "private selected phrase";
@@ -416,7 +747,7 @@ describe("selection translation in form fields", () => {
     await vi.waitFor(() => expect(root().querySelector(".trigger-dot")).not.toBeNull());
     const replace = await translated();
     expect(replace.hidden).toBe(false); expect(replace.disabled).toBe(false);
-    expect(sendRuntimeRequest).toHaveBeenLastCalledWith(expect.objectContaining({ texts: ["selected phrase"] }));
+    expect(sendRuntimeRequest).toHaveBeenCalledWith(expect.objectContaining({ texts: ["selected phrase"] }));
     expect(document.getElementById("editable")!.textContent).toBe("private selected phrase");
   });
   it("shows read-only translations without a replacement action", async () => {
@@ -465,7 +796,7 @@ describe("editing selected text in the card", () => {
   it("independently disables keyboard submission and Escape without disabling buttons", async () => {
     await show(); open(); await vi.waitFor(() => expect(root().querySelector(".meanings")).not.toBeNull());
     controller.updateShortcuts({ "selection-submit": false, "dismiss-overlays": false });
-    edit("edited sentence"); const calls = vi.mocked(sendRuntimeRequest).mock.calls.length;
+    edit("edited sentence."); const calls = vi.mocked(sendRuntimeRequest).mock.calls.length;
     source().dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", ctrlKey: true, bubbles: true, composed: true }));
     source().dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, composed: true }));
     document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
@@ -517,13 +848,13 @@ describe("editing selected text in the card", () => {
     expect(sendRuntimeRequest).toHaveBeenCalledTimes(calls);
     source().dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", ctrlKey: true, bubbles: true, composed: true, cancelable: true }));
     await vi.waitFor(() => expect(root().querySelector(".selection-translation")?.textContent).toBe("翻译结果"));
-    expect(sendRuntimeRequest).toHaveBeenLastCalledWith(expect.objectContaining({ type: "TRANSLATE_BATCH", texts: ["first line\nsecond line"] }));
+    expect(sendRuntimeRequest).toHaveBeenCalledWith(expect.objectContaining({ type: "TRANSLATE_BATCH", texts: ["first line\nsecond line"] }));
     expect(source().value).toBe("first line\nsecond line");
     expect(card().dataset.mode).toBe("translation");
   });
   it("routes an edited sentence back to the selected dictionary when changed to one word", async () => {
     controller.update({ enabled: true, provider: "bing", style: "dot" });
-    document.getElementById("first")!.textContent = "selected sentence";
+    document.getElementById("first")!.textContent = "selected sentence.";
     await show(); open(); await vi.waitFor(() => expect(root().querySelector(".selection-translation")).not.toBeNull());
     edit("example"); submit();
     await vi.waitFor(() => expect(root().querySelector(".meanings")).not.toBeNull());
@@ -534,15 +865,15 @@ describe("editing selected text in the card", () => {
   it.each(["dictionary", "translation"])("does not overwrite an editor draft with a late %s result", async mode => {
     let finish!: (value: unknown) => void;
     if (mode === "translation") {
-      document.getElementById("first")!.textContent = "old sentence";
+      document.getElementById("first")!.textContent = "old sentence.";
       vi.mocked(sendRuntimeRequest).mockResolvedValueOnce(translationSettings);
     }
     vi.mocked(sendRuntimeRequest).mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
     await show(); open(); await vi.waitFor(() => expect(finish).toBeTypeOf("function"));
-    edit("new selected sentence");
+    edit("new selected sentence.");
     finish(mode === "dictionary" ? entry : { translations: ["旧译文"], cached: 0 });
     await Promise.resolve(); await Promise.resolve();
-    expect(source().value).toBe("new selected sentence");
+    expect(source().value).toBe("new selected sentence.");
     expect(root().querySelector<HTMLElement>(".body")?.hidden).toBe(true);
     expect(root().querySelector<HTMLElement>(".source-actions")?.hidden).toBe(false);
     submit(); await vi.waitFor(() => expect(root().querySelector(".selection-translation")?.textContent).toBe("翻译结果"));

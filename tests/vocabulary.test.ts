@@ -15,6 +15,14 @@ describe("vocabulary data", () => {
     })).toThrow("pronunciation audio address is invalid");
   });
 
+  it.each(["a".repeat(1000), "𠮷".repeat(1000)])("accepts and reloads translations at the 1000-character favorite limit", term => {
+    const snapshot = normalizeVocabularySnapshot({ term, translation: "译文" });
+    const entry = { ...snapshot, id: "long-translation", savedAt: Date.now(), updatedAt: Date.now() };
+    expect(validateVocabularyCollection({ version: 2, entries: [entry] }).entries).toEqual([entry]);
+    expect(normalizeVocabularyTerm(term + "a")).toBe("");
+    expect(() => normalizeVocabularySnapshot({ term: term + "a", translation: "译文" })).toThrow();
+  });
+
   it("migrates old language-aware records into a deduplicated term-only collection", () => {
     const oldTime = 1_700_000_000_000;
     const newTime = oldTime + 1000;
