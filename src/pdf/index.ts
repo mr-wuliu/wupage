@@ -10,11 +10,13 @@ import {
 } from "pdfjs-dist";
 import pdfWorkerUrl from "pdfjs-dist/build/pdf.worker.min.mjs?url";
 import { renderUiIcons, uiIconUrl } from "../shared/ui-icons";
+import { setupAppearance } from "../shared/appearance-runtime";
 import { DEFAULT_SETTINGS } from "../shared/defaults";
 import { SOURCE_LANGUAGES, TARGET_LANGUAGES } from "../shared/languages";
 import { enhanceProviderSelect } from "../shared/provider-picker";
 import { sendRuntimeMessage } from "../shared/messaging";
 import { requestPdfTranslation } from "../shared/pdf-translation";
+import { initSelectionTranslation, type SelectionTranslationController } from "../content/selection-translation";
 import { glossaryIdentity } from "../shared/glossary";
 import { getEffectiveProviderPerformance } from "../shared/performance";
 import { translationProviderParameters } from "../shared/translation-identity";
@@ -50,6 +52,7 @@ import { preparePdfDocument, pdfPageTranslationContext, type PdfDocumentContext 
 import { preparePdfDocumentTranslations, type PdfDocumentParagraphInput, type PdfPageParagraphPlan } from "./paragraph-flow";
 import { createFormulaImages, getFormulaViewportRect } from "./math-rendering";
 import { findReadingPage, selectPdfTranslationPages } from "./scheduling";
+import { pdfSelectionContext } from "./selection";
 import { PdfTranslationQueue, type PdfQueuePage, type PdfQueuePageStatus } from "./translation-queue";
 import "./styles.css";
 
@@ -164,6 +167,7 @@ let pendingSource: { url: string; autoTranslate: boolean } | undefined;
 let translationSession: PdfTranslationSession | undefined;
 let translationScrollTimer: number | undefined;
 let opening: AbortController | undefined;
+let selectionTools: SelectionTranslationController | undefined;
 
 function beginOpen(): AbortController {
   opening?.abort();
@@ -179,12 +183,18 @@ function assertCurrentOpen(operation: AbortController): void {
 void init();
 
 async function init(): Promise<void> {
-  settings = await loadSettings();
+  const loading = loadSettings();
+  selectionTools = initSelectionTranslation(pdfSelectionContext(
+    () => ({ providers: settings.providers, sourceLang: sourceLang.value, targetLang: targetLang.value, activeProviderId: provider.value }),
+    () => currentDocumentUrl
+  ), loading);
+  settings = await loading;
   renderLanguageOptions(sourceLang, settings.sourceLang, SOURCE_LANGUAGES);
   renderLanguageOptions(targetLang, settings.targetLang, TARGET_LANGUAGES);
   renderProviders();
   updateDoubaoControls();
   updateTranslationScopeControl();
+  setupAppearance(settings.appearance, { extensionPage: false });
   bindEvents();
 
   const launchOptions = getPdfLaunchOptions(window.location.href);
@@ -298,6 +308,7 @@ function bindDocumentDrops(): void {
 
 function onReaderSettingsChange(): void {
   if (downloadButton.classList.contains("is-loading")) return;
+  selectionTools?.close();
   for (const page of pageStates) page.translationRetryButton.hidden = true;
   // A different language or service requires an explicit start with that config.
   const session = translationSession;
@@ -424,6 +435,7 @@ async function loadPdf(data: ArrayBuffer, name: string, autoTranslate: boolean, 
 
     // Commit only after the replacement can be displayed, including its text and page layout.
     const previousTask = pdfLoadingTask;
+    selectionTools?.close();
     cancelTranslationSession();
     translationRun++;
     fontControl.cancel();
@@ -690,6 +702,7 @@ async function renderOriginalTextLayer(
   viewport: ReturnType<PDFPageProxy["getViewport"]>
 ): Promise<void> {
   const layer = pageState.originalTextLayer;
+  selectionTools?.close(layer);
   layer.replaceChildren();
   layer.style.setProperty("--total-scale-factor", String(viewport.scale));
   layer.style.setProperty("--scale-round-x", "1px");
@@ -1377,6 +1390,7 @@ function releaseOffscreenPage(page: PdfPageState): void {
     if (canvas) canvas.width = canvas.height = 0;
   }
   page.backgroundTextCanvas = page.renderViewport = undefined;
+  selectionTools?.close(page.originalTextLayer);
   page.originalTextLayer.replaceChildren();
   page.translationLayer.replaceChildren();
   page.canvasShell.classList.remove("is-rendered");

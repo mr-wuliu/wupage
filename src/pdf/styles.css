@@ -589,6 +589,10 @@ button:disabled {
   background: rgba(49, 112, 220, 0.3);
 }
 
+.original-text-layer br::selection {
+  background: transparent;
+}
+
 @keyframes paper-loading {
   to { background-position-x: -220%; }
 }

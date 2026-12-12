@@ -132,8 +132,8 @@ export function captureSelectionSource(): SelectionSource | undefined {
   return captureRange(range, editor);
 }
 
-function captureRange(range: Range, editor?: HTMLElement): SelectionSource {
-  return { kind: "range", range: range.cloneRange(), text: range.toString(), editor, markup: editor?.innerHTML,
+export function captureRange(range: Range, editor?: HTMLElement, text = range.toString()): SelectionSource {
+  return { kind: "range", range: range.cloneRange(), text, editor, markup: editor?.innerHTML,
     startNode: range.startContainer, start: range.startOffset, endNode: range.endContainer, end: range.endOffset };
 }
 

@@ -4,6 +4,7 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import { createServer } from 'node:http';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { PDFDocument, StandardFonts } from 'pdf-lib';
 import { browserTarget, verifyBrowserIdentity } from './lib/browser-target.mjs';
 
 const root = path.resolve(fileURLToPath(new URL('..', import.meta.url)));
@@ -81,7 +82,11 @@ const server = createServer(async (request, response) => {
     try { input = JSON.parse(raw); } catch { response.writeHead(400).end('Invalid test request JSON'); return; }
     translationCalls.push(input);
     if (input.texts.includes('slow translation.')) await new Promise(resolve => setTimeout(resolve, 500));
-    const translations = input.texts.map(text => text === longSource ? longTranslation : `译文：${text}`);
+    const translations = input.texts.map(text => {
+      if (text === longSource) return longTranslation;
+      if (text === 'the selected phrase' && input.target === 'fr') return 'l’expression sélectionnée';
+      return `译文：${text}`;
+    });
     response.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify({ translations }));
     return;
   }
@@ -561,6 +566,71 @@ try {
   const fieldBounds = await card.boundingBox(); assert.ok(fieldBounds.x >= 0 && fieldBounds.x + fieldBounds.width <= 390);
   await card.screenshot({ path: path.join(output, 'field-translation.png') });
   checks.push('narrow input translation and replacement layout');
+
+  const pdf = await PDFDocument.create();
+  const pdfPage = pdf.addPage([500, 600]);
+  const font = await pdf.embedFont(StandardFonts.Helvetica);
+  for (const [index, line] of ['example', 'Read the selected', 'phrase in context.'].entries()) {
+    pdfPage.drawText(line, { x: 40, y: 540 - index * 26, size: 16, font });
+  }
+  const pdfFile = { name: 'selection.pdf', mimeType: 'application/pdf', buffer: Buffer.from(await pdf.save()) };
+  await page.setViewportSize({ width: 1180, height: 800 });
+  await page.goto(`chrome-extension://${extensionId}/pdf.html?translate=0`);
+  await page.locator('#fileInput').setInputFiles(pdfFile);
+  const lookupCount = await worker.evaluate(() => globalThis.dictionaryCalls.length);
+  const pdfCalls = translationCalls.length;
+  const pdfWord = page.locator('.original-text-layer span').filter({ hasText: /^example$/ });
+  await pdfWord.dblclick();
+  const pdfTrigger = page.locator(`${selector} .trigger-dot,${selector} .trigger-line`).first();
+  await pdfTrigger.waitFor();
+  assert.equal(await worker.evaluate(() => globalThis.dictionaryCalls.length), lookupCount);
+  await pdfTrigger.click();
+  await card.locator('.meanings').waitFor();
+  assert.equal(await card.locator('.word').inputValue(), 'example');
+  assert.equal(await worker.evaluate(() => globalThis.dictionaryCalls.at(-1).provider), 'bing');
+  assert.equal(await card.locator('.favorite-word').isVisible(), true);
+  assert.equal(translationCalls.length, pdfCalls);
+  await card.locator('.close').click();
+  await page.locator('#targetLang').selectOption('fr');
+  async function openPdfPhrase() {
+    const layer = page.locator('.original-text-layer');
+    await layer.click({ position: { x: 5, y: 5 } });
+    await layer.evaluate(element => {
+      const spans = [...element.querySelectorAll('span')];
+      const start = spans.find(span => span.textContent === 'Read the selected').firstChild;
+      const end = spans.find(span => span.textContent === 'phrase in context.').firstChild;
+      window.getSelection().setBaseAndExtent(start, 5, end, 6);
+    });
+    await pdfTrigger.click();
+  }
+  await openPdfPhrase();
+  await card.locator('.selection-translation').waitFor();
+  assert.equal(await card.locator('.selection-translation').innerText(), 'l’expression sélectionnée');
+  assert.deepEqual(translationCalls.slice(pdfCalls), [{ texts: ['the selected phrase'], source: 'en', target: 'fr' }]);
+  assert.equal(await page.locator('.translation-block').count(), 0);
+  await card.locator('.favorite-word').click();
+  await card.locator('.favorite-word[aria-pressed="true"]').waitFor();
+  const savedPhrase = await settings.evaluate(async () =>
+    (await chrome.runtime.sendMessage({ type: 'VOCABULARY_GET', term: 'the selected phrase' })).data);
+  assert.equal(savedPhrase.translation, 'l’expression sélectionnée');
+  await page.screenshot({ path: path.join(output, 'pdf-selection.png') });
+  checks.push('native PDF word lookup and cross-line phrase translation use only selected text and reader languages');
+
+  await setLookupMode('dictionary-first');
+  await card.waitFor({ state: 'hidden' });
+  await openPdfPhrase();
+  await card.locator('.meanings').waitFor();
+  assert.equal(await worker.evaluate(() => globalThis.dictionaryCalls.at(-1).q), 'the selected phrase');
+  assert.equal(translationCalls.length, pdfCalls + 1);
+  await setLookupMode('translation-first');
+  await card.waitFor({ state: 'hidden' });
+  await pdfWord.dblclick();
+  await pdfTrigger.click();
+  await card.locator('.selection-translation').waitFor();
+  assert.deepEqual(translationCalls.at(-1), { texts: ['example'], source: 'en', target: 'fr' });
+  assert.equal(await worker.evaluate(() => globalThis.dictionaryCalls.length), lookupCount + 2);
+  checks.push('PDF selections follow live lookup mode changes and save phrase translations to vocabulary');
+
   assert.ok(await worker.evaluate(() => globalThis.dictionaryCalls.every(call => call.credentials === 'omit')));
   assert.deepEqual(errors, []);
   await fs.writeFile(path.join(output, 'report.json'), JSON.stringify({ passed: true, ...identity, checks, errors }, null, 2));
