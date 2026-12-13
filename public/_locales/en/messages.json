@@ -871,6 +871,14 @@
   "saveAndUse": {
     "message": "Save and use"
   },
+  "pdfFind": { "message": "Find" },
+  "pdfFindShortcut": { "message": "Find in PDF (Ctrl+F / ⌘F)" },
+  "pdfFindHint": { "message": "Find original or translated text" },
+  "pdfFindScope": { "message": "Search in" },
+  "pdfFindBoth": { "message": "Both" },
+  "pdfFindPrevious": { "message": "Previous match (Shift+Enter)" },
+  "pdfFindNext": { "message": "Next match (Enter)" },
+  "pdfFindNone": { "message": "No matches" },
   "pdfTranslationWupage": {
     "message": "PDF translation · WuPage"
   },

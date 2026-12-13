@@ -871,6 +871,14 @@
   "saveAndUse": {
     "message": "保存并使用"
   },
+  "pdfFind": { "message": "查找" },
+  "pdfFindShortcut": { "message": "查找 PDF（Ctrl+F / ⌘F）" },
+  "pdfFindHint": { "message": "查找原文或已有译文" },
+  "pdfFindScope": { "message": "查找范围" },
+  "pdfFindBoth": { "message": "全部" },
+  "pdfFindPrevious": { "message": "上一处（Shift+Enter）" },
+  "pdfFindNext": { "message": "下一处（Enter）" },
+  "pdfFindNone": { "message": "未找到" },
   "pdfTranslationWupage": {
     "message": "PDF 翻译 · WuPage"
   },

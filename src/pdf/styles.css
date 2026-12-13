@@ -171,6 +171,63 @@ select:focus-visible,
   gap: 8px;
 }
 
+.pdf-find {
+  position: absolute;
+  top: calc(100% + 10px);
+  right: 20px;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 8px;
+  border: 1px solid #c7d4cd;
+  border-radius: 12px;
+  box-shadow: 0 8px 26px #122c2433;
+  background: #f8faf8;
+  color: #203c33;
+  font-size: 14px;
+}
+
+.pdf-find input, .pdf-find select {
+  height: 34px;
+  border: 1px solid #bfd0c8;
+  border-radius: 7px;
+  background: #fff;
+  color: inherit;
+  padding: 0 8px;
+}
+
+.pdf-find input { width: 224px; }
+.pdf-find input:focus { border-color: #287d63; }
+.pdf-find output {
+  min-width: 74px;
+  padding: 0 6px;
+  color: #49635a;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  text-align: center;
+}
+
+.pdf-find button {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  color: inherit;
+  font-size: 16px;
+}
+
+.pdf-find button:enabled:hover { background: #deebe5; }
+#pdfFindPrevious svg { transform: rotate(180deg); }
+#pdfFindClose { margin-left: 4px; }
+#pdfFindToggle[aria-expanded="true"] { color: #b7e4cd; background: #41544f; }
+::highlight(pdf-match) { background-color: rgb(255 218 58 / 48%); }
+::highlight(pdf-current) { background-color: rgb(255 130 12 / 55%); }
+
 .compact-select select {
   height: 38px;
   max-width: 120px;
@@ -485,6 +542,13 @@ button:disabled {
 
 .reader-view {
   padding: 0 clamp(6px, 0.8vw, 14px) 80px;
+  overflow-x: clip;
+}
+
+/* Leave room for matches at the very top of the first page. */
+.topbar:has(#pdfFindBar:not([hidden])) ~ main .reader-view {
+  padding-top: 58px;
+  overflow-anchor: none;
 }
 
 .pages {
@@ -923,13 +987,19 @@ button:disabled {
   white-space: nowrap;
 }
 
+@media (max-width: 1240px) {
+  .topbar:has(#pdfFindToggle:not([hidden])) {
+    grid-template-columns: auto 1fr;
+    gap: 12px;
+    padding-inline: 14px;
+  }
+  .document-summary { display: none; }
+  .toolbar-actions .ghost-button { padding-inline: 10px; }
+}
+
 @media (max-width: 1050px) {
   .topbar {
     grid-template-columns: auto 1fr;
-  }
-
-  .document-summary {
-    display: none;
   }
 
   .welcome-view {
@@ -944,6 +1014,13 @@ button:disabled {
   .provider-select {
     display: none;
   }
+}
+
+@media (max-width: 870px) {
+  .brand > span:last-child { display: none; }
+  .toolbar-actions { gap: 5px; font-size: 14px; }
+  .compact-select select { max-width: 102px; }
+  .toolbar-actions .primary-button { padding-inline: 10px; }
 }
 
 @media (prefers-reduced-motion: reduce) {

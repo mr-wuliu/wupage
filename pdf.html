@@ -38,12 +38,25 @@
             <span class="visually-hidden" data-i18n="translationService">翻译服务</span>
             <select id="provider" aria-label="翻译服务" data-i18n-aria-label="translationService"></select>
           </label>
+          <button id="pdfFindToggle" type="button" class="ghost-button" hidden aria-controls="pdfFindBar" aria-expanded="false" aria-keyshortcuts="Control+f Meta+f" data-i18n="pdfFind" data-i18n-title="pdfFindShortcut">查找</button>
           <button id="replaceDocument" type="button" class="ghost-button" hidden data-i18n="openAnotherDocument">打开新文档</button>
           <button id="downloadDocument" type="button" class="ghost-button" hidden disabled data-i18n="downloadTranslation">下载译文</button>
           <button id="pdfFontAction" type="button" class="pdf-font-action" hidden aria-label="安装 PDF 导出完整字体包" title="安装 PDF 导出完整字体包" data-i18n-aria-label="installFontsForPdfExport" data-i18n-title="installFontsForPdfExport"><span data-wupage-icon="wrench" aria-hidden="true"></span></button>
           <button id="translateDocument" type="button" class="primary-button" disabled>
               <span data-i18n="translateNearbyPages">翻译附近页面</span>
           </button>
+        </div>
+        <div id="pdfFindBar" class="pdf-find" role="search" data-i18n-aria-label="pdfFind" hidden>
+          <input id="pdfFindInput" type="text" autocomplete="off" spellcheck="false" data-i18n-placeholder="pdfFindHint" data-i18n-aria-label="pdfFindHint" />
+          <select id="pdfFindScope" data-i18n-aria-label="pdfFindScope">
+            <option value="both" data-i18n="pdfFindBoth">全部</option>
+            <option value="original" data-i18n="original">原文</option>
+            <option value="translation" data-i18n="translation">译文</option>
+          </select>
+          <output id="pdfFindStatus" for="pdfFindInput pdfFindScope" aria-live="polite" aria-atomic="true"></output>
+          <button id="pdfFindPrevious" type="button" data-i18n-title="pdfFindPrevious" data-i18n-aria-label="pdfFindPrevious" data-wupage-icon="arrow-down-03" disabled></button>
+          <button id="pdfFindNext" type="button" data-i18n-title="pdfFindNext" data-i18n-aria-label="pdfFindNext" data-wupage-icon="arrow-down-03" disabled></button>
+          <button id="pdfFindClose" type="button" data-i18n-title="close" data-i18n-aria-label="close" data-wupage-icon="cross"></button>
         </div>
       </header>
 

@@ -32,6 +32,7 @@ import {
 import { createEditableTranslationBlock, fitTranslationBlock, readTranslationBlockEdit, restoreTranslationBlockEdit } from "./editor";
 import { validateTranslationLayout } from "./layout-quality";
 import { setupPdfFontControl } from "./font-control";
+import { setupPdfFind } from "./find-bar";
 import {
   buildRasterPdf,
   collectPdfExportScene,
@@ -168,6 +169,7 @@ let translationSession: PdfTranslationSession | undefined;
 let translationScrollTimer: number | undefined;
 let opening: AbortController | undefined;
 let selectionTools: SelectionTranslationController | undefined;
+const pdfFind = setupPdfFind(getReadingPageNumber, () => renderedPages);
 
 function beginOpen(): AbortController {
   opening?.abort();
@@ -448,6 +450,7 @@ async function loadPdf(data: ArrayBuffer, name: string, autoTranslate: boolean, 
     pdfDocument = documentProxy;
     pdfLoadingTask = task;
     pageStates = nextPages;
+    pdfFind.setDocument(pageStates);
     documentContext = nextContext;
     documentParagraphs = nextParagraphs;
     currentDocumentName = nextName;
@@ -695,6 +698,7 @@ async function renderPdfPageOnce(pageState: PdfPageState, documentProxy: PDFDocu
   renderedPages.add(pageState.pageNumber);
   pageState.canvasShell.classList.add("is-rendered");
   if (pageState.translations || pageState.translationDraft?.page.values.some((value, index) => pageState.blocks[index].translatable && value !== undefined)) renderTranslatedPdfPage(pageState);
+  if (pageState.previewRequested) pdfFind.layersChanged();
 }
 
 async function renderOriginalTextLayer(
@@ -859,11 +863,13 @@ function renderTranslatedPdfPage(pageState: PdfPageState): void {
       onTextChange: (value) => {
         translations[index] = value;
         editableBlock.dataset.translationValue = value;
+        pdfFind.translationChanged(pageState);
         updateDownloadButtonState();
       },
       onDelete: () => {
         translations[index] = "";
         pageState.layoutEdits?.delete(layout.block.id);
+        pdfFind.translationChanged(pageState);
         updateDownloadButtonState();
       }
     });
@@ -888,6 +894,7 @@ function renderTranslatedPdfPage(pageState: PdfPageState): void {
   pageState.translationPrompt.hidden = true;
   pageState.translatedCanvasShell.className = "canvas-shell translation-canvas-shell is-rendered";
   if (!pageState.translations) updatePartialPageStatus(pageState);
+  if (pageState.previewRequested) pdfFind.layersChanged();
 }
 
 function getViewportLineRect(
@@ -1067,7 +1074,11 @@ async function translateDocument(forDownload = false): Promise<PdfTranslationSes
       const page = pageStates[entry.pageNumber - 1];
       const values = page.translationDraft!.inputs.get(index)!.restore(raw);
       for (const [region, value] of values) validatePdfMathTranslation(value, pageStates[region.pageNumber - 1].blocks[region.index].formulas);
-      for (const [region, value] of values) pageStates[region.pageNumber - 1].translationDraft!.page.values[region.index] = value;
+      for (const [region, value] of values) {
+        const target = pageStates[region.pageNumber - 1];
+        target.translationDraft!.page.values[region.index] = value;
+        pdfFind.translationChanged(target);
+      }
       session.translated += values.size;
       return entry.values[index]!;
     },
@@ -1125,7 +1136,8 @@ async function translateDocument(forDownload = false): Promise<PdfTranslationSes
   return session;
 }
 
-function scheduleReadingTranslation(): void {
+function scheduleReadingTranslation(event: Event): void {
+  if (event.type === "scroll" && pdfFind.consumeScroll()) return;
   const session = translationSession;
   if (!session?.followReading) return;
   // Stop dispatching while the viewport is moving; keep at most the two
@@ -1133,10 +1145,11 @@ function scheduleReadingTranslation(): void {
   session.scrolling = true;
   session.queue.suspend();
   window.clearTimeout(translationScrollTimer);
+  const readingPage = getReadingPageNumber();
   translationScrollTimer = window.setTimeout(() => {
     if (translationSession !== session || !session.followReading) return;
     session.scrolling = false;
-    session.readingPage = getReadingPageNumber();
+    session.readingPage = readingPage;
     refreshTranslationRange(session);
     pumpTranslationQueue(session);
   }, TRANSLATION_SCROLL_DELAY_MS);
@@ -1165,7 +1178,10 @@ function refreshTranslationRange(session: PdfTranslationSession): void {
         values: page.translationContext === session.context && page.translations ? page.translations
           : page.blocks.map(block => block.translatable ? undefined : block.text)
       } };
-      if (page.translationContext !== session.context) page.translations = undefined;
+      if (page.translationContext !== session.context) {
+        page.translations = undefined;
+        pdfFind.translationChanged(page);
+      }
     }
     return page.translationDraft.page;
   };
@@ -1393,6 +1409,7 @@ function releaseOffscreenPage(page: PdfPageState): void {
   selectionTools?.close(page.originalTextLayer);
   page.originalTextLayer.replaceChildren();
   page.translationLayer.replaceChildren();
+  pdfFind.layersChanged();
   page.canvasShell.classList.remove("is-rendered");
   if (page.translations) renderPageTranslations(page, page.translations, page.translationContext!);
 }
