@@ -175,6 +175,11 @@ try {
   await page.locator('#wupage-selection-tools').waitFor({ state: 'attached' });
   const selector = '#wupage-selection-tools';
   const card = page.locator(`${selector} .card`);
+  async function assertIdleOverlay() {
+    const boxes = await page.locator(selector).evaluate(host => host.getClientRects().length);
+    assert.equal(boxes, 0, 'an idle selection overlay must not cover form fields');
+  }
+  await assertIdleOverlay();
   async function select(id) {
     await page.locator(id).scrollIntoViewIfNeeded();
     // Let the layout settle before capturing a selection at the new position.
@@ -202,6 +207,7 @@ try {
   }, dotTop, { timeout: 2000 });
   await page.evaluate(() => window.scrollTo(0, 700));
   await dot.waitFor({ state: 'hidden' });
+  await assertIdleOverlay();
   await page.evaluate(() => window.scrollTo(0, 100));
   await dot.waitFor({ timeout: 2000 });
   const startedOnScroll = context.waitForEvent('request', { predicate: request => request.url() === `${origin}/translate` });
@@ -211,6 +217,7 @@ try {
   await card.locator('.selection-translation').waitFor({ timeout: 2000 });
   assert.equal(await card.locator('.selection-translation').innerText(), '译文：slow translation.');
   await card.locator('.close').click();
+  await assertIdleOverlay();
   checks.push('scrolling moves the selection trigger and keeps a pending or completed translation card open');
 
   for (const [id, show, hide] of [
@@ -541,6 +548,7 @@ try {
   await page.locator('#password').focus(); await page.locator('#password').press('Control+a');
   await page.waitForTimeout(100);
   assert.equal(await page.locator(`${selector} .trigger-dot,${selector} .trigger-line`).count(), 0);
+  await assertIdleOverlay();
   checks.push('read-only lookup and password-field exclusion');
   await page.locator('#password').blur(); await open('#rich strong'); await card.locator('.selection-translation').waitFor();
   await replace.click();

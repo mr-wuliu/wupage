@@ -87,7 +87,7 @@ export class SelectionTranslationController {
     this.host.lang = t("interfaceLanguage");
     this.host.id = HOST_ID;
     this.host.setAttribute("popover", "manual");
-    this.host.style.cssText = "all:initial!important;display:block!important;position:fixed!important;inset:0!important;pointer-events:none!important;z-index:2147483646!important;";
+    this.host.style.cssText = "all:initial!important;display:none!important;position:fixed!important;inset:0!important;pointer-events:none!important;z-index:2147483646!important;";
     this.root = this.host.attachShadow({ mode: "open" });
     const style = document.createElement("style");
     style.textContent = SELECTION_TRANSLATION_STYLES;
@@ -348,6 +348,8 @@ export class SelectionTranslationController {
   }
 
   private setOverlayVisible(visible: boolean): void {
+    // Password managers can treat even a click-through, viewport-sized box as an obstruction.
+    this.host.style.setProperty("display", visible ? "block" : "none", "important");
     if (!this.host.showPopover || !this.host.isConnected) return;
     try {
       if (visible && !this.host.matches(":popover-open")) this.host.showPopover();
@@ -448,6 +450,7 @@ export class SelectionTranslationController {
     this.resetTranslation();
     this.triggers.replaceChildren();
     this.card.hidden = false;
+    this.setOverlayVisible(true);
     this.sourceActions.hidden = true;
     this.sourceError.textContent = "";
     this.word.removeAttribute("aria-invalid");

@@ -93,6 +93,18 @@ describe("selection through dictionary and vocabulary handlers", () => {
 });
 
 describe("selection dictionary UI", () => {
+  it("keeps the idle overlay out of layout even without native popovers", async () => {
+    const host = root().host;
+    Object.defineProperty(host, "showPopover", { value: undefined });
+    expect(getComputedStyle(host).display).toBe("none");
+    await show();
+    expect(getComputedStyle(host).display).toBe("block");
+    open();
+    expect(getComputedStyle(host).display).toBe("block");
+    document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
+    expect(getComputedStyle(host).display).toBe("none");
+  });
+
   it("keeps one pending card from the first lookup through a slow fallback translation", async () => {
     controller.update({ enabled: true, provider: "youdao", style: "dot", queryMode: "dictionary-first" });
     document.getElementById("first")!.textContent = "new vocabulary";
