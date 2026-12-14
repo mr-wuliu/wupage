@@ -434,7 +434,7 @@
     "message": "Underline"
   },
   "singleChineseCharactersAndTermsOfUpTo": {
-    "message": "Single Chinese characters and terms of up to eight characters use the Youdao Chinese dictionary for pinyin and definitions. Alphabetic words use the selected dictionary."
+    "message": "Youdao supports up to eight Chinese characters. If no dictionary or definition matches, the translation service uses your selected source and target languages."
   },
   "translatePagesAutomaticallyByLanguageOrSite": {
     "message": "Translate pages automatically by language or site."

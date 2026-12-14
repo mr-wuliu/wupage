@@ -434,7 +434,7 @@
     "message": "下划线"
   },
   "singleChineseCharactersAndTermsOfUpTo": {
-    "message": "中文单字和不超过 8 个汉字的词语使用有道汉语词典，显示拼音和释义；字母单词使用上方选择的词典。"
+    "message": "最多 8 个纯汉字可查有道词典。没有匹配的词典或释义时，按设置的源语言和目标语言翻译。"
   },
   "translatePagesAutomaticallyByLanguageOrSite": {
     "message": "按页面语言或站点规则自动开启翻译。"

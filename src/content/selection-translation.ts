@@ -1,6 +1,6 @@
 import { t } from "../shared/i18n";
 import { SETTINGS_KEY } from "../shared/defaults";
-import { DEFAULT_SELECTION_TRANSLATION, DICTIONARY_LABELS, MAX_SELECTION_TEXT_LENGTH, dictionaryProviderForQuery, dictionarySourceUrl,
+import { DEFAULT_SELECTION_TRANSLATION, DICTIONARY_LABELS, MAX_SELECTION_TEXT_LENGTH, dictionaryProviderForQuery, dictionarySourceUrl, dictionaryTarget,
   isChineseDictionaryQuery, isDictionarySelection, dictionaryHeadwordKey, normalizeSelectionText, normalizeSelectionTranslation,
   type DictionaryEntry, type DictionaryProvider, type SelectionTranslationSettings } from "../shared/dictionary";
 import type { ExtensionSettings, TranslateBatchRequest, TranslateBatchResponse } from "../shared/types";
@@ -26,6 +26,7 @@ type TranslationSettings = Pick<ExtensionSettings, "sourceLang" | "targetLang" |
 export interface SelectionTranslationContext {
   captureSelection(): SelectionSource | undefined;
   websiteUrl(): string | undefined;
+  getLanguages?(): Pick<TranslationSettings, "sourceLang" | "targetLang">;
   getSettings(): TranslationSettings | Promise<TranslationSettings>;
   translate(request: TranslateBatchRequest, source: SelectionSource, signal: AbortSignal): Promise<TranslateBatchResponse>;
 }
@@ -39,6 +40,7 @@ const webpageSelection: SelectionTranslationContext = {
 
 export class SelectionTranslationController {
   private settings: SelectionTranslationSettings;
+  private pageLanguages = { sourceLang: "auto", targetLang: "zh-CN" };
   private glossaryGroups?: GlossaryGroup[];
   private shortcutEnabled = normalizeShortcutEnabled(undefined);
   private localShortcuts = normalizeLocalShortcuts(undefined);
@@ -213,11 +215,13 @@ export class SelectionTranslationController {
     this.scheduleSelection();
   }
 
-  update(settings: SelectionTranslationSettings): void {
+  update(settings: SelectionTranslationSettings, targetLang = "zh-CN", sourceLang = "auto"): void {
     settings = normalizeSelectionTranslation(settings);
     const enabling = !this.settings.enabled && settings.enabled;
     if (this.settings.enabled !== settings.enabled || this.settings.style !== settings.style || this.settings.provider !== settings.provider
-      || this.settings.queryMode !== settings.queryMode) this.close();
+      || this.settings.queryMode !== settings.queryMode || this.pageLanguages.targetLang !== targetLang
+      || this.pageLanguages.sourceLang !== sourceLang) this.close();
+    this.pageLanguages = { sourceLang, targetLang };
     this.settings = settings;
     if (enabling) this.scheduleSelection();
   }
@@ -452,7 +456,8 @@ export class SelectionTranslationController {
     this.sourceError.textContent = "";
     this.word.removeAttribute("aria-invalid");
     this.body.hidden = false;
-    let translating = forceTranslation || this.usesTranslation(this.query);
+    const { sourceLang, targetLang } = this.languages;
+    let translating = forceTranslation || this.usesTranslation(this.query, provider);
     const glossaryTarget = this.glossaryTarget(this.query);
     const showGlossary = preferGlossary && glossaryTarget !== undefined;
     const pending = !translating && !showGlossary;
@@ -461,14 +466,14 @@ export class SelectionTranslationController {
     this.translationService.title = "";
     const chinese = isChineseDictionaryQuery(this.query);
     provider = dictionaryProviderForQuery(provider, this.query);
-    this.providerSelect.querySelector<HTMLOptionElement>('option[value="bing"]')!.disabled = chinese;
-    this.providerSelect.title = chinese ? t("chinesePinyinAndDefinitionsProvidedByYoudao") : "";
+    this.providerSelect.querySelector<HTMLOptionElement>('option[value="bing"]')!.disabled = chinese || !dictionaryTarget("bing", this.query, targetLang, sourceLang);
+    this.providerSelect.title = chinese && targetLang === "zh-CN" ? t("chinesePinyinAndDefinitionsProvidedByYoudao") : "";
     this.providerSelect.querySelector('option[value="glossary"]')?.remove();
     if (glossaryTarget !== undefined && !translating) this.providerSelect.append(new Option(t("glossary"), "glossary"));
     this.providerSelect.value = showGlossary && !translating ? "glossary" : provider;
     this.word.value = this.query;
     this.word.lang = chinese ? "zh-CN" : "";
-    this.source.href = dictionarySourceUrl(provider, this.query);
+    this.source.href = dictionarySourceUrl(provider, this.query, targetLang);
     this.source.textContent = t("viewIn", DICTIONARY_LABELS[provider]);
     this.body.textContent = translating ? t("translationInProgress") : "";
     this.body.setAttribute("aria-busy", "true");
@@ -487,12 +492,15 @@ export class SelectionTranslationController {
         return;
       }
       if (translating) { await this.translateSelection(version); return; }
-      const entry = await sendRuntimeRequest<DictionaryEntry>({ type: "LOOKUP_DICTIONARY", provider, query: this.query });
+      const entry = await sendRuntimeRequest<DictionaryEntry>({
+        type: "LOOKUP_DICTIONARY", provider, query: this.query,
+        ...(sourceLang === "auto" ? {} : { sourceLang }), ...(targetLang === "zh-CN" ? {} : { targetLang })
+      });
       if (!this.canRender(version)) return;
       const queryKey = dictionaryHeadwordKey(this.query);
       const matchesPhrase = !queryKey.includes(" ") || dictionaryHeadwordKey(entry.word) === queryKey;
       if (matchesPhrase && (entry.meanings.some(meaning => meaning.definition.trim())
-        || (chinese && entry.pronunciations.some(item => item.phonetic?.trim())))) this.renderEntry(entry, version);
+        || (chinese && targetLang === "zh-CN" && entry.pronunciations.some(item => item.phonetic?.trim())))) this.renderEntry(entry, version);
       else { translating = true; await this.translateSelection(version); }
     } catch (error) {
       if (version !== this.version || this.disposed) return;
@@ -628,8 +636,14 @@ export class SelectionTranslationController {
     return lookupGlossary(applicableGlossary(groups, this.context.websiteUrl()), query);
   }
 
-  private usesTranslation(query: string): boolean {
-    return !!this.selection && isEditorSelection(this.selection) || !isDictionarySelection(query, this.settings.queryMode);
+  private get languages() {
+    return this.context.getLanguages?.() ?? this.pageLanguages;
+  }
+
+  private usesTranslation(query: string, provider = this.settings.provider): boolean {
+    const { sourceLang, targetLang } = this.languages;
+    return !!this.selection && isEditorSelection(this.selection) || !isDictionarySelection(query, this.settings.queryMode)
+      || !dictionaryTarget(provider, query, targetLang, sourceLang);
   }
 
   private resetTranslation(): void {
@@ -862,7 +876,7 @@ export function initSelectionTranslation(context = webpageSelection, initialSett
   controller = active;
   let revision = 0;
   const apply = (settings: Partial<ExtensionSettings> | undefined) => {
-    active.update(normalizeSelectionTranslation(settings?.selectionTranslation));
+    active.update(normalizeSelectionTranslation(settings?.selectionTranslation), settings?.targetLang || "zh-CN", settings?.sourceLang || "auto");
     active.updateGlossary(settings?.glossaryGroups);
     active.updateShortcuts(settings?.shortcutEnabled, settings?.localShortcuts);
   };

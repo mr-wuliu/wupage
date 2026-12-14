@@ -428,6 +428,21 @@ try {
   await card.screenshot({ path: path.join(output, 'narrow-card.png') });
   checks.push('narrow viewport positioning');
   await page.keyboard.press('Escape');
+  const beforeMismatch = await worker.evaluate(() => globalThis.dictionaryCalls.length);
+  await open('#chinese');
+  await card.locator('.selection-translation').waitFor();
+  assert.deepEqual(translationCalls.at(-1), { texts: ['齉'], source: 'en', target: 'zh-CN' });
+  assert.equal(await worker.evaluate(() => globalThis.dictionaryCalls.length), beforeMismatch);
+  checks.push('explicit English source bypasses Chinese lookup and preserves the configured translation pair');
+  async function setSourceLanguage(sourceLang) {
+    await settings.evaluate(async source => {
+      const { data } = await chrome.runtime.sendMessage({ type: 'GET_SETTINGS' });
+      const saved = await chrome.runtime.sendMessage({ type: 'SAVE_SETTINGS', settings: { ...data, sourceLang: source } });
+      if (!saved.ok) throw new Error(saved.error);
+    }, sourceLang);
+    await card.waitFor({ state: 'hidden' });
+  }
+  await setSourceLanguage('auto');
   const translationsBeforeChinese = translationCalls.length;
   await page.locator('#chinese').scrollIntoViewIfNeeded(); await select('#chinese');
   const callsBeforeChinese = await worker.evaluate(() => globalThis.dictionaryCalls.length);
@@ -474,7 +489,7 @@ try {
   assert.equal(await card.locator('select').inputValue(), 'bing');
   assert.equal(await card.locator('option[value="bing"]').isDisabled(), false);
   checks.push('Chinese lookup preserves the default dictionary for the next alphabetic word');
-  await page.keyboard.press('Escape');
+  await setSourceLanguage('en');
   await open('#editable'); await card.locator('.selection-translation').waitFor();
   assert.equal(translationCalls.at(-1).texts[0], 'private note');
   assert.equal(await card.getByRole('button', { name: labels.replaceSelection }).isVisible(), true);
@@ -619,11 +634,17 @@ try {
   await setLookupMode('dictionary-first');
   await card.waitFor({ state: 'hidden' });
   await openPdfPhrase();
+  await card.locator('.selection-translation').waitFor();
+  assert.deepEqual(translationCalls.at(-1), { texts: ['the selected phrase'], source: 'en', target: 'fr' });
+  assert.equal(await worker.evaluate(() => globalThis.dictionaryCalls.length), lookupCount + 1);
+  await page.locator('#targetLang').selectOption('zh-CN');
+  await openPdfPhrase();
   await card.locator('.meanings').waitFor();
   assert.equal(await worker.evaluate(() => globalThis.dictionaryCalls.at(-1).q), 'the selected phrase');
-  assert.equal(translationCalls.length, pdfCalls + 1);
+  assert.equal(translationCalls.length, pdfCalls + 2);
   await setLookupMode('translation-first');
   await card.waitFor({ state: 'hidden' });
+  await page.locator('#targetLang').selectOption('fr');
   await pdfWord.dblclick();
   await pdfTrigger.click();
   await card.locator('.selection-translation').waitFor();
