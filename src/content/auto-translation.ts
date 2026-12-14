@@ -18,6 +18,8 @@ interface AutoTranslationDependencies {
 const OWNED = '.wupage-translation,.wupage-translation-pending,#wupage-floating-hitbox,#wupage-floating-menu,#wupage-debug-panel,#wupage-paragraph-highlight,[data-wupage-video],[data-wupage-video-style],[data-wupage-video-native]';
 
 export function initAutoTranslation(overrides: Partial<AutoTranslationDependencies> = {}): () => void {
+  // Site and language rules only address HTTP(S) URLs. Local files stay manual:
+  // opening a personal document must not start a paid translation on its own.
   if (typeof document === "undefined" || typeof window === "undefined" || window.top !== window
     || !/^https?:$/u.test(location.protocol) || !["text/html", "application/xhtml+xml"].includes(document.contentType)) return () => {};
   const deps: AutoTranslationDependencies = {

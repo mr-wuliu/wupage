@@ -18,7 +18,14 @@ import { initInputTranslation } from "./input-translation";
 const scope = globalThis as typeof globalThis & { __wupageFrameBootstrap?: boolean };
 const html = supportsHtmlContent();
 const visibility = html ? installFrameVisibilityBridge() : { ready: Promise.resolve() };
-if (window === window.top && html) initInputTranslation();
+if (window === window.top && html) {
+  // Input translation is part of the local file opt-in when the document is local.
+  if (location.protocol === "file:") {
+    void sendRuntimeRequest<ExtensionSettings>({ type: "GET_SETTINGS" })
+      .then(settings => { if (settings.localFileTranslationEnabled === true) initInputTranslation(); })
+      .catch(() => undefined);
+  } else initInputTranslation();
+}
 if (window !== window.top && html && !scope.__wupageFrameBootstrap) {
   scope.__wupageFrameBootstrap = true;
   initVideoDiscovery();

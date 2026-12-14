@@ -103,6 +103,7 @@ export function normalizeSettings(value: unknown): ExtensionSettings {
     ...(input.ocr !== undefined ? { ocr: normalizeOcrSettings(input.ocr) } : {}),
     statisticsEnabled: input.statisticsEnabled === true,
     contextMenuTranslationEnabled: input.contextMenuTranslationEnabled === true,
+    localFileTranslationEnabled: input.localFileTranslationEnabled === true,
     translationDisplayMode: isTranslationDisplayMode(input.translationDisplayMode)
       ? input.translationDisplayMode
       : DEFAULT_SETTINGS.translationDisplayMode

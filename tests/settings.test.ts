@@ -55,6 +55,12 @@ describe("normalizeSettings", () => {
     expect(normalizeSettings({ imageTranslationEnabled: "true" }).imageTranslationEnabled).toBe(false);
   });
 
+  it("keeps local file translation off until it is explicitly enabled", () => {
+    expect(normalizeSettings({}).localFileTranslationEnabled).toBe(false);
+    expect(normalizeSettings({ localFileTranslationEnabled: true }).localFileTranslationEnabled).toBe(true);
+    expect(normalizeSettings({ localFileTranslationEnabled: "true" }).localFileTranslationEnabled).toBe(false);
+  });
+
   it("keeps both image controls enabled for older settings and preserves independent preferences", () => {
     expect(normalizeSettings({ imageTranslationEnabled: true })).toMatchObject({
       imageTranslationContextMenuEnabled: true, imageTranslationFloatingEnabled: true

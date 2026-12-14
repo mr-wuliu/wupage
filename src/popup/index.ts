@@ -23,7 +23,7 @@ import { normalizeAppearance } from "../shared/appearance";
 import { applyPopupMenuLayout } from "../shared/popup-menu";
 import { paragraphClickHint } from "../shared/local-shortcuts";
 import { hasTouchInput, TOUCH_INPUT_QUERY } from "../shared/touch";
-import { isRestrictedContentUrl } from "../shared/content-access";
+import { isLocalFileUrl, isRestrictedContentUrl, isTranslatablePageUrl } from "../shared/content-access";
 
 await initializeInterfaceLanguage();
 localizeDocument(document);
@@ -166,20 +166,29 @@ async function init(): Promise<void> {
   activePageURL = activeTab?.url;
   updateAutoTranslationSiteButton();
   fileAccessHelp.hidden = Boolean(activeTab?.url);
-  const isWebPage = isSupportedPageUrl(activePageURL);
+  const isWebPage = isTranslatablePageUrl(activePageURL);
   const restrictedWebPage = isWebPage && isRestrictedContentUrl(activePageURL);
+  const localFilePage = isLocalFileUrl(activePageURL);
+  const localFileAllowed = !localFilePage || settings.localFileTranslationEnabled === true;
   activeTabIsPdf = !restrictedWebPage && isLikelyPdfUrl(activePageURL);
-  pageTranslationAvailable = activeTabIsPdf || (isWebPage && !restrictedWebPage);
+  pageTranslationAvailable = activeTabIsPdf || (isWebPage && !restrictedWebPage && localFileAllowed);
   if (pageTranslationAvailable && !activeTabIsPdf) {
     await loadParagraphMode();
     await loadTranslationState();
   } else if (!pageTranslationAvailable) {
     paragraphModeAvailable = false;
-    paragraphModeButton.title = t("paragraphModeIsUnavailableOnBrowserSettingsAnd");
-    pageToggleButton.title = t("popupSwitchToWebPage");
-    debugButton.title = t("switchToARegularWebPageToOpen");
-    if (restrictedWebPage) setStatus(t("popupRestrictedWebPage"));
-    else setStatus(activePageURL ? t("switchToAWebPageOrPdfTo") : t("couldNotReadTheCurrentPageAddressFor"));
+    if (localFilePage) {
+      paragraphModeButton.title = t("localFileTranslationIsOff");
+      pageToggleButton.title = t("localFileTranslationIsOff");
+      debugButton.title = t("localFileTranslationIsOff");
+      setStatus(t("localFileTranslationIsOff"));
+    } else {
+      paragraphModeButton.title = t("paragraphModeIsUnavailableOnBrowserSettingsAnd");
+      pageToggleButton.title = t("popupSwitchToWebPage");
+      debugButton.title = t("switchToARegularWebPageToOpen");
+      if (restrictedWebPage) setStatus(t("popupRestrictedWebPage"));
+      else setStatus(activePageURL ? t("switchToAWebPageOrPdfTo") : t("couldNotReadTheCurrentPageAddressFor"));
+    }
   }
   if (activeTabIsPdf) {
     paragraphModeAvailable = false;
@@ -432,16 +441,6 @@ async function openPdfTranslator(): Promise<void> {
   }
   await chrome.tabs.create({ url: pageUrl.toString() });
   window.close();
-}
-
-function isSupportedPageUrl(value: string | undefined): boolean {
-  if (!value) return false;
-  try {
-    const url = new URL(value);
-    return url.protocol === "http:" || url.protocol === "https:";
-  } catch {
-    return false;
-  }
 }
 
 function setPageToggleBusy(value: boolean, cancellable = false): void {

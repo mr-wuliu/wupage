@@ -54,7 +54,7 @@ describe("single page context menu", () => {
     for (const [id, properties] of vi.mocked(chrome.contextMenus.update).mock.calls) {
       expect(id).toBe(PAGE_MENU_ID);
       expect(properties).toEqual({ title: "全文翻译", contexts: ["page"],
-        documentUrlPatterns: ["http://*/*", "https://*/*"], visible: true });
+        documentUrlPatterns: ["http://*/*", "https://*/*", "file:///*"], visible: true });
     }
     stored.contextMenuTranslationEnabled = false;
     changed({ [SETTINGS_KEY]: { newValue: stored } }, "local");
@@ -122,6 +122,19 @@ describe("single page context menu", () => {
     updated(42, { status: "loading" }, tab);
     await vi.waitFor(() => expect(title()).toBe("全文翻译"));
     expect(chrome.tabs.create).not.toHaveBeenCalled();
+  });
+
+  it("hides the entry and ignores clicks on local files until they are enabled", async () => {
+    vi.mocked(chrome.tabs.query).mockResolvedValueOnce([{ id: activeTab, url: "file:///C:/notes/page.html" }] as never);
+    await initialize();
+    await vi.waitFor(() => expect(vi.mocked(chrome.contextMenus.update).mock.calls.at(-1)?.[1].visible).toBe(false));
+    vi.mocked(chrome.tabs.sendMessage).mockClear();
+    await handlePageMenuClick(info, { id: 42, active: true, url: "file:///C:/notes/page.html" } as chrome.tabs.Tab);
+    expect(chrome.tabs.sendMessage).not.toHaveBeenCalled();
+    stored.localFileTranslationEnabled = true;
+    await handlePageMenuClick(info, { id: 42, active: true, url: "file:///C:/notes/page.html" } as chrome.tabs.Tab);
+    expect(chrome.tabs.sendMessage).toHaveBeenCalledWith(42,
+      { type: "EXECUTE_TRANSLATION_SHORTCUT", command: "toggle-page-translation" }, { frameId: 0 });
   });
 
   it("dispatches a live page toggle to the top frame for either displayed state", async () => {

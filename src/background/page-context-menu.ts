@@ -14,6 +14,7 @@ export function initPageContextMenu(): void {
   });
   let enabled = false;
   let translated = false;
+  let pageAllowed = true;
   let revision = 0;
   let settingsRevision = 0;
   // Old persistent items must be removed before the new entry appears.
@@ -27,7 +28,7 @@ export function initPageContextMenu(): void {
         title: translated ? t("restoreOriginal") : t("translateFullPage"),
         // 'page' also covers ordinary text in frames. Adding 'frame', 'link' or
         // 'selection' can overlap the image entry and recreate Chrome's submenu.
-        contexts: ["page"], documentUrlPatterns: ["http://*/*", "https://*/*"], visible: enabled
+        contexts: ["page"], documentUrlPatterns: ["http://*/*", "https://*/*", "file:///*"], visible: enabled && pageAllowed
       });
     });
     return updates;
@@ -35,8 +36,12 @@ export function initPageContextMenu(): void {
   refreshActivePage = async () => {
     const current = ++revision;
     let next = false;
+    let allowedHere = true;
     try {
       const [tab] = await chrome.tabs.query({ active: true, lastFocusedWindow: true });
+      if (tab?.url && /^file:/iu.test(tab.url)) {
+        allowedHere = (await getSettings()).localFileTranslationEnabled === true;
+      }
       if (tab?.id !== undefined) {
         const response = await chrome.tabs.sendMessage(tab.id, { type: "GET_TRANSLATION_STATE" } satisfies RuntimeRequest,
           { frameId: 0 }) as RuntimeResponse | undefined;
@@ -45,6 +50,7 @@ export function initPageContextMenu(): void {
     } catch { /* New, restricted and stale pages have no content listener. */ }
     if (current !== revision) return;
     translated = next;
+    pageAllowed = allowedHere;
     await sync();
   };
   const refresh = () => { void refreshActivePage().catch(reportError); };
@@ -93,7 +99,10 @@ function upsertMenu(properties: chrome.contextMenus.CreateProperties): Promise<v
 
 export async function handlePageMenuClick(info: chrome.contextMenus.OnClickData, tab?: chrome.tabs.Tab): Promise<void> {
   if (info.menuItemId !== PAGE_MENU_ID || tab?.id === undefined) return;
-  if (!(await getSettings()).contextMenuTranslationEnabled) return;
+  const settings = await getSettings();
+  if (!settings.contextMenuTranslationEnabled) return;
+  // A stale menu can outlive a settings change; local pages stay inert while off.
+  if (tab.url && /^file:/iu.test(tab.url) && settings.localFileTranslationEnabled !== true) return;
   try {
     // The content action rechecks live state, including pending translations.
     // Always target the whole page, even if the menu was opened inside a frame.
