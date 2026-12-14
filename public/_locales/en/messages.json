@@ -891,9 +891,9 @@
   "openAnotherDocument": {
     "message": "Open another document"
   },
-  "downloadTranslation": {
-    "message": "Download translation"
-  },
+  "pdfDownload": { "message": "Download" },
+  "pdfBilingual": { "message": "Bilingual" },
+  "pdfBilingualLayout": { "message": "Original on the left, translation on the right" },
   "installFontsForPdfExport": {
     "message": "Install fonts for PDF export"
   },
@@ -3751,7 +3751,7 @@
     "message": "Some translated text does not fit at a readable size. Resize its block or edit the text before downloading."
   },
   "translatedPdfReadyWithFontFallback": {
-    "message": "Translated PDF ready: $ARG1$. Missing font characters required $ARG2$ pages to be saved as images. Their content is preserved, but search may be incomplete on those pages.",
+    "message": "PDF ready: $ARG1$. Missing font characters required translations on $ARG2$ pages to be saved as images. Their content is preserved, but search may be incomplete on those pages.",
     "placeholders": {
       "arg1": { "content": "$1" },
       "arg2": { "content": "$2" }
@@ -4178,7 +4178,7 @@
     "message": "Choose export format…"
   },
   "untranslatedPagesChooseDownloadTranslationAgainToRetry": {
-    "message": "Untranslated pages: $ARG1$. Choose Download translation again to retry.",
+    "message": "Untranslated pages: $ARG1$. Select a download option again to retry.",
     "placeholders": {
       "arg1": {
         "content": "$1"
@@ -4189,7 +4189,7 @@
     "message": "Generating…"
   },
   "generatingTranslatedPdfPageOf": {
-    "message": "Generating translated PDF: page $ARG1$ of $ARG2$…",
+    "message": "Generating PDF: page $ARG1$ of $ARG2$…",
     "placeholders": {
       "arg1": {
         "content": "$1"
@@ -4200,7 +4200,7 @@
     }
   },
   "translatedPdfReady": {
-    "message": "Translated PDF ready: $ARG1$",
+    "message": "PDF ready: $ARG1$",
     "placeholders": {
       "arg1": {
         "content": "$1"

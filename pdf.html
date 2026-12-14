@@ -40,7 +40,16 @@
           </label>
           <button id="pdfFindToggle" type="button" class="ghost-button" hidden aria-controls="pdfFindBar" aria-expanded="false" aria-keyshortcuts="Control+f Meta+f" data-i18n="pdfFind" data-i18n-title="pdfFindShortcut">查找</button>
           <button id="replaceDocument" type="button" class="ghost-button" hidden data-i18n="openAnotherDocument">打开新文档</button>
-          <button id="downloadDocument" type="button" class="ghost-button" hidden disabled data-i18n="downloadTranslation">下载译文</button>
+          <div class="pdf-download" hidden>
+            <button id="downloadDocument" type="button" class="ghost-button" disabled aria-haspopup="menu" aria-controls="pdfDownloadMenu" aria-expanded="false" data-i18n="pdfDownload">下载</button>
+            <div id="pdfDownloadMenu" role="menu" aria-labelledby="downloadDocument" hidden>
+              <button id="downloadTranslated" type="button" role="menuitem" tabindex="-1" data-i18n="translationOnly">仅译文</button>
+              <button id="downloadBilingual" type="button" role="menuitem" tabindex="-1">
+                <span data-i18n="pdfBilingual">双语对照</span>
+                <small data-i18n="pdfBilingualLayout">左侧原文，右侧译文</small>
+              </button>
+            </div>
+          </div>
           <button id="pdfFontAction" type="button" class="pdf-font-action" hidden aria-label="安装 PDF 导出完整字体包" title="安装 PDF 导出完整字体包" data-i18n-aria-label="installFontsForPdfExport" data-i18n-title="installFontsForPdfExport"><span data-wupage-icon="wrench" aria-hidden="true"></span></button>
           <button id="translateDocument" type="button" class="primary-button" disabled>
               <span data-i18n="translateNearbyPages">翻译附近页面</span>

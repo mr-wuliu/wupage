@@ -413,6 +413,7 @@ describe("PDF source opening", () => {
       const download = document.querySelector<HTMLButtonElement>("#downloadDocument")!;
       await vi.waitFor(() => expect(download.disabled).toBe(false));
       download.click();
+      document.getElementById("downloadTranslated")!.click();
     }
     await vi.waitFor(() => expect(requests()).toEqual(["Page 1 contents."]));
     const originals = [...document.querySelectorAll(".original-panel canvas")];

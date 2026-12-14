@@ -3,19 +3,30 @@ import { paintFormulaText } from "./math-rendering";
 import type { PdfTextBlock } from "./model";
 import type { PdfExportScene, PdfExportText } from "./vector-export";
 import { validateTranslationLayout } from "./layout-quality";
-import type { PDFPage } from "pdf-lib";
+import type { PDFDocument, PDFPage } from "pdf-lib";
 
+export type PdfExportLayout = "translated" | "bilingual";
+type RasterPdfImage = { imageBytes: Uint8Array } | { loadImage: () => Promise<Uint8Array> };
 export type RasterPdfPage = {
   width: number;
   height: number;
   format: "jpeg" | "png";
   scene?: PdfExportScene;
-} & ({ imageBytes: Uint8Array } | { loadImage: () => Promise<Uint8Array> });
+  /** When present, place the matching original to the left of the translation. */
+  original?: RasterPdfImage;
+} & RasterPdfImage;
 
-export async function drawRasterPdfPage(page: PDFPage, source: RasterPdfPage): Promise<void> {
-  const bytes = "imageBytes" in source ? source.imageBytes : await source.loadImage();
+export function addExportPage(document: PDFDocument, source: RasterPdfPage) {
+  const translationX = source.original ? source.width : 0;
+  const page = document.addPage([translationX + source.width, source.height]);
+  return { page, translationX };
+}
+
+export async function drawRasterPdfPage(page: PDFPage, source: RasterPdfPage, x: number, data: RasterPdfImage = source) {
+  const bytes = "imageBytes" in data ? data.imageBytes : await data.loadImage();
   const image = source.format === "png" ? await page.doc.embedPng(bytes) : await page.doc.embedJpg(bytes);
-  page.drawImage(image, { x: 0, y: 0, width: source.width, height: source.height });
+  page.drawImage(image, { x, y: 0, width: source.width, height: source.height });
+  return image;
 }
 
 export async function buildRasterPdf(
@@ -36,8 +47,9 @@ export async function buildRasterPdf(
   document.setProducer("WuPage PDF Translator");
 
   for await (const source of pages) {
-    const page = document.addPage([source.width, source.height]);
-    await drawRasterPdfPage(page, source);
+    const { page, translationX } = addExportPage(document, source);
+    if (source.original) await drawRasterPdfPage(page, source, 0, source.original);
+    await drawRasterPdfPage(page, source, translationX);
   }
   if (!document.getPageCount()) throw new Error(t("noPdfPagesToExport"));
   return document.save({ useObjectStreams: true });
@@ -218,12 +230,12 @@ export async function canvasToJpegBytes(
   return new Uint8Array(await blob.arrayBuffer());
 }
 
-export function translatedPdfFileName(sourceName: string): string {
+export function translatedPdfFileName(sourceName: string, layout: PdfExportLayout = "translated"): string {
   const base = sourceName
     .replace(/\.pdf$/iu, "")
     .replace(/[<>:"/\\|?*\u0000-\u001f]/gu, "_")
     .trim();
-  return `${base || "document"}-translated.pdf`;
+  return `${base || "document"}-${layout}.pdf`;
 }
 
 export function downloadPdfBytes(bytes: Uint8Array, fileName: string): void {

@@ -1,10 +1,11 @@
 import { PDFDocument, PDFName, PDFRawStream, PDFContentStream, PDFDict, PDFArray, PDFRef, PDFNumber, PDFString, PDFHexString,
+  PDFObjectCopier, PDFPageEmbedder, PDFEmbeddedPage,
   decodePDFRawStream, beginText, endText, setFontAndSize, setTextMatrix, showText,
   setTextRenderingMode, TextRenderingMode, setFillingRgbColor, setStrokingRgbColor,
   setLineWidth, pushGraphicsState, popGraphicsState, type PDFPage, type PDFFont } from "pdf-lib";
 import { removePdfText } from "./content-stream";
 import { pdfExportFontkit } from "./export-font";
-import { drawRasterPdfPage, type RasterPdfPage } from "./export";
+import { addExportPage, drawRasterPdfPage, type RasterPdfPage } from "./export";
 import { t } from "../shared/i18n";
 
 export interface PdfExportText {
@@ -45,18 +46,32 @@ export async function buildSearchablePdf(pages: Iterable<RasterPdfPage> | AsyncI
   const fontFallbackPages: number[] = [];
   const original = sourceBytes ? await PDFDocument.load(sourceBytes) : undefined;
   const graphics = sourceBytes ? await PDFDocument.load(sourceBytes) : undefined;
+  const originalCopier = original && PDFObjectCopier.for(original.context, output.context);
+  const graphicsCopier = graphics && PDFObjectCopier.for(graphics.context, output.context);
   const optionalLayers = graphics?.catalog.has(PDFName.of("OCProperties"));
   const rewritten = new Map<PDFRawStream, PDFRef>();
   for await (const source of pages) {
     const index = output.getPageCount(), scene = source.scene;
-    if (scene?.unchanged && original) {
+    if (scene?.unchanged && original && !source.original) {
       const [page] = await output.copyPages(original, [index]);
       output.addPage(page);
       continue;
     }
-    const page = output.addPage([source.width, source.height]);
+    const { page, translationX } = addExportPage(output, source);
     const originalPage = original?.getPage(index);
-    if (originalPage && scene) copyExternalLinks(originalPage, page, scene.transform);
+    if (originalPage && scene) copyExternalLinks(originalPage, page, scene.transform, source.width, translationX);
+    if (source.original) {
+      const embedded = originalPage && originalCopier && scene && !optionalLayers
+        ? await embedPanel(output, originalPage, originalCopier, scene.transform, source.height) : undefined;
+      if (embedded) {
+        page.drawPage(embedded, { x: 0, y: 0 });
+        if (scene?.unchanged) page.drawPage(embedded, { x: translationX, y: 0 });
+      } else {
+        const image = await drawRasterPdfPage(page, source, 0, source.original);
+        if (scene?.unchanged) page.drawImage(image, { x: translationX, y: 0, width: source.width, height: source.height });
+      }
+      if (scene?.unchanged) continue;
+    }
     if (scene?.text.length) supported ??= new Set(pdfExportFontkit.create(fontBytes).characterSet);
     const supportedText = (text: string): boolean => [...text].every(character => supported?.has(character.codePointAt(0)!));
     // A valid font file need not cover the target script or punctuation.
@@ -65,22 +80,21 @@ export async function buildSearchablePdf(pages: Iterable<RasterPdfPage> | AsyncI
     const fontFallback = Boolean(scene?.text.some(run => !run.invisible && !supportedText(run.text)));
     if (fontFallback) fontFallbackPages.push(index + 1);
     let vector = false;
-    if (graphics && scene && !optionalLayers && !fontFallback) {
+    if (graphics && graphicsCopier && scene && !optionalLayers && !fontFallback) {
       const sourcePage = graphics.getPage(index);
       if (stripPageText(sourcePage, rewritten)) {
-        const crop = sourcePage.getCropBox(), v = scene.transform;
-        const embedded = await output.embedPage(sourcePage,
-          { left: crop.x, bottom: crop.y, right: crop.x + crop.width, top: crop.y + crop.height },
-          v.length === 6 ? [v[0], -v[1], v[2], -v[3], v[4], source.height - v[5]] : undefined);
-        page.drawPage(embedded, { x: 0, y: 0, xScale: 1, yScale: 1 });
-        vector = true;
+        const embedded = await embedPanel(output, sourcePage, graphicsCopier, scene.transform, source.height);
+        if (embedded) {
+          page.drawPage(embedded, { x: translationX, y: 0 });
+          vector = true;
+        }
       }
     }
-    if (!vector) await drawRasterPdfPage(page, source);
+    if (!vector) await drawRasterPdfPage(page, source, translationX);
     if (!scene) continue;
     if (vector) for (const image of scene.images) {
       const embedded = await output.embedPng(image.bytes);
-      page.drawImage(embedded, { x: image.x, y: source.height - image.y - image.height, width: image.width, height: image.height });
+      page.drawImage(embedded, { x: translationX + image.x, y: source.height - image.y - image.height, width: image.width, height: image.height });
     }
     const encodable = scene.text.filter(run => run.text && Number.isFinite(run.x + run.y + run.width + run.size)
       && run.size > 0 && supportedText(run.text));
@@ -97,7 +111,7 @@ export async function buildSearchablePdf(pages: Iterable<RasterPdfPage> | AsyncI
         : run.bold ? TextRenderingMode.FillAndOutline : TextRenderingMode.Fill),
       setLineWidth(run.size * 0.018), setFillingRgbColor(r, g, b), setStrokingRgbColor(r, g, b),
       setFontAndSize(fontName, run.size),
-      setTextMatrix(natural > 0 ? run.width / natural : 1, 0, 0, 1, run.x, source.height - run.y), showText(encoded));
+      setTextMatrix(natural > 0 ? run.width / natural : 1, 0, 0, 1, translationX + run.x, source.height - run.y), showText(encoded));
     }
     page.pushOperators(endText(), popGraphicsState());
   }
@@ -107,12 +121,30 @@ export async function buildSearchablePdf(pages: Iterable<RasterPdfPage> | AsyncI
   return bytes;
 }
 
-function copyExternalLinks(source: PDFPage, target: PDFPage, transform: number[]): void {
+// Share fonts and images across pages, but keep the untouched source resources
+// separate from those rewritten for the translation. Embed while the preview
+// is still available so an unsupported stream can fall back to that canvas.
+async function embedPanel(output: PDFDocument, source: PDFPage, copier: PDFObjectCopier, v: number[], height: number) {
+  try {
+    if (!source.node.Contents()) return;
+    const crop = source.getCropBox();
+    const node = source.node.clone();
+    node.delete(PDFName.Annots);
+    const embedder = await PDFPageEmbedder.for(copier.copy(node),
+      { left: crop.x, bottom: crop.y, right: crop.x + crop.width, top: crop.y + crop.height },
+      v.length === 6 ? [v[0], -v[1], v[2], -v[3], v[4], height - v[5]] : undefined);
+    const embedded = PDFEmbeddedPage.of(output.context.nextRef(), output, embedder);
+    await embedded.embed();
+    return embedded;
+  } catch { return undefined; }
+}
+
+function copyExternalLinks(source: PDFPage, target: PDFPage, transform: number[], width: number, translationX: number): void {
   if (transform.length !== 6 || !transform.every(Number.isFinite)) return;
   const annotations = source.node.lookup(PDFName.of("Annots"));
   if (!(annotations instanceof PDFArray)) return;
   const [a, b, c, d, e, f] = transform;
-  const { width, height } = target.getSize();
+  const height = target.getHeight();
   for (let i = 0; i < annotations.size(); i++) {
     const entry = annotations.lookup(i);
     if (!(entry instanceof PDFDict) || entry.get(PDFName.of("Subtype")) !== PDFName.of("Link")) continue;
@@ -139,8 +171,8 @@ function copyExternalLinks(source: PDFPage, target: PDFPage, transform: number[]
     // URI actions use URL bytes. A UTF-16 text string is not a usable URI in PDF readers.
     const uri = PDFHexString.of(Array.from(new TextEncoder().encode(address.href),
       byte => byte.toString(16).padStart(2, "0")).join(""));
-    target.node.addAnnot(context.register(context.obj({
-      Type: "Annot", Subtype: "Link", Rect: bounds, Border: [0, 0, 0],
+    for (const x of translationX ? [0, translationX] : [0]) target.node.addAnnot(context.register(context.obj({
+      Type: "Annot", Subtype: "Link", Rect: [bounds[0] + x, bounds[1], bounds[2] + x, bounds[3]], Border: [0, 0, 0],
       A: { Type: "Action", S: "URI", URI: uri }
     })));
   }

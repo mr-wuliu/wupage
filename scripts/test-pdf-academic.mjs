@@ -21,6 +21,9 @@ const expansion=Number(process.argv.find(arg=>arg.startsWith('--expansion='))?.s
 assert.ok(expansion>=0.1&&expansion<=2,'Invalid translation expansion');
 await fs.mkdir(output, { recursive: true });
 const checks = [], requests = [];
+const openDownload = 'document.querySelector("#downloadDocument").click();';
+const downloadTranslated = openDownload + 'document.querySelector("#downloadTranslated").click();';
+const downloadBilingual = openDownload + 'document.querySelector("#downloadBilingual").click();';
 const fontPin = JSON.parse(await fs.readFile(path.join(root,'public/pdf-fonts/font-metadata.json'),'utf8')).font;
 const fontBytes = await fs.readFile(process.env.PDF_FONT_FIXTURE || path.join(root,'tests/fixtures/pdf-export-font.otf'));
 let fontRequests = 0;
@@ -245,7 +248,7 @@ try{
     assert.ok(page.warning,'reader must explain unsafe layout on page '+page.page);
    }
    const before=requests.length;
-   await browser.evaluate('document.querySelector("#downloadDocument").click();');
+   await browser.evaluate(downloadTranslated);
    await wait(()=>browser.evaluate('return {status:document.querySelector("#statusToast").textContent,disabled:document.querySelector("#downloadDocument").disabled};'),
     value=>!value.disabled&&value.status.includes('超出可读排版范围'),document.id+' unsafe export is blocked');
    assert.equal(requests.length,before,'rejecting unsafe export does not retranslate successful paragraphs');
@@ -323,7 +326,14 @@ try{
   const start=requests.length;
   if(document.id==='fixture'){
    assert.equal(fontRequests,0,'reading and translation never download fonts');
-   await browser.evaluate('document.querySelector("#downloadDocument").click();');
+   await browser.evaluate(openDownload);
+   assert.equal(await browser.evaluate('return document.activeElement.id;'),'downloadTranslated');
+   await browser.press('ArrowDown');
+   assert.equal(await browser.evaluate('return document.activeElement.id;'),'downloadBilingual');
+   await browser.capture('download-menu.png');
+   await browser.press('Escape');
+   assert.equal(await browser.evaluate('return document.querySelector("#pdfDownloadMenu").hidden;'),true);
+   await browser.evaluate(downloadTranslated);
    await wait(()=>browser.evaluate('return document.querySelector("#pdfFontDialog").open;'),Boolean,'font choice dialog');
    await browser.capture('font-choice.png');
    if(process.env.PDF_FONT_PROMPT_INSTALL==='1'){
@@ -337,6 +347,12 @@ try{
    assert.equal((await(await basicPdf.getPage(1)).getTextContent()).items.length,0,'basic export remains image-only');
    await renderWatermarkExport(basicPdf,'watermark-basic-export.png');
    await basicLoading.destroy();assert.equal(fontRequests,0,'basic export needs no font download');
+   const basicPair=path.join(output,'fixture-basic-bilingual.pdf');
+   await browser.download(downloadBilingual,basicPair);
+   const raster=await PDFDocument.load(await fs.readFile(basicPair));
+   assert.equal(raster.getPageCount(),pages);
+   assert.deepEqual(raster.getPage(0).getSize(),{width:1200,height:800});
+   assert.deepEqual(raster.getPage(3).getSize(),{width:1600,height:600});
    await browser.evaluate('document.querySelector("#pdfFontAction").click();');
    await wait(()=>browser.evaluate('return document.querySelector("#pdfFontDialog").open;'),Boolean,'font installer');
    await browser.capture('font-installer.png');
@@ -346,7 +362,7 @@ try{
    }
   }
   const destination=path.join(output,document.id+'-translated.pdf');
-  await browser.download('document.querySelector("#downloadDocument").click();',destination);
+  await browser.download(downloadTranslated,destination);
   assert.equal(requests.length,start,'export reuses completed translations');
   assert.equal(fontRequests,1,'subsequent export reuses the installed font');
   const loading=getDocument({data:new Uint8Array(await fs.readFile(destination))}),pdf=await loading.promise;
@@ -366,6 +382,19 @@ try{
    assert.ok(texts[1].includes('Jones K. Further observations.'));
    assert.ok(texts[1].includes('附录'));
    await renderWatermarkExport(pdf,'watermark-export.png');
+   const pair=path.join(output,'fixture-bilingual.pdf');
+   await browser.download(downloadBilingual,pair);
+   assert.equal(requests.length,start,'switching layouts reuses completed translations');
+   assert.equal(fontRequests,1,'both layouts reuse the same font');
+   const paired=getDocument({data:new Uint8Array(await fs.readFile(pair))}),bilingual=await paired.promise;
+   try{
+    assert.equal(bilingual.numPages,pages);
+    const items=(await(await bilingual.getPage(2)).getTextContent()).items.filter(item=>item.str);
+    assert.ok(items.some(item=>item.str.includes('Appendix')&&item.transform[4]<600),'original on the left');
+    assert.ok(items.some(item=>item.str.includes('附录')&&item.transform[4]>=600),'translation on the right');
+    const cropped=await bilingual.getPage(3);
+    assert.deepEqual((await cropped.getAnnotations()).map(link=>link.rect),[[0,533,120,557],[500,533,620,557]]);
+   }finally{await paired.destroy();}
   }else if(document.id==='paper'){
    assert.ok(texts[8].includes('Krittanawong'),'mixed bibliography remains searchable');
    assert.ok(texts[9].includes('Halpern'),'bibliography continuation retains original text');
