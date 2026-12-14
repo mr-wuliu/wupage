@@ -171,6 +171,46 @@ select:focus-visible,
   gap: 8px;
 }
 
+.pdf-download { position: relative; }
+#downloadDocument { white-space: nowrap; }
+#downloadDocument:not(.is-loading)::after {
+  content: "";
+  display: inline-block;
+  width: 11px;
+  height: 11px;
+  margin-left: 8px;
+  background: var(--wp-select-arrow) center / contain no-repeat;
+}
+#downloadDocument[aria-expanded="true"] { color: #b7e4cd; background: #41544f; }
+#downloadDocument[aria-expanded="true"]::after { transform: rotate(180deg); }
+#pdfDownloadMenu {
+  position: absolute;
+  z-index: 1;
+  right: 0;
+  top: calc(100% + 8px);
+  width: max-content;
+  padding: 5px;
+  border: 1px solid #c7d4cd;
+  border-radius: 12px;
+  background: #f8faf8;
+  box-shadow: 0 8px 26px #122c2433;
+}
+#pdfDownloadMenu button {
+  display: grid;
+  gap: 3px;
+  width: 100%;
+  padding: 10px 14px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: #203c33;
+  text-align: left;
+  font-size: 14px;
+  font-weight: 600;
+}
+#pdfDownloadMenu button:hover, #pdfDownloadMenu button:focus-visible { background: #deebe5; }
+#pdfDownloadMenu small { color: #49635a; font-size: 12px; font-weight: 400; }
+
 .pdf-find {
   position: absolute;
   top: calc(100% + 10px);

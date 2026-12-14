@@ -1,10 +1,11 @@
 import { readFile } from "node:fs/promises";
+import { createCanvas } from "@napi-rs/canvas";
 import fontkit from "@pdf-lib/fontkit";
 import { describe, expect, it, vi } from "vitest";
 import { PDFDocument, StandardFonts, PDFName, PDFRawStream, PDFDict, PDFString, degrees, decodePDFRawStream } from "pdf-lib";
 import { removePdfText } from "../src/pdf/content-stream";
 import { buildSearchablePdf } from "../src/pdf/vector-export";
-import type { RasterPdfPage } from "../src/pdf/export";
+import { buildRasterPdf, type RasterPdfPage } from "../src/pdf/export";
 
 // fontkit reads OpenType containers rather than standalone PDF CFF streams.
 // Reuse the fixture's container, pointing only its CFF record at the exported
@@ -23,6 +24,81 @@ function fontWithCff(container: Uint8Array, cff: Uint8Array) {
   }
   throw new Error("Missing CFF table in the test font");
 }
+
+describe("bilingual PDF export", () => {
+  it.each([false, true])("renders both panels in order when using images (font fallback: %s)", async searchable => {
+    const sample = (color: string) => {
+      const canvas = createCanvas(2, 2), context = canvas.getContext("2d");
+      context.fillStyle = color;
+      context.fillRect(0, 0, 2, 2);
+      return new Uint8Array(canvas.toBuffer("image/png"));
+    };
+    const font = searchable ? new Uint8Array(await readFile("tests/fixtures/pdf-export-font.otf")) : undefined;
+    const fallback = vi.fn();
+    const bytes = await buildRasterPdf([{
+      width: 50, height: 80, format: "png", imageBytes: sample("blue"), original: { imageBytes: sample("red") },
+      scene: { unchanged: false, transform: [1, 0, 0, -1, 0, 80], images: [],
+        text: [{ text: "。", x: 10, y: 20, width: 12, size: 12, color: [0, 0, 0] }] }
+    }], "Bilingual", undefined, font, fallback);
+    if (searchable) expect(fallback).toHaveBeenCalledWith([1]);
+    const { getDocument } = await import("pdfjs-dist/legacy/build/pdf.mjs");
+    const output = getDocument({ data: bytes });
+    try {
+      const page = await (await output.promise).getPage(1);
+      expect(page.view).toEqual([0, 0, 100, 80]);
+      const canvas = createCanvas(100, 80);
+      await page.render({ canvas: canvas as unknown as HTMLCanvasElement, viewport: page.getViewport({ scale: 1 }) }).promise;
+      const pixel = (x: number) => Array.from(canvas.getContext("2d").getImageData(x, 40, 1, 1).data);
+      expect(pixel(25)).toEqual([255, 0, 0, 255]);
+      expect(pixel(75)).toEqual([0, 0, 255, 255]);
+    } finally { await output.destroy(); }
+  });
+
+  it.each([0, 90])("keeps the original and translation searchable in their own halves at %i degrees", async rotation => {
+    const source = await PDFDocument.create();
+    const page = source.addPage([400, 500]);
+    page.setCropBox(40, 60, 200, 300);
+    page.setRotation(degrees(rotation));
+    page.drawText("Source", { x: 70, y: 120, size: 12, rotate: degrees(rotation) });
+    page.node.addAnnot(source.context.register(source.context.obj({
+      Type: "Annot", Subtype: "Link", Rect: [30, 90, 80, 110],
+      A: { S: "URI", URI: PDFString.of("https://example.invalid/") }
+    })));
+    source.addPage([100, 200]).drawText("42", { x: 10, y: 30, size: 10 });
+    const original = await source.save();
+    const { getDocument } = await import("pdfjs-dist/legacy/build/pdf.mjs");
+    const input = getDocument({ data: original.slice() });
+    const { width, height, transform } = (await (await input.promise).getPage(1)).getViewport({ scale: 1 });
+    await input.destroy();
+    const loadImage = vi.fn(async () => { throw new Error("Expected vector content"); });
+    const font = new Uint8Array(await readFile("tests/fixtures/pdf-export-font.otf"));
+    const bytes = await buildSearchablePdf([
+      { width, height, format: "png", loadImage, original: { loadImage }, scene: {
+        unchanged: false, transform: Array.from(transform), images: [],
+        text: [{ text: "译文", x: 20, y: 80, width: 30, size: 14, color: [0, 0, 0] }]
+      } },
+      { width: 100, height: 200, format: "png", loadImage, original: { loadImage },
+        scene: { unchanged: true, transform: [1, 0, 0, -1, 0, 200], text: [], images: [] } }
+    ], "Bilingual", original, font);
+    const output = getDocument({ data: bytes });
+    try {
+      const pdf = await output.promise;
+      expect(pdf.numPages).toBe(2);
+      const first = await pdf.getPage(1);
+      expect(first.view).toEqual([0, 0, width * 2, height]);
+      const text = (await first.getTextContent()).items.flatMap(item =>
+        "str" in item && item.str ? [[item.str, item.transform[4], item.transform[5]]] : []);
+      expect(text).toEqual([["Source", rotation ? 60 : 30, rotation ? 170 : 60], ["译文", width + 20, height - 80]]);
+      const left = rotation ? [30, 160, 50, 200] : [0, 30, 40, 50];
+      expect((await first.getAnnotations()).map(link => link.rect)).toEqual([left, [left[0] + width, left[1], left[2] + width, left[3]]]);
+      const unchanged = await pdf.getPage(2);
+      expect(unchanged.view).toEqual([0, 0, 200, 200]);
+      expect((await unchanged.getTextContent()).items.flatMap(item =>
+        "str" in item && item.str === "42" ? [item.transform[4]] : [])).toEqual([10, 110]);
+      expect(loadImage).not.toHaveBeenCalled();
+    } finally { await output.destroy(); }
+  });
+});
 
 describe("searchable PDF export", () => {
   it.each([

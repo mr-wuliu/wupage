@@ -891,9 +891,9 @@
   "openAnotherDocument": {
     "message": "打开新文档"
   },
-  "downloadTranslation": {
-    "message": "下载译文"
-  },
+  "pdfDownload": { "message": "下载" },
+  "pdfBilingual": { "message": "双语对照" },
+  "pdfBilingualLayout": { "message": "左侧原文，右侧译文" },
   "installFontsForPdfExport": {
     "message": "安装 PDF 导出完整字体包"
   },
@@ -3751,7 +3751,7 @@
     "message": "有译文超出可读排版范围，请调整译文块大小或文字后再下载。"
   },
   "translatedPdfReadyWithFontFallback": {
-    "message": "译文 PDF 已生成：$ARG1$。有 $ARG2$ 页因字体缺少字符改用图像保存，内容已保留，但这些页面可能无法完整搜索。",
+    "message": "PDF 已生成：$ARG1$。有 $ARG2$ 页因字体缺少字符改用图像保存译文，内容已保留，但这些页面可能无法完整搜索。",
     "placeholders": {
       "arg1": { "content": "$1" },
       "arg2": { "content": "$2" }
@@ -4178,7 +4178,7 @@
     "message": "选择导出方式…"
   },
   "untranslatedPagesChooseDownloadTranslationAgainToRetry": {
-    "message": "$ARG1$ 页未完成翻译，请再次点击“下载译文”重试。",
+    "message": "$ARG1$ 页未完成翻译，请重新选择下载方式重试。",
     "placeholders": {
       "arg1": {
         "content": "$1"
@@ -4189,7 +4189,7 @@
     "message": "正在生成…"
   },
   "generatingTranslatedPdfPageOf": {
-    "message": "正在生成译文 PDF：$ARG1$ / $ARG2$ 页…",
+    "message": "正在生成 PDF：$ARG1$ / $ARG2$ 页…",
     "placeholders": {
       "arg1": {
         "content": "$1"
@@ -4200,7 +4200,7 @@
     }
   },
   "translatedPdfReady": {
-    "message": "译文 PDF 已生成：$ARG1$",
+    "message": "PDF 已生成：$ARG1$",
     "placeholders": {
       "arg1": {
         "content": "$1"

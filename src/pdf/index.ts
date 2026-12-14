@@ -32,6 +32,7 @@ import {
 import { createEditableTranslationBlock, fitTranslationBlock, readTranslationBlockEdit, restoreTranslationBlockEdit } from "./editor";
 import { validateTranslationLayout } from "./layout-quality";
 import { setupPdfFontControl } from "./font-control";
+import { setupPdfDownloadMenu } from "./download-menu";
 import { setupPdfFind } from "./find-bar";
 import {
   buildRasterPdf,
@@ -40,6 +41,7 @@ import {
   composeTranslatedPageCanvas,
   downloadPdfBytes,
   translatedPdfFileName,
+  type PdfExportLayout,
   type RasterPdfPage
 } from "./export";
 import { findAvailableHorizontalLeft, findAvailableHorizontalRight, findAvailableVerticalBottom, getTranslatedBlockLayout } from "./layout";
@@ -132,6 +134,7 @@ const provider = query<HTMLSelectElement>("#provider");
 const translateButton = query<HTMLButtonElement>("#translateDocument");
 const replaceButton = query<HTMLButtonElement>("#replaceDocument");
 const downloadButton = query<HTMLButtonElement>("#downloadDocument");
+const downloadMenu = setupPdfDownloadMenu(downloadButton, downloadTranslatedDocument);
 const chooseFileButton = query<HTMLButtonElement>("#chooseFile");
 const fileInput = query<HTMLInputElement>("#fileInput");
 const dropZone = query<HTMLElement>("#dropZone");
@@ -172,6 +175,7 @@ let selectionTools: SelectionTranslationController | undefined;
 const pdfFind = setupPdfFind(getReadingPageNumber, () => renderedPages);
 
 function beginOpen(): AbortController {
+  downloadMenu.close();
   opening?.abort();
   hideLoading();
   opening = new AbortController();
@@ -240,7 +244,6 @@ function bindEvents(): void {
       (path) => chrome.runtime.getURL(path)
     );
   });
-  downloadButton.addEventListener("click", () => void downloadTranslatedDocument());
   translateButton.addEventListener("click", () => void translateDocument());
   sourceLang.addEventListener("change", onReaderSettingsChange);
   targetLang.addEventListener("change", onReaderSettingsChange);
@@ -475,7 +478,7 @@ async function loadPdf(data: ArrayBuffer, name: string, autoTranslate: boolean, 
   readerView.hidden = false;
   documentSummary.hidden = false;
   replaceButton.hidden = false;
-  downloadButton.hidden = false;
+  query<HTMLElement>(".pdf-download").hidden = false;
   query<HTMLButtonElement>("#pdfFontAction").hidden = false;
   const hasTranslatableText = pageStates.some((page) => page.blocks.some((block) => block.translatable));
   translateButton.disabled = !hasTranslatableText;
@@ -1033,8 +1036,8 @@ async function translateDocument(forDownload = false): Promise<PdfTranslationSes
   const runId = ++translationRun;
   cancelTranslationSession();
   translateButton.disabled = true;
-  downloadButton.disabled = true;
   translateButton.classList.add("is-loading");
+  updateDownloadButtonState();
   progressBar.style.width = "0%";
   try {
     await saveReaderSettings();
@@ -1294,7 +1297,7 @@ function renderPageTranslations(page: PdfPageState, translations: string[], cont
   }
 }
 
-async function downloadTranslatedDocument(): Promise<void> {
+async function downloadTranslatedDocument(layout: PdfExportLayout): Promise<void> {
   if (downloadButton.disabled || !pdfDocument || !pageStates.length) return;
 
   const documentProxy = pdfDocument;
@@ -1320,10 +1323,12 @@ async function downloadTranslatedDocument(): Promise<void> {
       throw new Error(t("untranslatedPagesChooseDownloadTranslationAgainToRetry", incompletePages.length));
     }
     downloadButton.textContent = t("generating");
-    const fileName = translatedPdfFileName(currentDocumentName);
+    const fileName = translatedPdfFileName(currentDocumentName, layout);
     let fontFallbackPages: number[] = [];
     const sourceBytes = choice.fontBytes ? await documentProxy.getData?.() : undefined;
-    const pages = exportPdfPages(pageStates, documentProxy, session.controller.signal, Boolean(choice.fontBytes), Boolean(sourceBytes));
+    const pages = exportPdfPages(pageStates, documentProxy, session.controller.signal, {
+      layout, searchable: Boolean(choice.fontBytes), canCopyUnchanged: Boolean(sourceBytes)
+    });
     const bytes = await buildRasterPdf(pages, fileName.replace(/\.pdf$/iu, ""), sourceBytes, choice.fontBytes,
       pages => { fontFallbackPages = pages; });
     if (translationSession !== session || pdfDocument !== documentProxy) return;
@@ -1337,7 +1342,7 @@ async function downloadTranslatedDocument(): Promise<void> {
   } finally {
     fontControl.setExporting(false);
     downloadButton.classList.remove("is-loading");
-    downloadButton.textContent = t("downloadTranslation");
+    downloadButton.textContent = t("pdfDownload");
     sourceLang.disabled = targetLang.disabled = provider.disabled = false;
     enhanceProviderSelect(provider, settings.providers);
     translateButton.disabled = Boolean(translationSession?.busy)
@@ -1360,23 +1365,32 @@ async function downloadTranslatedDocument(): Promise<void> {
 }
 
 async function* exportPdfPages(pages: PdfPageState[], documentProxy: PDFDocumentProxy, signal: AbortSignal,
-  searchable: boolean, canCopyUnchanged: boolean): AsyncGenerator<RasterPdfPage> {
+  { layout, searchable, canCopyUnchanged }: { layout: PdfExportLayout; searchable: boolean; canCopyUnchanged: boolean }
+): AsyncGenerator<RasterPdfPage> {
   for (const [index, page] of pages.entries()) {
     signal.throwIfAborted();
     progressBar.style.width = `${Math.round((index + 1) / pages.length * 85)}%`;
     showStatus(t("generatingTranslatedPdfPageOf", index + 1, pages.length), "info", true);
-    const geometry = { width: page.pdfWidth, height: page.pdfHeight, format: "jpeg" as const };
+    const loadOriginal = async () => {
+      signal.throwIfAborted();
+      await renderPdfPage(page);
+      signal.throwIfAborted();
+      return canvasToJpegBytes(page.canvas);
+    };
+    const geometry = { width: page.pdfWidth, height: page.pdfHeight, format: "jpeg" as const,
+      original: layout === "bilingual" ? { loadImage: loadOriginal } : undefined };
     const unchanged = page.blocks.every(block => !block.translatable);
-    if (searchable && canCopyUnchanged && unchanged) {
-      yield { ...geometry, imageBytes: new Uint8Array(), scene: { text: [], images: [], transform: [], unchanged } };
-      continue;
-    }
     page.exporting = true;
     try {
+      const transform = searchable ? Array.from((await documentProxy.getPage(page.pageNumber)).getViewport({ scale: 1 }).transform ?? []) : [];
+      if (canCopyUnchanged && unchanged) {
+        yield { ...geometry, loadImage: loadOriginal, scene: { text: [], images: [], transform, unchanged } };
+        continue;
+      }
       await renderPdfPage(page);
       signal.throwIfAborted();
       const scene = searchable ? await collectPdfExportScene(page.canvas, page.translationLayer, page.blocks, page.pdfWidth, page.pdfHeight,
-        Array.from((await documentProxy.getPage(page.pageNumber)).getViewport({ scale: 1 }).transform ?? []), page.backgroundTextCanvas) : undefined;
+        transform, page.backgroundTextCanvas) : undefined;
       signal.throwIfAborted();
       yield { ...geometry, scene, loadImage: async () => {
         signal.throwIfAborted();
@@ -1418,6 +1432,7 @@ function updateDownloadButtonState(): void {
   downloadButton.disabled = downloadButton.classList.contains("is-loading")
     || translateButton.classList.contains("is-loading")
     || !pdfDocument || !pageStates.some((page) => page.blocks.some((block) => block.translatable));
+  if (downloadButton.disabled) downloadMenu.close();
 }
 
 function renderPageError(page: PdfPageState, error: unknown): void {
