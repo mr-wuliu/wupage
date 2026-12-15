@@ -1,5 +1,7 @@
 import { initializeInterfaceLanguage, localizeDocument, t } from "../shared/i18n";
 import { anySignal } from "../shared/abort";
+// The worker computes PDF fingerprints in its own realm. Both bundles need
+// PDF.js's compatibility helpers on browsers without Uint8Array.toHex().
 import {
   GlobalWorkerOptions,
   OPS,
@@ -7,8 +9,8 @@ import {
   getDocument,
   type PDFDocumentProxy,
   type PDFPageProxy
-} from "pdfjs-dist";
-import pdfWorkerUrl from "pdfjs-dist/build/pdf.worker.min.mjs?url";
+} from "pdfjs-dist/legacy/build/pdf.mjs";
+import pdfWorkerUrl from "pdfjs-dist/legacy/build/pdf.worker.min.mjs?url";
 import { renderUiIcons, uiIconUrl } from "../shared/ui-icons";
 import { setupAppearance } from "../shared/appearance-runtime";
 import { DEFAULT_SETTINGS } from "../shared/defaults";

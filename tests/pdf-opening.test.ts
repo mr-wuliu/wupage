@@ -11,7 +11,7 @@ import type { RuntimeRequest, RuntimeResponse } from "../src/shared/types";
 import { pdfPortFixture } from "./helpers/pdf-port";
 
 const { getDocument } = vi.hoisted(() => ({ getDocument: vi.fn() }));
-vi.mock("pdfjs-dist", () => ({ GlobalWorkerOptions: {}, OPS: {}, TextLayer: vi.fn(), getDocument }));
+vi.mock("pdfjs-dist/legacy/build/pdf.mjs", () => ({ GlobalWorkerOptions: {}, OPS: {}, TextLayer: vi.fn(), getDocument }));
 
 describe("PDF source opening", () => {
   let fileAccess: Mock<() => Promise<boolean>>;

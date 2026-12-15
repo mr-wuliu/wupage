@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { DEFAULT_SETTINGS } from "../src/shared/defaults";
 import type { DoubaoStatus, ExtensionSettings, RuntimeRequest, RuntimeResponse } from "../src/shared/types";
 
-vi.mock("pdfjs-dist", () => ({ GlobalWorkerOptions: {}, OPS: {}, TextLayer: vi.fn(), getDocument: vi.fn() }));
+vi.mock("pdfjs-dist/legacy/build/pdf.mjs", () => ({ GlobalWorkerOptions: {}, OPS: {}, TextLayer: vi.fn(), getDocument: vi.fn() }));
 
 describe("Doubao provider controls", () => {
   let stored: ExtensionSettings;

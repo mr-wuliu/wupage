@@ -1,5 +1,5 @@
 import { t } from "../shared/i18n";
-import { OPS, type PDFPageProxy } from "pdfjs-dist";
+import { OPS, type PDFPageProxy } from "pdfjs-dist/legacy/build/pdf.mjs";
 import { isRotatedPdfText } from "./model";
 
 interface RenderOperatorList {

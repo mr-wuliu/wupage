@@ -1,8 +1,8 @@
 import { describe, expect, it, vi } from "vitest";
-import { OPS, type PDFPageProxy } from "pdfjs-dist";
+import { OPS, type PDFPageProxy } from "pdfjs-dist/legacy/build/pdf.mjs";
 import { renderPageWithoutText, renderRotatedPdfText, rotatedTextFilter } from "../src/pdf/rendering";
 
-vi.mock("pdfjs-dist", () => ({ OPS: { save: 10, restore: 11, transform: 12, fill: 22, endPath: 28,
+vi.mock("pdfjs-dist/legacy/build/pdf.mjs", () => ({ OPS: { save: 10, restore: 11, transform: 12, fill: 22, endPath: 28,
   clip: 29, beginText: 31, setFont: 37, setTextMatrix: 42, showText: 44, showSpacedText: 45,
   nextLineShowText: 46, nextLineSetSpacingShowText: 47, setGState: 9, paintFormXObjectBegin: 74,
   paintFormXObjectEnd: 75, paintImageXObject: 85, constructPath: 91 } }));

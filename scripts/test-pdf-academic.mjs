@@ -184,6 +184,15 @@ const origin=`http://127.0.0.1:${server.address().port}`;
 const stagedRoot=path.join(output,'font-test-build'),buildDir=target.kind==='firefox'?'dist-firefox':'dist';
 const stagedBuild=path.join(stagedRoot,buildDir);
 await fs.mkdir(stagedRoot,{recursive:true});await fs.cp(path.join(root,buildDir),stagedBuild,{recursive:true});
+// Reproduce browsers without native Uint8Array.toHex in the smoke fixture.
+// The PDF worker has its own globals, independent of the viewer's polyfills.
+if (!corpus && !file) {
+  const workers = (await fs.readdir(path.join(root, buildDir, 'assets')))
+    .filter(name => name.startsWith('pdf.worker.min-') && name.endsWith('.mjs'));
+  assert.equal(workers.length, 1, 'expected one bundled PDF worker');
+  const worker = path.join(stagedBuild, 'assets', workers[0]);
+  await fs.writeFile(worker, 'delete Uint8Array.prototype.toHex;\n' + await fs.readFile(worker, 'utf8'));
+}
 let fontAdapters=0;
 for(const directory of [stagedBuild,path.join(stagedBuild,'assets')])for(const name of await fs.readdir(directory)){
  if(!name.endsWith('.js'))continue;

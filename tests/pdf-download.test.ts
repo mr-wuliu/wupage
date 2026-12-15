@@ -11,7 +11,7 @@ import type { RasterPdfPage } from "../src/pdf/export";
 const { getDocument, buildRasterPdf, composeTranslatedPageCanvas, downloadPdfBytes } = vi.hoisted(() => ({
   getDocument: vi.fn(), buildRasterPdf: vi.fn(), composeTranslatedPageCanvas: vi.fn(), downloadPdfBytes: vi.fn()
 }));
-vi.mock("pdfjs-dist", () => ({
+vi.mock("pdfjs-dist/legacy/build/pdf.mjs", () => ({
   GlobalWorkerOptions: {}, OPS: {}, getDocument,
   TextLayer: class { async render() {} }
 }));
