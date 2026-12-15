@@ -38,6 +38,16 @@ describe("translation transport recovery", () => {
     await expect(llm().translateBatch(request)).rejects.toMatchObject({ errorCode: "service-unavailable" });
   });
 
+  it("preserves an upstream timeout instead of reporting the LLM's own deadline", async () => {
+    const caller = new AbortController();
+    const reason = new DOMException("Caller deadline reached", "TimeoutError");
+    vi.stubGlobal("fetch", vi.fn(async (_url: string, init: RequestInit) => {
+      caller.abort(reason);
+      init.signal!.throwIfAborted();
+    }));
+    await expect(llm().translateBatch(request, caller.signal)).rejects.toBe(reason);
+  });
+
   it("cancels HTML responses and pauses a misconfigured endpoint instead of requesting every paragraph", async () => {
     const cancel = vi.fn();
     vi.stubGlobal("fetch", vi.fn(async () => new Response(new ReadableStream<Uint8Array>({

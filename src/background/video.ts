@@ -1,5 +1,4 @@
 import { t } from "../shared/i18n";
-import { anySignal } from "../shared/abort";
 import type { RuntimeRequest } from "../shared/types";
 import { getSettings } from "../shared/settings";
 import { translateWithSettings } from "./translation";
@@ -61,7 +60,8 @@ export async function translateVideo(request: Extract<RuntimeRequest, { type: "T
   try {
     const settings = await getSettings();
     if (!normalizeVideoTranslation(settings.videoTranslation).enabled) throw new Error(t("videoSubtitlesAreOff"));
-    const signal = anySignal([controller.signal, AbortSignal.timeout(15_000)]);
+    // Providers own their request deadlines. A subtitle batch may queue or span multiple requests.
+    const { signal } = controller;
     const websiteUrl = await glossaryWebsiteForSender(sender, settings.glossaryGroups);
     signal.throwIfAborted();
     return await translateWithSettings(settings, { texts: request.texts, sourceLang: request.sourceLang, targetLang: request.targetLang, providerId: request.providerId },

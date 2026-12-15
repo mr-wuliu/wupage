@@ -73,10 +73,11 @@ export async function fetchWithTimeout(
   try {
     return await fetch(url, { ...init, signal });
   } catch (error) {
-    if (signal.reason instanceof DOMException && signal.reason.name === "TimeoutError") {
+    if (timeout.aborted && signal.reason === timeout.reason) {
       throw new ProviderError(t("requestTimeout", Math.round(timeoutMs / 1000)), "service-unavailable");
     }
-    if (!signal.aborted && error instanceof TypeError) {
+    signal.throwIfAborted();
+    if (error instanceof TypeError) {
       if (checkSiteAccess) await requireProviderSiteAccess(url);
       throw new ProviderError(t("serviceUnreachable"), "service-unavailable");
     }
