@@ -1,0 +1,12 @@
+[[entries]]
+source = "client"
+target = "客户端"
+
+[[entries]]
+site = "*.example.com"
+source = "server"
+target = "服务器"
+
+[[entries]]
+source = "Hello, world!"
+target = "你好，世界！"

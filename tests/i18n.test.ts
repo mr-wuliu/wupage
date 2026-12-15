@@ -96,6 +96,9 @@ describe("extension interface language", () => {
     expect(fetchCatalog).toHaveBeenCalledWith("chrome-extension://wupage/_locales/en/messages.json");
     expect(i18n.getInterfaceLanguage()).toBe("en");
     expect(i18n.t("retryInS", 7)).toBe("Retry in 7 s");
+    expect(i18n.t("glossaryEntryCount", 5)).toBe("Terms (5)");
+    expect(i18n.t("glossaryBatchDestination", "Docs", 95)).toContain("“Docs” · 95");
+    expect(i18n.t("glossaryBatchSummary", 3, 1)).toContain("Adding 3 and skipping 1");
     expect(i18n.resolveBridgeMessage("__MSG_ocrHasNotBeenInitialized__")).toBe(english.ocrHasNotBeenInitialized.message);
     expect(SOURCE_LANGUAGES[0].label).toBe("Detect language");
     expect(DEFAULT_SETTINGS.providers[0].label).toBe("Microsoft Translator");

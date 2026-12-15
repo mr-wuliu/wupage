@@ -5836,12 +5836,98 @@
   "addGlossaryEntry": {
     "message": "Add term"
   },
+  "glossaryBatchAdd": {
+    "message": "Add terms in bulk"
+  },
+  "glossaryBatchDestination": {
+    "message": "Add to “$ARG1$” · $ARG2$ slots available. Click Save after adding terms to apply your changes.",
+    "placeholders": { "arg1": { "content": "$1" }, "arg2": { "content": "$2" } }
+  },
+  "glossaryBatchUnnamed": {
+    "message": "Unnamed group"
+  },
+  "glossaryBatchFormat": {
+    "message": "Input method"
+  },
+  "glossaryBatchFile": {
+    "message": "Choose a file (TOML, CSV, TSV)"
+  },
+  "glossaryBatchTable": {
+    "message": "Paste from a spreadsheet (TSV)"
+  },
+  "glossaryBatchCsv": {
+    "message": "Paste CSV"
+  },
+  "glossaryBatchToml": {
+    "message": "Paste TOML"
+  },
+  "glossaryBatchFileHelp": {
+    "message": "Choose a UTF-8 TOML, CSV or TSV file up to 5 MiB. Use source and target columns, optionally preceded by website. Only terms are read from WuPage backups."
+  },
+  "glossaryBatchTableHelp": {
+    "message": "Use one row per term, with source and target columns and an optional website column first. Headers are optional. Leave the website blank or use * for all sources."
+  },
+  "glossaryBatchTomlHelp": {
+    "message": "Start each term with [[entries]] and provide source, target and optionally site. You can also paste [[settings.glossaryGroups.entries]] sections from a backup."
+  },
+  "glossaryBatchGroup": {
+    "message": "Source group"
+  },
+  "glossaryBatchOption": {
+    "message": "$ARG1$ ($ARG2$)",
+    "placeholders": { "arg1": { "content": "$1" }, "arg2": { "content": "$2" } }
+  },
+  "glossaryBatchPreview": {
+    "message": "Preview of new terms (up to 3)"
+  },
+  "glossaryBatchSummary": {
+    "message": "Adding $ARG1$ and skipping $ARG2$ duplicates. The first translation for each website and source text is kept.",
+    "placeholders": { "arg1": { "content": "$1" }, "arg2": { "content": "$2" } }
+  },
+  "glossaryBatchRowError": {
+    "message": "Row $ARG1$ is invalid. $ARG2$",
+    "placeholders": { "arg1": { "content": "$1" }, "arg2": { "content": "$2" } }
+  },
+  "glossaryBatchTermError": {
+    "message": "Check term $ARG2$ in group $ARG1$. $ARG3$",
+    "placeholders": { "arg1": { "content": "$1" }, "arg2": { "content": "$2" }, "arg3": { "content": "$3" } }
+  },
+  "glossaryBatchInvalidText": {
+    "message": "Each term and translation must fit on one line of up to $ARG1$ characters without reserved WuPage markers.",
+    "placeholders": { "arg1": { "content": "$1" } }
+  },
+  "glossaryBatchInvalidFields": {
+    "message": "Check the term fields. Only source, target, site and id are supported."
+  },
+  "glossaryBatchLimit": {
+    "message": "Each group supports up to $ARG1$ terms. Split the input into groups.",
+    "placeholders": { "arg1": { "content": "$1" } }
+  },
+  "glossaryBatchInvalidToml": {
+    "message": "No valid glossary found. Choose a WuPage settings backup or use [[entries]] in TOML."
+  },
+  "glossaryBatchColumns": {
+    "message": "Use two columns (source, target) or three (website, source, target) consistently."
+  },
+  "glossaryBatchQuotes": {
+    "message": "Check for mismatched quotes. Terms must be on a single line."
+  },
+  "glossaryBatchReadFailed": {
+    "message": "Could not read the file. Check that it is accessible and encoded in UTF-8."
+  },
+  "glossaryBatchOverflow": {
+    "message": "There are $ARG1$ new terms but only $ARG2$ available slots. Import fewer terms or use another group.",
+    "placeholders": { "arg1": { "content": "$1" }, "arg2": { "content": "$2" } }
+  },
+  "glossaryBatchEmpty": {
+    "message": "No terms to add."
+  },
   "deleteGlossaryEntry": {
     "message": "Delete term"
   },
   "glossaryEntryCount": {
     "message": "Terms ($ARG1$)",
-    "placeholders": { "ARG1": { "content": "$1" } }
+    "placeholders": { "arg1": { "content": "$1" } }
   },
   "glossarySource": {
     "message": "Source text"

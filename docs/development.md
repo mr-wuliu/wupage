@@ -84,6 +84,8 @@ DeepL 适配位于 `src/background/providers/deepl.ts`，负责语言代码、�
 
 设置备份格式与字段校验位于 `src/shared/settings-backup.ts`，界面位于 `src/options/settings-backup.ts`。配置仅使用 TOML，由固定版本的 `smol-toml` 解析与序列化，禁止不安全键并限制嵌套深度。TOML 格式 v1 带有固定类型标记、格式版本、扩展版本、导出时间和 `includesKeys` 标记，仅导出声明的配置字段。`pdfTranslationPageRadius` 在文件中用 `"all"` 表示内部的无限范围空值；多行提示词与模板复用库的转义规则输出为 TOML 多行字符串。解析错误仅提示行列，不显示可能含凭据的源码片段。
 
+术语批量添加由 `src/options/glossary-batch.ts` 解析独立 TOML、设置备份中的术语分组及 UTF-8 CSV / TSV。`src/options/glossary-batch-dialog.ts` 预览所选分组并检查剩余容量，确认后为新增条目生成独立 ID，追加到当前表单草稿，沿用 `SAVE_SETTINGS` 保存。完整设置备份仍使用 TOML v1，导入时允许省略术语分组与条目的 ID、条目的站点，显式重复的 ID 仍由校验拒绝。使用 `npm test -- tests/glossary-batch.test.ts tests/options-navigation.test.ts tests/glossary.test.ts tests/settings-backup.test.ts tests/settings-sync.test.ts tests/i18n.test.ts` 检查解析、导入、草稿与备份兼容性。
+
 默认导出由 `src/shared/settings-backup-credentials.ts` 清除凭据、自定义地址、提示词、请求头、模板和自定义 OCR 配置。可包含任意请求内容的字段只保留与内置配置完全相符的值。确认窗口每次恢复为无密钥选项，用户勾选「包含密钥」后才导出完整设置。旧版第 1 版备份仍可导入。导入无密钥备份时继续校验专用凭据字段和可识别的认证值，以兼容保留了自定义请求配置的旧文件。
 
 导入通过 `IMPORT_SETTINGS` 在后台重复校验文件，再经共享写入队列完整替换设置；两种模式均不合并本机凭据，无密钥导入会清空旧凭据并明确提示重新配置。后台在写入前检查当前 OCR 后端；内置模型缺失时只关闭图片翻译，自定义服务检查配置且不发起识别请求。校验或写入失败不会更新表单基线，也不会清空其他存储。新增配置字段或服务类型时须同步更新备份字段声明与无密钥投影；不兼容的结构调整须升级格式版本并实现迁移。

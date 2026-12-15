@@ -5836,12 +5836,98 @@
   "addGlossaryEntry": {
     "message": "添加术语"
   },
+  "glossaryBatchAdd": {
+    "message": "批量添加术语"
+  },
+  "glossaryBatchDestination": {
+    "message": "添加到「$ARG1$」，还可添加 $ARG2$ 条。添加后请点击「保存」生效。",
+    "placeholders": { "arg1": { "content": "$1" }, "arg2": { "content": "$2" } }
+  },
+  "glossaryBatchUnnamed": {
+    "message": "未命名分组"
+  },
+  "glossaryBatchFormat": {
+    "message": "输入方式"
+  },
+  "glossaryBatchFile": {
+    "message": "选择文件（TOML、CSV、TSV）"
+  },
+  "glossaryBatchTable": {
+    "message": "从表格粘贴（TSV）"
+  },
+  "glossaryBatchCsv": {
+    "message": "粘贴 CSV"
+  },
+  "glossaryBatchToml": {
+    "message": "粘贴 TOML"
+  },
+  "glossaryBatchFileHelp": {
+    "message": "选择 UTF-8 编码的 TOML、CSV 或 TSV 文件，最大 5 MiB。表格按「原文、译文」或「网站、原文、译文」排列。WuPage 备份仅读取术语。"
+  },
+  "glossaryBatchTableHelp": {
+    "message": "每行一条，依次填写原文、译文，可在第一列加上网站。可带表头，网站留空或填 * 适用于所有来源。"
+  },
+  "glossaryBatchTomlHelp": {
+    "message": "每条以 [[entries]] 开头，填写 source 和 target，可选填 site。也可粘贴备份中的 [[settings.glossaryGroups.entries]] 段落。"
+  },
+  "glossaryBatchGroup": {
+    "message": "来源分组"
+  },
+  "glossaryBatchOption": {
+    "message": "$ARG1$（$ARG2$ 条）",
+    "placeholders": { "arg1": { "content": "$1" }, "arg2": { "content": "$2" } }
+  },
+  "glossaryBatchPreview": {
+    "message": "新增预览（最多显示 3 条）"
+  },
+  "glossaryBatchSummary": {
+    "message": "将添加 $ARG1$ 条，跳过 $ARG2$ 条重复项。同一网站、同一原文保留首条译文。",
+    "placeholders": { "arg1": { "content": "$1" }, "arg2": { "content": "$2" } }
+  },
+  "glossaryBatchRowError": {
+    "message": "第 $ARG1$ 行有误。$ARG2$",
+    "placeholders": { "arg1": { "content": "$1" }, "arg2": { "content": "$2" } }
+  },
+  "glossaryBatchTermError": {
+    "message": "第 $ARG1$ 组的第 $ARG2$ 条术语有误。$ARG3$",
+    "placeholders": { "arg1": { "content": "$1" }, "arg2": { "content": "$2" }, "arg3": { "content": "$3" } }
+  },
+  "glossaryBatchInvalidText": {
+    "message": "原文和译文各限 $ARG1$ 个字符，不能换行或包含 WuPage 保留标记。",
+    "placeholders": { "arg1": { "content": "$1" } }
+  },
+  "glossaryBatchInvalidFields": {
+    "message": "请检查术语字段，仅支持 source、target、site 和 id。"
+  },
+  "glossaryBatchLimit": {
+    "message": "每个分组最多可导入 $ARG1$ 条术语，请分组导入。",
+    "placeholders": { "arg1": { "content": "$1" } }
+  },
+  "glossaryBatchInvalidToml": {
+    "message": "未找到有效的 TOML 术语列表。请选择 WuPage 设置备份或使用 [[entries]]。"
+  },
+  "glossaryBatchColumns": {
+    "message": "请统一使用两列（原文、译文）或三列（网站、原文、译文）。"
+  },
+  "glossaryBatchQuotes": {
+    "message": "请检查双引号是否配对，术语不能换行。"
+  },
+  "glossaryBatchReadFailed": {
+    "message": "无法读取文件，请检查文件是否可用且编码为 UTF-8。"
+  },
+  "glossaryBatchOverflow": {
+    "message": "需要添加 $ARG1$ 条，当前分组还可添加 $ARG2$ 条。请减少条数或换一个分组。",
+    "placeholders": { "arg1": { "content": "$1" }, "arg2": { "content": "$2" } }
+  },
+  "glossaryBatchEmpty": {
+    "message": "没有可添加的术语。"
+  },
   "deleteGlossaryEntry": {
     "message": "删除术语"
   },
   "glossaryEntryCount": {
     "message": "术语（$ARG1$）",
-    "placeholders": { "ARG1": { "content": "$1" } }
+    "placeholders": { "arg1": { "content": "$1" } }
   },
   "glossarySource": {
     "message": "原始文本"

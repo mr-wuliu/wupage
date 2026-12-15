@@ -1378,6 +1378,20 @@ button[data-settings-feedback]:active {
 .glossary-group input[type="text"] { width: 100%; box-sizing: border-box; }
 .glossary-entry input[type="text"] { min-height: 32px; padding-inline: 8px; }
 .glossary-group details > .exclusion-rule-add { min-height: 32px; margin-top: 6px; padding-inline: 10px; }
+.glossary-batch-add { margin-inline-start: 8px; }
+.glossary-group button:disabled, #confirmGlossaryBatch:disabled { opacity: .55; cursor: default; }
+#glossaryBatchDialog { width: min(560px, calc(100% - 32px)); max-height: calc(100dvh - 32px); overflow-wrap: anywhere; }
+#glossaryBatchDialog form { grid-template-columns: minmax(0, 1fr); padding: 22px; }
+#glossaryBatchDialog [hidden], #glossaryBatchStatus:empty { display: none; }
+#glossaryBatchDestination { font-size: 13px; line-height: 1.6; }
+.glossary-batch-input { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; }
+#glossaryBatchText { min-width: 0; font-size: 13px; line-height: 1.5; tab-size: 12; }
+#glossaryBatchFile { padding: 8px; font-size: 13px; }
+#glossaryBatchPreview { width: 100%; table-layout: fixed; border-collapse: collapse; text-align: start; font-size: 13px; }
+#glossaryBatchPreview caption { text-align: start; padding-bottom: 6px; }
+#glossaryBatchPreview :is(th, td) { padding: 6px 8px; text-align: start; border: 1px solid var(--wp-border, #d7dedb); }
+#glossaryBatchPreview th { background: var(--wp-soft, #edf1ee); }
+#glossaryBatchStatus[data-error] { color: var(--wp-danger, #ad3737); }
 .glossary-group [aria-invalid="true"] { border-color: var(--wp-danger, #ad3737); }
 #glossaryStatus { color: var(--wp-danger, #ad3737); }
 @container settings (width > 480px) {

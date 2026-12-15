@@ -94,6 +94,103 @@ describe("settings category navigation", () => {
     ]));
   });
 
+  function batchControls() {
+    const dialog = query<HTMLDialogElement>("#glossaryBatchDialog");
+    dialog.showModal = () => { dialog.open = true; };
+    dialog.close = () => { dialog.open = false; };
+    const format = query<HTMLSelectElement>("#glossaryBatchFormat");
+    const file = query<HTMLInputElement>("#glossaryBatchFile");
+    const text = query<HTMLTextAreaElement>("#glossaryBatchText");
+    const confirm = query<HTMLButtonElement>("#confirmGlossaryBatch");
+    return {
+      dialog, confirm, text,
+      choose(value: File) {
+        Object.defineProperty(file, "files", { configurable: true, value: [value] });
+        file.dispatchEvent(new Event("change"));
+      },
+      paste(mode: string, value: string) {
+        format.value = mode;
+        format.dispatchEvent(new Event("change"));
+        text.value = value;
+        text.dispatchEvent(new Event("input"));
+      }
+    };
+  }
+
+  it("previews and appends a selected TOML group to the draft without importing unrelated settings", async () => {
+    stored.glossaryGroups = [{ id: "group", name: "文档", enabled: false, entries: [
+      { id: "stable", site: "*", source: "server", target: "服务器" }
+    ] }];
+    await mount();
+    navigate("glossarySettings");
+    const { dialog, choose, confirm, text } = batchControls();
+    query<HTMLInputElement>(".glossary-entry label:last-of-type input").value = "服务端";
+    query<HTMLButtonElement>(".glossary-batch-add").click();
+    expect(dialog.open).toBe(true);
+    choose(new File(['[settings]\ntargetLang="de"\n[[settings.glossaryGroups]]\nname="旧"\nentries=[]\n'
+      + '[[settings.glossaryGroups]]\nname="新"\nentries=[{source="SERVER",target="区服"},'
+      + '{id="stable",source="client",target="<b>客户端</b>"}]'], "settings.toml"));
+    const select = query<HTMLSelectElement>("#glossaryBatchGroup");
+    await vi.waitFor(() => expect(select.options.length).toBe(2));
+    expect(confirm.disabled).toBe(true);
+    select.selectedIndex = 1;
+    select.dispatchEvent(new Event("change"));
+    expect(query("#glossaryBatchStatus").textContent).toContain("添加 1 条，跳过 1 条");
+    expect(query("#glossaryBatchPreview").textContent).toContain("<b>客户端</b>");
+    expect(document.querySelector("#glossaryBatchPreview b")).toBeNull();
+    expect(text.value).toBe("");
+    confirm.click();
+    expect(dialog.open).toBe(false);
+    expect(document.querySelectorAll(".glossary-entry")).toHaveLength(2);
+    expect(stored.glossaryGroups[0].entries).toHaveLength(1);
+    expect(sendMessage.mock.calls.some(([r]) => ["SAVE_SETTINGS", "IMPORT_SETTINGS"].includes(r.type))).toBe(false);
+    query<HTMLButtonElement>("#save").click();
+    await vi.waitFor(() => expect(stored.glossaryGroups).toEqual([
+      { id: "group", name: "文档", enabled: false, entries: [
+        { id: "stable", site: "*", source: "server", target: "服务端" },
+        { id: expect.not.stringMatching(/^stable$/u), site: "*", source: "client", target: "<b>客户端</b>" }
+      ] }
+    ]));
+    expect(stored.targetLang).toBe(DEFAULT_SETTINGS.targetLang);
+  });
+
+  it("invalidates stale file reads, rejects partial pastes and keeps changes local until confirmed", async () => {
+    await mount();
+    navigate("glossarySettings");
+    query<HTMLButtonElement>("#addGlossaryGroup").click();
+    const { dialog, choose, confirm, paste, text } = batchControls();
+    const open = query<HTMLButtonElement>(".glossary-batch-add");
+    open.click();
+    const slow = new File(["stale,旧"], "slow.csv");
+    let finish!: (data: ArrayBuffer) => void;
+    vi.spyOn(slow, "arrayBuffer").mockReturnValue(new Promise(resolve => { finish = resolve; }));
+    choose(slow);
+    choose(new File(["server,服务器"], "valid.csv"));
+    await vi.waitFor(() => expect(confirm.disabled).toBe(false));
+    finish(new TextEncoder().encode("stale,旧").buffer);
+    await new Promise(resolve => setTimeout(resolve, 0));
+    expect(query("#glossaryBatchPreview").textContent).toContain("服务器");
+    query<HTMLButtonElement>("#cancelGlossaryBatch").click();
+    expect(dialog.open).toBe(false);
+    expect(document.querySelectorAll(".glossary-entry")).toHaveLength(0);
+    open.click();
+    paste("tsv", "server\t服务器\nclient\t");
+    expect(confirm.disabled).toBe(true);
+    expect(query("#glossaryBatchStatus").textContent).toContain("第 2 行");
+    expect(text.value).toContain("server");
+    expect(document.querySelectorAll(".glossary-entry")).toHaveLength(0);
+    paste("csv", "server,服务器");
+    dialog.dispatchEvent(new Event("cancel"));
+    expect(text.value).toBe("");
+    expect(document.querySelectorAll(".glossary-entry")).toHaveLength(0);
+    open.click();
+    paste("tsv", "server\t服务器\nclient\t客户端");
+    confirm.click();
+    expect(document.querySelectorAll(".glossary-entry")).toHaveLength(2);
+    expect(query(".glossary-group summary").textContent).toContain("2");
+    expect(stored.glossaryGroups).toEqual([]);
+  });
+
   it("opens nested PDF links and responds to history navigation", async () => {
     history.replaceState(null, "", "/options.html#pdfSettings");
     await mount();

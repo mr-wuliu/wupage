@@ -4,12 +4,14 @@ import { MAX_GLOSSARY_ENTRIES, MAX_GLOSSARY_GROUPS, MAX_GLOSSARY_NAME, MAX_GLOSS
 import { normalizeRegionSitePattern } from "../shared/region-site-pattern";
 import { randomId } from "../shared/random-id";
 import { uiIconMarkup, type UiIconName } from "../shared/ui-icons";
+import { setupGlossaryBatchDialog } from "./glossary-batch-dialog";
 
 export function setupGlossaryControls(root: HTMLElement, reveal: (field: HTMLElement) => void) {
   const list = root.querySelector<HTMLElement>("#glossaryGroups")!;
   const add = root.querySelector<HTMLButtonElement>("#addGlossaryGroup")!;
   const status = root.querySelector<HTMLElement>("#glossaryStatus")!;
   const groups = new Map<string, ReturnType<typeof addGroup>>();
+  const batch = setupGlossaryBatchDialog();
   const captions = { site: t("site"), source: t("glossarySource"), target: t("glossaryTarget") };
 
   function field(caption: string, value: string, maxLength: number) {
@@ -84,11 +86,14 @@ export function setupGlossaryControls(root: HTMLElement, reveal: (field: HTMLEle
     }
     rows.append(columns);
     const addEntryButton = button("plus", t("addGlossaryEntry"));
+    const batchButton = button("document", t("glossaryBatchAdd"));
+    batchButton.classList.add("glossary-batch-add");
+    batchButton.setAttribute("aria-haspopup", "dialog");
     const entries = new Map<string, ReturnType<typeof addEntry>>();
     const updateEntries = () => {
       summary.textContent = t("glossaryEntryCount", entries.size);
       rows.hidden = entries.size === 0;
-      addEntryButton.disabled = entries.size >= MAX_GLOSSARY_ENTRIES;
+      batchButton.disabled = addEntryButton.disabled = entries.size >= MAX_GLOSSARY_ENTRIES;
     };
 
     function addEntry(entry: GlossaryEntry) {
@@ -122,8 +127,22 @@ export function setupGlossaryControls(root: HTMLElement, reveal: (field: HTMLEle
       updateEntries();
       entry.source.focus();
     });
+    batchButton.addEventListener("click", () => batch.open({
+      name: name.input.value.trim(),
+      existing: [...entries.values()].map(entry => ({ site: entry.site.value, source: entry.source.value })),
+      append(terms) {
+        const first = entries.size;
+        for (const term of terms) {
+          const id = randomId();
+          entries.set(id, addEntry({ id, ...term }));
+        }
+        updateEntries();
+        status.textContent = "";
+        [...entries.values()][first].source.focus();
+      }
+    }));
     updateEntries();
-    details.append(summary, rows, addEntryButton);
+    details.append(summary, rows, addEntryButton, batchButton);
     card.append(heading, details);
     list.append(card);
     return { name: name.input, enabled, details, entries };
@@ -154,6 +173,7 @@ export function setupGlossaryControls(root: HTMLElement, reveal: (field: HTMLEle
 
   return {
     render(value: GlossaryGroup[] | undefined): void {
+      batch.close();
       const open = new Set([...groups].filter(([, controls]) => controls.details.open).map(([id]) => id));
       groups.clear();
       list.replaceChildren();

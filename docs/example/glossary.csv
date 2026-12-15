@@ -1,0 +1,4 @@
+﻿site,source,target
+*,client,客户端
+*.example.com,server,服务器
+*,"Hello, world!",你好，世界！

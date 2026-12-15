@@ -2,6 +2,7 @@ import { t } from "./i18n";
 import { normalizeSettings } from "./settings";
 import { normalizeElementExclusions } from "./element-exclusions";
 import { MAX_GLOSSARY_ENTRIES, MAX_GLOSSARY_GROUPS } from "./glossary";
+import { randomId } from "./random-id";
 import { MAX_INPUT_TEMPLATES } from "./input-translation";
 import { BUILT_IN_PROVIDER_IDS, DEFAULT_SETTINGS } from "./defaults";
 import { COLOR_FIELDS, DEFAULT_APPEARANCE, FLOATING_SIZE_LIMITS, inputButtonColors, isHexColor, TRANSLATION_EMPHASIS_LIMITS } from "./appearance";
@@ -96,7 +97,7 @@ function serializeBackup(backup: SettingsBackup | SettingsSyncBackup, prefix: st
   const document = { ...backup, settings: { ...backup.settings,
     pdfTranslationPageRadius: backup.settings.pdfTranslationPageRadius ?? "all" } };
   const text = prefix + formatMultilineStrings(stringifyToml(document));
-  checkSize(text);
+  checkSettingsSize(text);
   return text;
 }
 
@@ -109,9 +110,9 @@ export function parseSettingsBackup(text: string): SettingsBackup {
   return { kind: SETTINGS_BACKUP_KIND, version: 1, includesKeys, extensionVersion, createdAt, settings };
 }
 
-function readBackupDocument(text: string, kind: typeof SETTINGS_BACKUP_KIND | typeof SETTINGS_SYNC_KIND) {
-  checkSize(text);
-  let value: unknown;
+export function parseSettingsToml(text: string): Record<string, unknown> {
+  checkSettingsSize(text);
+  let value: Record<string, unknown>;
   try { value = parseToml(text.replace(/^\uFEFF/u, ""), { unsafeKeyBehaviour: "throw", maxDepth: 24 }); }
   catch (error) {
     const position = error instanceof TomlError ? t("lineColumn", error.line, error.column) : "";
@@ -119,7 +120,12 @@ function readBackupDocument(text: string, kind: typeof SETTINGS_BACKUP_KIND | ty
     throw new Error(t("couldNotReadBackupChooseAValidToml", position));
   }
   checkTree(value);
-  if (!isRecord(value) || value.kind !== kind) {
+  return value;
+}
+
+function readBackupDocument(text: string, kind: typeof SETTINGS_BACKUP_KIND | typeof SETTINGS_SYNC_KIND) {
+  const value = parseSettingsToml(text);
+  if (value.kind !== kind) {
     throw new Error(t(kind === SETTINGS_BACKUP_KIND ? "thisIsNotAWupageSettingsBackup" : "settingsSyncInvalidBackup"));
   }
   if (value.version !== 1) throw new Error(t("unsupportedBackupFormatVersionUseAVersionOf"));
@@ -153,7 +159,7 @@ export function settingsBackupFilename(backup: SettingsBackup): string {
   return `wupage-settings-${backup.createdAt.replace(/[:.]/gu, "-")}.toml`;
 }
 
-function checkSize(text: string): void {
+export function checkSettingsSize(text: string): void {
   if (typeof text !== "string" || text.length > SETTINGS_BACKUP_MAX_BYTES
     || new TextEncoder().encode(text).byteLength > SETTINGS_BACKUP_MAX_BYTES) {
     throw new Error(t("settingsBackupsMustBe5MibOrSmaller"));
@@ -238,6 +244,11 @@ const provider: Rule = (v, p, s) => {
 
 const elementRules = optional(array(object({ id: string, name: string, pattern: string, enabled: boolean, selectors: strings }), 100));
 
+// Hand-written TOML can omit internal IDs and the all-sites wildcard.
+// Explicit IDs still go through the duplicate and empty ID checks in readSettings.
+const glossaryId: Rule = (v, p, s) => v === undefined ? randomId() : string(v, p, s);
+const glossarySite: Rule = (v, p, s) => v === undefined || v === "" ? "*" : string(v, p, s);
+
 const settingsShape = {
   targetLang: string, sourceLang: string, activeProviderId: string, chunkSize: number(200, 4000), concurrency: number(1, 8),
   pdfTranslationPageRadius: (v, p, s) => v === null ? null : number(0, 1000)(v, p, s),
@@ -261,8 +272,8 @@ const settingsShape = {
     customSites: array(object({ id: string, pattern: string, enabled: boolean })),
     removedPresetSites: optional(strings), excludedSites: optional(strings) })),
   elementExclusions: elementRules, elementInclusions: elementRules,
-  glossaryGroups: optional(array(object({ id: string, name: string, enabled: boolean,
-    entries: array(object({ id: string, site: string, source: string, target: string }), MAX_GLOSSARY_ENTRIES) }), MAX_GLOSSARY_GROUPS)),
+  glossaryGroups: optional(array(object({ id: glossaryId, name: string, enabled: boolean,
+    entries: array(object({ id: glossaryId, site: glossarySite, source: string, target: string }), MAX_GLOSSARY_ENTRIES) }), MAX_GLOSSARY_GROUPS)),
   elementExclusionDefaultsVersion: optional(number(0, Number.MAX_SAFE_INTEGER)),
   videoTranslation: optional(object({ enabled: boolean, showOriginal: boolean, fontSize: oneOf(18, 22, 26),
     background: oneOf("soft", "none"), preferredSource: string, enabledSites: strings,

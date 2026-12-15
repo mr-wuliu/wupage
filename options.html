@@ -607,6 +607,46 @@
       </div>
     </main>
 
+    <dialog id="glossaryBatchDialog" class="provider-dialog" aria-labelledby="glossaryBatchTitle">
+      <form id="glossaryBatchForm">
+        <header>
+          <h2 id="glossaryBatchTitle" data-i18n="glossaryBatchAdd">批量添加术语</h2>
+          <p id="glossaryBatchDestination"></p>
+        </header>
+        <label>
+          <span data-i18n="glossaryBatchFormat">输入方式</span>
+          <select id="glossaryBatchFormat">
+            <option value="file" data-i18n="glossaryBatchFile">选择文件（TOML、CSV、TSV）</option>
+            <option value="tsv" data-i18n="glossaryBatchTable">从表格粘贴（TSV）</option>
+            <option value="csv" data-i18n="glossaryBatchCsv">粘贴 CSV</option>
+            <option value="toml" data-i18n="glossaryBatchToml">粘贴 TOML</option>
+          </select>
+        </label>
+        <div class="glossary-batch-input">
+          <p id="glossaryBatchHelp" class="hint"></p>
+          <textarea id="glossaryBatchText" rows="7" spellcheck="false" autocomplete="off" aria-labelledby="glossaryBatchTitle" aria-describedby="glossaryBatchHelp glossaryBatchStatus"></textarea>
+          <input id="glossaryBatchFile" type="file" accept=".toml,.csv,.tsv,application/toml,text/csv,text/tab-separated-values" aria-label="选择文件" data-i18n-aria-label="glossaryBatchFile" aria-describedby="glossaryBatchHelp glossaryBatchStatus" />
+          <label id="glossaryBatchGroupField" hidden>
+            <span data-i18n="glossaryBatchGroup">读取分组</span>
+            <select id="glossaryBatchGroup"></select>
+          </label>
+        </div>
+        <table id="glossaryBatchPreview" hidden>
+          <caption class="hint" data-i18n="glossaryBatchPreview">新增预览（最多显示 3 条）</caption>
+          <thead><tr>
+            <th scope="col" data-i18n="site">网站</th>
+            <th scope="col" data-i18n="glossarySource">原始文本</th>
+            <th scope="col" data-i18n="glossaryTarget">目标文本</th>
+          </tr></thead>
+          <tbody></tbody>
+        </table>
+        <p id="glossaryBatchStatus" class="hint" role="status"></p>
+        <div class="dialog-actions">
+          <button id="cancelGlossaryBatch" class="secondary" type="button" data-i18n="cancel">取消</button>
+          <button id="confirmGlossaryBatch" type="submit" data-i18n="add" disabled>添加</button>
+        </div>
+      </form>
+    </dialog>
     <dialog id="settingsResetDialog" class="provider-dialog reset-dialog" aria-labelledby="settingsResetTitle" aria-describedby="settingsResetWarning settingsResetCaution">
       <h2 id="settingsResetTitle" data-i18n="confirmResetAllSettings">完全重置设置？</h2>
       <p id="settingsResetWarning" data-i18n="thisRestoresEverySettingToItsDefaultDeletes">这会将所有设置恢复为默认值，删除全部已保存的密钥与自定义翻译服务，并丢弃未保存的修改。</p>
