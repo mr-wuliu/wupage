@@ -92,6 +92,18 @@ export function setupAppearanceControls(root: HTMLElement): {
     return row;
   }
 
+  function translationControls(title: string, hint: string, ...rows: HTMLElement[]): HTMLFieldSetElement {
+    const fieldset = document.createElement("fieldset");
+    fieldset.className = "appearance-translation-controls";
+    const legend = document.createElement("legend");
+    legend.textContent = title;
+    const description = document.createElement("p");
+    description.className = "field-description";
+    description.textContent = hint;
+    fieldset.append(legend, description, ...rows);
+    return fieldset;
+  }
+
   function renderEditor(): void {
     select.replaceChildren();
     for (const [label, schemes] of [[t("builtInSchemes"), BUILT_IN_SCHEMES], [t("customSchemes"), draft.customSchemes]] as const) {
@@ -276,20 +288,15 @@ export function setupAppearanceControls(root: HTMLElement): {
         t("lowerValuesAreMoreTransparent100IsFully")),
       appearanceRange(draft, "floatingSize", t("floatingButtonSize"), t("floatingButtonSizeInPixels"), FLOATING_SIZE_LIMITS, "px")
     );
-    const emphasis = document.createElement("fieldset");
-    emphasis.className = "appearance-emphasis-controls";
-    const legend = document.createElement("legend");
-    legend.textContent = t("emphasisAppearance");
-    const description = document.createElement("p");
-    description.className = "field-description";
-    description.textContent = t("emphasisAppearanceDescription");
-    emphasis.append(legend, description,
-      ...([
-        ["emphasisBackground", "%"], ["emphasisBorder", "px"], ["emphasisPadding", "%"]
-      ] as const).map(([key, unit]) => appearanceRange(draft.translationEmphasis, key, t(key), t(key),
-        TRANSLATION_EMPHASIS_LIMITS[key], unit))
+    groups.get("translation")!.append(
+      translationControls(t("originalTextAppearance"), t("originalTextAppearanceDescription"),
+        appearanceRange(draft, "originalTextOpacity", t("originalTextOpacity"), t("originalTextOpacity"), { min: 0, max: 100 }, "%")),
+      translationControls(t("emphasisAppearance"), t("emphasisAppearanceDescription"),
+        ...([
+          ["emphasisBackground", "%"], ["emphasisBorder", "px"], ["emphasisPadding", "%"]
+        ] as const).map(([key, unit]) => appearanceRange(draft.translationEmphasis, key, t(key), t(key),
+          TRANSLATION_EMPHASIS_LIMITS[key], unit)))
     );
-    groups.get("translation")!.append(emphasis);
     paint();
   }
 
@@ -377,8 +384,10 @@ export function setupAppearanceControls(root: HTMLElement): {
         if (invalid.id === "floatingSizeNumber") {
           throw new Error(t("enterFloatingButtonSize", String(FLOATING_SIZE_LIMITS.min), String(FLOATING_SIZE_LIMITS.max)));
         }
-        throw new Error(invalid === name ? t("enterAColorSchemeName") : invalid.id === "floatingOpacityNumber" || invalid.hasAttribute("data-color-opacity-number")
-          ? t("enterAnIntegerOpacityFrom0To100") : t("enterAFullHexColorSuchAs116466"));
+        if (invalid.id === "floatingOpacityNumber" || invalid.id === "originalTextOpacityNumber" || invalid.hasAttribute("data-color-opacity-number")) {
+          throw new Error(t("enterAnIntegerOpacityFrom0To100"));
+        }
+        throw new Error(invalid === name ? t("enterAColorSchemeName") : t("enterAFullHexColorSuchAs116466"));
       }
       return normalizeAppearance({ ...draft, popupMenu: menu.read() });
     }

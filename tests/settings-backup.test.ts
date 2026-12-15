@@ -19,6 +19,7 @@ function fixture(): ExtensionSettings {
   settings.imageTranslationFloatingEnabled = false;
   settings.floatingBallExcludedSites = ["docs.example.com", "localhost:443"];
   settings.appearance!.paragraphHighlightEnabled = false;
+  settings.appearance!.originalTextOpacity = 30;
   settings.videoTranslation = { enabled: false, showOriginal: false, fontSize: 26, background: "none", preferredSource: "en", enabledSites: ["youtube.com"],
     originalPosition: "below", displayMode: "western", sourceStyle: { fontSize: 18, fontFamily: "serif", fontWeight: 400 },
     translationStyle: { fontSize: 26, fontFamily: "sans-serif", fontWeight: 700 },
@@ -106,11 +107,11 @@ describe("settings backup format", () => {
     expect(parseSettingsBackup("\uFEFF" + serializeSettingsBackup(backup)).settings.appearance).toEqual(normalizeSettings({}).appearance);
   });
 
-  it("accepts older appearance backups without paragraph highlight visibility", () => {
+  it("accepts older appearance backups without paragraph highlight visibility or original text opacity", () => {
     const backup = createSettingsBackup(fixture(), "1.20.0", now);
-    const text = serializeSettingsBackup(backup).replace(/^paragraphHighlightEnabled = false\r?\n/mu, "");
-    expect(parseSettingsBackup(text).settings.appearance?.paragraphHighlightEnabled).toBe(true);
-    expect(parseSettingsBackup(serializeSettingsBackup(backup)).settings.appearance?.paragraphHighlightEnabled).toBe(false);
+    const text = serializeSettingsBackup(backup).replace(/^(?:paragraphHighlightEnabled = false|originalTextOpacity = 30)\r?\n/gmu, "");
+    expect(parseSettingsBackup(text).settings.appearance).toMatchObject({ paragraphHighlightEnabled: true, originalTextOpacity: 100 });
+    expect(parseSettingsBackup(serializeSettingsBackup(backup)).settings.appearance).toMatchObject({ paragraphHighlightEnabled: false, originalTextOpacity: 30 });
   });
 
   it("round-trips the emphasis mode and quote appearance", () => {
@@ -179,6 +180,7 @@ describe("settings backup format", () => {
     ["missing core setting", (b: any) => { delete b.settings.targetLang; return serializeSettingsBackup(b); }],
     ["wrong nested type", (b: any) => { b.settings.providers[0].api.apiKey = {}; return serializeSettingsBackup(b); }],
     ["invalid color opacity", (b: any) => { b.settings.appearance.customSchemes[0].opacities.accent = 101; return serializeSettingsBackup(b); }],
+    ["invalid original text opacity", (b: any) => { b.settings.appearance.originalTextOpacity = -1; return serializeSettingsBackup(b); }],
     ["invalid input button color", (b: any) => { b.settings.appearance.customSchemes[0].colors["input-button-background"] = "transparent"; return serializeSettingsBackup(b); }],
     ["invalid paragraph highlight visibility", (b: any) => { b.settings.appearance.paragraphHighlightEnabled = "false"; return serializeSettingsBackup(b); }],
     ["unknown provider", (b: any) => { b.settings.providers[0].type = "unknown"; return serializeSettingsBackup(b); }],

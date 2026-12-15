@@ -68,9 +68,10 @@ describe("appearance settings", () => {
   });
 
   it("keeps opacity compatible with old settings and validates imported percentages", () => {
-    expect(normalizeAppearance(undefined).floatingOpacity).toBe(100);
+    expect(normalizeAppearance(undefined)).toMatchObject({ floatingOpacity: 100, originalTextOpacity: 100 });
     for (const [value, expected] of [[0, 0], [45, 45], [100, 100], [-10, 0], [150, 100], [45.6, 46], [NaN, 100], [Infinity, 100], ["45", 100]]) {
       expect(normalizeAppearance({ floatingOpacity: value }).floatingOpacity).toBe(expected);
+      expect(normalizeAppearance({ originalTextOpacity: value }).originalTextOpacity).toBe(expected);
     }
     expect(normalizeSettings({ appearance: { floatingOpacity: 0 } }).appearance?.floatingOpacity).toBe(0);
   });
@@ -132,9 +133,11 @@ describe("appearance updates", () => {
     const style = (document.adoptedStyleSheets[1].cssRules[0] as CSSStyleRule).style;
     expect(style.getPropertyValue("--wp-color-scheme")).toBe("dark");
     expect(style.getPropertyValue("--wp-floating-opacity")).toBe("0.42");
-    theme.update({ mode: "light", lightSchemeId: "paper", floatingOpacity: 55 });
+    expect(style.getPropertyValue("--wp-original-text-opacity")).toBe("100%");
+    theme.update({ mode: "light", lightSchemeId: "paper", floatingOpacity: 55, originalTextOpacity: 30 });
     expect(style.getPropertyValue("--wp-color-scheme")).toBe("light");
     expect(style.getPropertyValue("--wp-floating-opacity")).toBe("0.55");
+    expect(style.getPropertyValue("--wp-original-text-opacity")).toBe("30%");
     expect(root.style.colorScheme).toBe("dark");
     theme.dispose();
     expect(document.adoptedStyleSheets).toEqual([hostSheet]);

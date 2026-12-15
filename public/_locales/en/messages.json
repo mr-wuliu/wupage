@@ -613,6 +613,15 @@
   "emphasisDisplayModeDescription": {
     "message": "Keep the original and show the translation below it in a quote-style block. Compact layouts display it inline."
   },
+  "originalTextAppearance": {
+    "message": "Original text after translation"
+  },
+  "originalTextAppearanceDescription": {
+    "message": "In Original, Two-tone and Emphasis modes, the original text keeps its colors. Lower the opacity to fade it or use 100% to keep it unchanged."
+  },
+  "originalTextOpacity": {
+    "message": "Original text opacity"
+  },
   "emphasisAppearance": {
     "message": "Emphasis translation"
   },

@@ -613,6 +613,15 @@
   "emphasisDisplayModeDescription": {
     "message": "保留原文，在下方用引用样式显示译文。紧凑的界面沿用行内布局。"
   },
+  "originalTextAppearance": {
+    "message": "翻译后原文外观"
+  },
+  "originalTextAppearanceDescription": {
+    "message": "在原色、双色和强调模式下，原文保留网页配色。100% 保持原样，数值越小原文越淡。"
+  },
+  "originalTextOpacity": {
+    "message": "原文不透明度"
+  },
   "emphasisAppearance": {
     "message": "强调译文"
   },

@@ -43,6 +43,7 @@ export interface AppearanceSettings {
   mode: AppearanceMode;
   floatingOpacity: number;
   floatingSize: number;
+  originalTextOpacity: number;
   paragraphHighlightEnabled: boolean;
   translationEmphasis: Record<keyof typeof TRANSLATION_EMPHASIS_LIMITS, number>;
   lightSchemeId: string;
@@ -132,13 +133,17 @@ export const TRANSLATION_EMPHASIS_LIMITS = {
 
 export const DEFAULT_APPEARANCE: AppearanceSettings = {
   popupMenu: DEFAULT_POPUP_MENU,
-  mode: "system", floatingOpacity: 100, floatingSize: 42, paragraphHighlightEnabled: true,
+  mode: "system", floatingOpacity: 100, floatingSize: 42, originalTextOpacity: 100, paragraphHighlightEnabled: true,
   translationEmphasis: { emphasisBackground: 7, emphasisBorder: 2, emphasisPadding: 35 },
   lightSchemeId: "wupage-light", darkSchemeId: "wupage-dark", customSchemes: []
 };
 
 export function isHexColor(value: unknown): value is string {
   return typeof value === "string" && /^#[0-9a-f]{6}$/i.test(value);
+}
+
+function normalizeOpacity(value: unknown): number {
+  return typeof value === "number" && Number.isFinite(value) ? Math.max(0, Math.min(100, Math.round(value))) : 100;
 }
 
 export function normalizeAppearance(value: unknown): AppearanceSettings {
@@ -163,9 +168,7 @@ export function normalizeAppearance(value: unknown): AppearanceSettings {
     const savedOpacities = record(scheme.opacities);
     const opacities: ColorScheme["opacities"] = {};
     for (const { key } of COLOR_FIELDS) {
-      const value = savedOpacities[key];
-      if (typeof value !== "number" || !Number.isFinite(value)) continue;
-      const opacity = Math.max(0, Math.min(100, Math.round(value)));
+      const opacity = normalizeOpacity(savedOpacities[key]);
       if (opacity < 100) opacities[key] = opacity;
     }
     customSchemes.push({ id: scheme.id, tone: scheme.tone, colors,
@@ -178,8 +181,8 @@ export function normalizeAppearance(value: unknown): AppearanceSettings {
     mode: input.mode === "light" || input.mode === "dark" ? input.mode : "system",
     paragraphHighlightEnabled: input.paragraphHighlightEnabled !== false,
     translationEmphasis: normalizeTranslationEmphasis(input.translationEmphasis),
-    floatingOpacity: typeof input.floatingOpacity === "number" && Number.isFinite(input.floatingOpacity)
-      ? Math.max(0, Math.min(100, Math.round(input.floatingOpacity))) : DEFAULT_APPEARANCE.floatingOpacity,
+    originalTextOpacity: normalizeOpacity(input.originalTextOpacity),
+    floatingOpacity: normalizeOpacity(input.floatingOpacity),
     floatingSize: typeof input.floatingSize === "number" && Number.isFinite(input.floatingSize)
       ? Math.max(FLOATING_SIZE_LIMITS.min, Math.min(FLOATING_SIZE_LIMITS.max, Math.round(input.floatingSize))) : DEFAULT_APPEARANCE.floatingSize,
     lightSchemeId: all.find(entry => entry.id === input.lightSchemeId && entry.tone === "light")?.id ?? DEFAULT_APPEARANCE.lightSchemeId,

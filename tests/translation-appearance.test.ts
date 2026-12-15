@@ -1,14 +1,117 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { clearTranslations, collectParagraphTextSegments, refreshTranslationColors, renderTranslations } from "../src/content/dom";
+import {
+  clearTranslations, clearTranslationsIn, collectParagraphTextSegments, hideTranslations, invalidateStaleSegments,
+  refreshTranslationColors, renderTranslationPlaceholders, renderTranslations, restoreTranslations,
+  setOriginalTextOpacity, setTranslationDisplayMode
+} from "../src/content/dom";
 import { getEffectiveBackgroundColor, getReadableTranslationColor, mapTranslationTextColor } from "../src/shared/translation-colors";
 import { structuredTranslation } from "./helpers/structured-translation";
 
 afterEach(() => {
   clearTranslations();
+  setOriginalTextOpacity(100);
   document.body.replaceChildren();
   refreshTranslationColors();
   vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+});
+
+describe("original text opacity", () => {
+  function setup() {
+    vi.spyOn(Element.prototype, "getBoundingClientRect").mockReturnValue(new DOMRect(0, 0, 600, 80));
+    const highlights = new Map<string, Highlight>();
+    vi.stubGlobal("CSS", { highlights });
+    vi.stubGlobal("Highlight", Set);
+    return () => [...highlights].flatMap(([name, ranges]) => name.startsWith("wupage-original-") ? [...ranges] : []);
+  }
+
+  it("only fades completed sources, preserving rich text, translation nodes and site highlights", () => {
+    const ranges = setup();
+    const siteHighlight = new Highlight();
+    CSS.highlights.set("site-search", siteHighlight);
+    document.body.innerHTML = '<p style="color:#345">A quiet <a href="/read" style="color:red">place to read</a> today.</p>';
+    const source = document.querySelector("p")!;
+    const originals = [source.firstChild, source.querySelector("a")!.firstChild, source.lastChild];
+    const [segment] = collectParagraphTextSegments(source);
+    const text = structuredTranslation(segment.requestText!, "安静的阅读角");
+    renderTranslations([{ id: segment.id, text }]);
+    const output = document.querySelector(".wupage-translation");
+    expect(output).not.toBeNull();
+    expect(ranges()).toHaveLength(0);
+    setOriginalTextOpacity(30);
+    expect(new Set(ranges().map(range => range.startContainer))).toEqual(new Set(originals));
+    expect(CSS.highlights.size).toBe(3);
+    for (const range of ranges()) {
+      expect(range.endContainer).toBe(range.startContainer);
+      expect([range.startOffset, range.endOffset]).toEqual([0, range.startContainer.textContent!.length]);
+    }
+    expect(source.querySelector("a")!.getAttribute("style")).toBe("color:red");
+    setOriginalTextOpacity(0);
+    expect(ranges()).toHaveLength(3);
+    setOriginalTextOpacity(100);
+    expect(CSS.highlights.size).toBe(1);
+    expect(CSS.highlights.get("site-search")).toBe(siteHighlight);
+    expect(document.querySelector(".wupage-translation")).toBe(output);
+  });
+
+  it("leaves pending, invalid, identical and replacement text untouched and follows restore and mode changes", () => {
+    const ranges = setup();
+    setOriginalTextOpacity(30);
+    document.body.innerHTML = "<p>Visible original sentence.</p><p>Another sentence.</p>";
+    const [first, second] = document.querySelectorAll("p");
+    const [a] = collectParagraphTextSegments(first), [b] = collectParagraphTextSegments(second);
+    renderTranslationPlaceholders([a, b]);
+    expect(ranges()).toHaveLength(0);
+    renderTranslations([{ id: a.id, text: a.text }, { id: b.id, text: "" }]);
+    expect(ranges()).toHaveLength(0);
+    renderTranslations([{ id: a.id, text: "第一句" }, { id: b.id, text: "第二句" }], "bilingual-accent");
+    expect(ranges().map(range => range.startContainer)).toEqual([first.firstChild, second.firstChild]);
+    setTranslationDisplayMode("replace");
+    expect(ranges()).toHaveLength(0);
+    setTranslationDisplayMode("emphasis");
+    expect(ranges()).toHaveLength(2);
+    clearTranslationsIn(first, { keepOriginal: true });
+    expect(ranges().map(range => range.startContainer)).toEqual([second.firstChild]);
+    hideTranslations();
+    expect(CSS.highlights.size).toBe(0);
+    restoreTranslations("bilingual");
+    expect(ranges().map(range => range.startContainer)).toEqual([second.firstChild]);
+    second.firstChild!.textContent = "Changed by the site.";
+    invalidateStaleSegments();
+    expect(ranges()).toHaveLength(0);
+  });
+
+  it("retains page styles and updates the highlight when the site changes color", async () => {
+    const ranges = setup();
+    const sheet = new CSSStyleSheet();
+    document.adoptedStyleSheets = [sheet];
+    document.body.innerHTML = '<p style="color: rgb(10, 20, 30)">Original text.</p>';
+    const source = document.querySelector("p")!;
+    const [segment] = collectParagraphTextSegments(source);
+    setOriginalTextOpacity(30);
+    renderTranslations([{ id: segment.id, text: "原文" }]);
+    const colorRule = () => document.adoptedStyleSheets[1].cssRules[0].cssText;
+    expect(colorRule()).toContain("rgb(10, 20, 30)");
+    const range = ranges()[0];
+    source.style.color = "rgba(90, 80, 70, 0.5)";
+    await vi.waitFor(() => expect(colorRule()).toContain("rgba(90, 80, 70, 0.5)"));
+    expect(ranges()).toEqual([range]);
+    clearTranslationsIn(source);
+    expect(document.adoptedStyleSheets).toEqual([sheet]);
+    expect(ranges()).toHaveLength(0);
+    document.adoptedStyleSheets = [];
+  });
+
+  it("fades just the translated comment when a text node includes code", () => {
+    const ranges = setup();
+    setOriginalTextOpacity(30);
+    document.body.innerHTML = "<pre><code>const n = 1;\n// Explain the next line\nprint(n);</code></pre>";
+    const [segment] = collectParagraphTextSegments(document.querySelector("pre")!);
+    renderTranslations([{ id: segment.id, text: "解释下一行" }]);
+    const [range] = ranges();
+    expect(range.startContainer.textContent!.slice(range.startOffset, range.endOffset)).toBe("// Explain the next line");
+  });
 });
 
 describe("paragraph typography", () => {

@@ -3,7 +3,7 @@ import { initializeInterfaceLanguage } from "../shared/i18n";
 import { injectContentStyles } from "./styles";
 import { initSelectionTranslation } from "./selection-translation";
 import { translateShortcutParagraphs } from "./paragraph-shortcut";
-import { findTranslatableParagraph } from "./dom";
+import { findTranslatableParagraph, setOriginalTextOpacity } from "./dom";
 import { textNodeAtPoint } from "./text-flow";
 import { translateParagraph } from "./paragraph-translation";
 import { sendRuntimeRequest } from "./runtime";
@@ -17,7 +17,9 @@ export async function activateFrameContent(documentKey: string, initialSettings?
   await initializeInterfaceLanguage();
   injectContentStyles();
   initSelectionTranslation();
-  const appearance = setupAppearance(undefined, { extensionPage: false });
+  const appearance = setupAppearance(undefined, {
+    extensionPage: false, onChange: (_, settings) => setOriginalTextOpacity(settings.originalTextOpacity)
+  });
   let localShortcuts = normalizeLocalShortcuts(undefined), shortcutEnabled = normalizeShortcutEnabled(undefined), revision = 0;
   const applySettings = (settings: ExtensionSettings) => {
     appearance.update(settings.appearance);

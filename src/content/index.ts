@@ -1,6 +1,6 @@
 import { initializeInterfaceLanguage, t } from "../shared/i18n";
 import type { ExtensionSettings, RuntimeRequest } from "../shared/types";
-import { hasPageTranslations, refreshTranslationColors } from "./dom";
+import { hasPageTranslations, refreshTranslationColors, setOriginalTextOpacity } from "./dom";
 import {
   getFloatingBallEnabled,
   initFloatingBall,
@@ -55,7 +55,8 @@ function initializeContent(): void {
   }
   let appearance: ReturnType<typeof setupAppearance> | undefined;
   initializeFeature("appearance", () => {
-    appearance = setupAppearance(undefined, { extensionPage: false, onChange: scheme => {
+    appearance = setupAppearance(undefined, { extensionPage: false, onChange: (scheme, settings) => {
+      setOriginalTextOpacity(settings.originalTextOpacity);
       refreshTranslationColors({ light: schemeColor(scheme, "translation-light"), dark: schemeColor(scheme, "translation-dark") });
     } });
   });

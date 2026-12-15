@@ -314,9 +314,30 @@ describe("appearance editor", () => {
     });
   });
 
-  it("reveals an invalid opacity percentage when saving from another category and allows correction", async () => {
+  it("previews and saves original opacity independently of the palette and resets to the page's colors", async () => {
     await mount();
-    const number = query<HTMLInputElement>("#floatingOpacityNumber");
+    const range = query<HTMLInputElement>("#originalTextOpacityRange");
+    const number = query<HTMLInputElement>("#originalTextOpacityNumber");
+    expect(range.value).toBe("100");
+    expect(range.disabled).toBe(false);
+    range.value = "30"; range.dispatchEvent(new Event("input"));
+    expect(number.value).toBe("30");
+    expect(document.documentElement.style.getPropertyValue("--wp-original-text-opacity")).toBe("30%");
+    expect(document.querySelectorAll(".appearance-preview-original")).toHaveLength(2);
+    expect(sendMessage.mock.calls.some(([request]) => request.type === "SAVE_SETTINGS")).toBe(false);
+    query<HTMLButtonElement>("[data-appearance-tone='dark']").click();
+    expect(query<HTMLInputElement>("#originalTextOpacityNumber").value).toBe("30");
+    query<HTMLButtonElement>("#save").click();
+    await vi.waitFor(() => expect(stored.appearance).toMatchObject({ originalTextOpacity: 30, customSchemes: [], floatingOpacity: 100 }));
+    query<HTMLButtonElement>("#restore").click();
+    query<HTMLButtonElement>("#confirmSettingsReset").click();
+    await vi.waitFor(() => expect(query<HTMLInputElement>("#originalTextOpacityNumber").value).toBe("100"));
+    expect(stored.appearance?.originalTextOpacity).toBe(100);
+  });
+
+  it.each(["floatingOpacity", "originalTextOpacity"] as const)("reveals an invalid %s percentage when saving from another category and allows correction", async key => {
+    await mount();
+    const number = query<HTMLInputElement>(`#${key}Number`);
     number.value = "101"; number.dispatchEvent(new Event("input"));
     query<HTMLAnchorElement>("a[aria-controls='generalSettings']").click();
     query<HTMLButtonElement>("#save").click();
@@ -325,8 +346,9 @@ describe("appearance editor", () => {
     expect(document.activeElement).toBe(number);
     expect(sendMessage.mock.calls.some(([request]) => request.type === "SAVE_SETTINGS")).toBe(false);
     number.value = "45"; number.dispatchEvent(new Event("input"));
+    expect(query<HTMLInputElement>(`#${key}Range`).value).toBe("45");
     query<HTMLButtonElement>("#save").click();
-    await vi.waitFor(() => expect(stored.appearance?.floatingOpacity).toBe(45));
+    await vi.waitFor(() => expect(stored.appearance?.[key]).toBe(45));
   });
 });
 

@@ -284,6 +284,7 @@ const settingsShape = {
     siteLayouts: optional(array(object({ id: string, x: number(2, 98), bottom: number(2, 98), width: number(20, 96), fontSize: number(14, 48) }), 100)) })),
   appearance: optional(object({ mode: oneOf("system", "light", "dark"), floatingOpacity: number(0, 100),
     floatingSize: optional(number(FLOATING_SIZE_LIMITS.min, FLOATING_SIZE_LIMITS.max)),
+    originalTextOpacity: (v, p, s) => v === undefined ? DEFAULT_APPEARANCE.originalTextOpacity : number(0, 100)(v, p, s),
     translationEmphasis: optional(object(Object.fromEntries(Object.entries(TRANSLATION_EMPHASIS_LIMITS)
       .map(([key, { min, max }]) => [key, optional(number(min, max))])))),
     paragraphHighlightEnabled: (v, p, s) => v === undefined ? DEFAULT_APPEARANCE.paragraphHighlightEnabled : boolean(v, p, s),

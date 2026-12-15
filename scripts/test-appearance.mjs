@@ -40,9 +40,10 @@ try {
   });
   context.on('page', page => page.on('pageerror', error => errors.push(error.message)));
   const session = await context.browser().newBrowserCDPSession();
-  await session.send('Extensions.loadUnpacked', { path: path.join(root, 'dist') }); await session.detach();
-  const worker = context.serviceWorkers()[0] || await context.waitForEvent('serviceworker');
-  const extensionId = new URL(worker.url()).host;
+  const { id: extensionId } = await session.send('Extensions.loadUnpacked', { path: path.join(root, 'dist') });
+  await session.detach();
+  const isExtensionWorker = worker => new URL(worker.url()).host === extensionId;
+  const worker = context.serviceWorkers().find(isExtensionWorker) || await context.waitForEvent('serviceworker', isExtensionWorker);
   const base = `chrome-extension://${extensionId}`;
   await worker.evaluate(() => {
     const original = globalThis.fetch.bind(globalThis);
@@ -62,6 +63,8 @@ try {
   assert.equal(await options.locator('[name="appearanceMode"]:checked').inputValue(), 'system');
   assert.equal(await options.locator('#floatingOpacityRange').inputValue(), '100');
   assert.equal(await options.locator('#floatingOpacityRange').isEnabled(), true);
+  assert.equal(await options.locator('#originalTextOpacityRange').inputValue(), '100');
+  assert.equal(await options.locator('#originalTextOpacityRange').isEnabled(), true);
   await options.screenshot({ path: path.join(output, 'light.png'), fullPage: true });
   await options.locator('[data-color-group="floating"] .appearance-locked-color').first().click();
   assert.equal(await options.locator('#appearanceCopyNotice').isVisible(), true);
@@ -92,6 +95,36 @@ try {
   assert.ok(translationCalls > 0, 'translation uses the local test service');
   await site.locator('#light .wupage-translation').waitFor();
   await site.evaluate(() => { window.appearanceTranslation = document.querySelector('#light .wupage-translation'); });
+  const callsBeforeFade = translationCalls;
+  await options.locator('#originalTextOpacityNumber').fill('30');
+  assert.equal(await options.locator('#originalTextOpacityRange').inputValue(), '30');
+  assert.deepEqual(await options.locator('.appearance-preview-original').evaluateAll(elements =>
+    elements.map(el => getComputedStyle(el).opacity)), ['0.3', '0.3']);
+  const hasFadedSource = () => [...CSS.highlights.keys()].some(name => name.startsWith('wupage-original-'));
+  assert.equal(await site.evaluate(hasFadedSource), false);
+  await options.locator('#save').click();
+  const expectOriginalColor = (id, expected) => site.waitForFunction(({ id, expected }) => {
+    const el = document.getElementById(id);
+    const entry = [...CSS.highlights].find(([name, highlight]) => name.startsWith('wupage-original-')
+      && [...highlight].some(range => range.startContainer === el.firstChild));
+    if (!entry) return false;
+    const canvas = document.createElement('canvas').getContext('2d');
+    canvas.fillStyle = getComputedStyle(el, `::highlight(${entry[0]})`).color;
+    canvas.fillRect(0, 0, 1, 1);
+    return canvas.getImageData(0, 0, 1, 1).data.every((channel, i) => Math.abs(channel - expected[i]) <= 2);
+  }, { id, expected });
+  await expectOriginalColor('dark', [231, 239, 236, 77]);
+  const light = site.locator('#light');
+  await light.evaluate(el => { el.style.color = 'rgba(255, 0, 0, 0.5)'; });
+  await expectOriginalColor('light', [255, 0, 0, 38]);
+  await light.evaluate(el => { el.style.color = '#27313a'; });
+  await expectOriginalColor('light', [39, 49, 58, 77]);
+  assert.equal(await site.evaluate(() => [...CSS.highlights].filter(([name]) => name.startsWith('wupage-original-'))
+    .every(([, ranges]) => [...ranges].every(range => !range.startContainer.parentElement.closest('.wupage-translation')))
+    && window.appearanceTranslation === document.querySelector('#light .wupage-translation')), true);
+  assert.equal(translationCalls, callsBeforeFade);
+  await site.screenshot({ path: path.join(output, 'original-opacity.png'), fullPage: true });
+  checks.push('original opacity previews against both backgrounds and applies only to translated source text in place');
   const popup = await context.newPage();
   await popup.goto(`${base}/popup.html`);
   await popup.waitForFunction(() => document.querySelector('#provider').options.length > 0);
@@ -262,6 +295,7 @@ try {
   await options.waitForFunction(() => document.querySelector('#appearanceSchemeName').value === '我的午夜');
   assert.equal(await options.locator('[data-color-hex="accent"]').inputValue(), '#ffcc66');
   assert.equal(await options.locator('#floatingOpacityNumber').inputValue(), '55');
+  assert.equal(await options.locator('#originalTextOpacityNumber').inputValue(), '30');
   assert.equal(await options.locator('#floatingSizeNumber').inputValue(), '60');
   assert.equal(await options.locator('[data-color-opacity-number="floating-background"]').inputValue(), '42');
   await options.locator('#appearanceSchemeName').fill('午夜阅读');
@@ -296,6 +330,7 @@ try {
     return chrome.tabs.sendMessage(tab.id, { type: 'CLEAR_TRANSLATION' });
   }, origin);
   assert.equal(cleared.ok, true, JSON.stringify(cleared));
+  assert.equal(await site.evaluate(hasFadedSource), false);
   await options.setViewportSize({ width: 1440, height: 1040 });
   await options.evaluate(async () => {
     const result = await chrome.runtime.sendMessage({ type: 'SET_PARAGRAPH_MODE', enabled: true });
@@ -393,5 +428,5 @@ try {
   console.log(JSON.stringify({ passed: true, checks, output }, null, 2));
 } finally {
   await context?.close();
-  await new Promise(resolve => server.close(resolve));
+  await new Promise(resolve => { server.close(resolve); server.closeAllConnections(); });
 }

@@ -1,9 +1,9 @@
 import { SETTINGS_KEY } from "./defaults";
-import { getColorScheme, normalizeAppearance, setColorSchemeProperties, setTranslationEmphasisProperties, type ColorScheme } from "./appearance";
+import { getColorScheme, normalizeAppearance, setColorSchemeProperties, setTranslationEmphasisProperties, type AppearanceSettings, type ColorScheme } from "./appearance";
 import type { ExtensionSettings } from "./types";
 
 export function setupAppearance(value: unknown, { extensionPage = true, live = true, onChange }: {
-  extensionPage?: boolean; live?: boolean; onChange?: (scheme: ColorScheme) => void;
+  extensionPage?: boolean; live?: boolean; onChange?: (scheme: ColorScheme, appearance: AppearanceSettings) => void;
 } = {}): {
   update: (value: unknown) => void;
   dispose: () => void;
@@ -21,13 +21,14 @@ export function setupAppearance(value: unknown, { extensionPage = true, live = t
     const scheme = getColorScheme(appearance, tone);
     setColorSchemeProperties(style, scheme);
     setTranslationEmphasisProperties(style, appearance.translationEmphasis);
+    style.setProperty("--wp-original-text-opacity", `${appearance.originalTextOpacity}%`);
     style.setProperty("--wp-floating-opacity", String(appearance.floatingOpacity / 100));
     style.setProperty("--wp-floating-size", `${appearance.floatingSize}px`);
     if (extensionPage) {
       root.dataset.wupageTheme = tone;
       style.colorScheme = tone;
     }
-    onChange?.(scheme);
+    onChange?.(scheme, appearance);
   }
   function update(value: unknown): void {
     const next = normalizeAppearance(value);

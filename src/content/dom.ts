@@ -24,6 +24,7 @@ import {
 import { videoPlatform } from "../video/platforms";
 import { X_VIDEO_CONTROL_SELECTOR } from "../video/x-player";
 import { clearTranslationTypography, linkTranslationTypography } from "./translation-typography";
+import { OriginalTextHighlights } from "./original-text";
 import { fitParagraphTranslation, releaseParagraphLayout } from "./paragraph-layout";
 import { isNonProseElement, isTextTranslationOptedOut, isTranslationOptedOut, NON_PROSE_SELECTOR } from "./content-policy";
 import { componentShadowRoot, composedContains, composedParent, projectedSlot, queryTranslationElements,
@@ -1318,6 +1319,7 @@ export function clearTranslations(): void {
 }
 
 export function hideTranslations(): void {
+  originalHighlights?.clear();
   for (const id of paragraphSegmentIds) releaseParagraphLayout(id);
   clearTranslationTypography();
   restoreTrackedAttributesIn(document.documentElement);
@@ -1400,6 +1402,7 @@ export function snapshotPageTranslations() {
 }
 
 function clearNodeTracking(): void {
+  originalHighlights?.clear();
   for (const plan of inlinePlans.values()) plan.restore();
   inlinePlans.clear();
   inlinePlansByBlock = new WeakMap();
@@ -1442,6 +1445,7 @@ function pruneTranslationResults(): void {
     bindingsById.set(group.id, group);
   }
   segmentIndex.retain(bindingsById);
+  for (const id of renderedById.keys()) if (!bindingsById.has(id)) removeRenderedTranslation(id);
   for (const map of [translatedTextById, sourceTextById, protectedTokensById, deferredBlockTexts, inlinePlans]) {
     for (const id of map.keys()) if (!ids.has(id)) map.delete(id);
   }
@@ -1697,10 +1701,12 @@ export function isTranslationMutation(record: MutationRecord): boolean {
 function rememberRenderedTranslation(id: string, source: Element, output: HTMLElement | Text): void {
   renderedById.set(id, output);
   outputIds.set(output, id);
+  highlightOriginalText(id, output);
   if (paragraphSegmentIds.has(id)) fitParagraphTranslation(id, source, output);
 }
 
 function removeRenderedTranslation(id: string): void {
+  originalHighlights?.remove(id);
   releaseParagraphLayout(id);
   const rendered = renderedById.get(id);
   // Original Text nodes belong to the page and must keep their identity.
@@ -1775,6 +1781,38 @@ function insertPending(anchor: Text, id: string, mode: RenderMode): void {
   if (parent) applyTranslationTextAppearance(pending, parent, "bilingual");
   if (mode === "block" && anchor.parentElement?.matches(HEADING_SELECTOR)) insertBlockTranslation(anchor.parentElement, pending);
   else anchor.after(pending);
+}
+
+let originalHighlights: OriginalTextHighlights | undefined;
+
+export function setOriginalTextOpacity(opacity: number): void {
+  if (opacity === 100) {
+    originalHighlights?.clear();
+    originalHighlights = undefined;
+    return;
+  }
+  // The stylesheet handles percentage changes. A system theme change can
+  // also alter the source colors without changing any page attributes.
+  if (originalHighlights) return originalHighlights.refresh();
+  if (!globalThis.CSS?.highlights || typeof Highlight === "undefined" || typeof StaticRange === "undefined") return;
+  originalHighlights = new OriginalTextHighlights(() => segmentIndex);
+  for (const [id, output] of renderedById) highlightOriginalText(id, output);
+}
+
+function highlightOriginalText(id: string, output: HTMLElement | Text): void {
+  if (!originalHighlights || !(output instanceof HTMLElement) || !output.isConnected || output.dataset.wupageDisplayMode === "replace") return;
+  const binding = bindingsById.get(id);
+  if (!binding) return;
+  const nodes = "nodes" in binding ? binding.nodes : "node" in binding ? [binding] : [];
+  for (const { node, sourceValue, mode } of nodes) {
+    if (!node.isConnected || node.data !== sourceValue || !NON_BLANK_TEXT.test(sourceValue)) continue;
+    if (mode === "code-comment") {
+      // A single Text node may also contain unrelated lines of code.
+      for (const line of sourceValue.matchAll(/[^\r\n]+/gu)) {
+        if (readCommentText(line[0])) originalHighlights.add(id, node, line.index, line.index + line[0].length);
+      }
+    } else originalHighlights.add(id, node);
+  }
 }
 
 let translationColors: TranslationColors | undefined;
