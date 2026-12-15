@@ -14,11 +14,15 @@ import { supportsHtmlContent } from "../shared/html";
 import { configureElementRules } from "./element-exclusions";
 import { captureSelectionSource, inputTranslationEditor } from "./selection-source";
 import { initInputTranslation } from "./input-translation";
+import { installPageStartup } from "./page-startup";
 
 const scope = globalThis as typeof globalThis & { __wupageFrameBootstrap?: boolean };
 const html = supportsHtmlContent();
 const visibility = html ? installFrameVisibilityBridge() : { ready: Promise.resolve() };
-if (window === window.top && html) initInputTranslation();
+if (window === window.top && html) {
+  if (/^https?:$/u.test(location.protocol)) installPageStartup();
+  initInputTranslation();
+}
 if (window !== window.top && html && !scope.__wupageFrameBootstrap) {
   scope.__wupageFrameBootstrap = true;
   initVideoDiscovery();

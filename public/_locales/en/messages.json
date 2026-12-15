@@ -5681,6 +5681,9 @@
   "popupTranslating": {
     "message": "Translating…"
   },
+  "popupWaitingForPage": {
+    "message": "The page is loading. Translation will start automatically when it's ready."
+  },
   "paragraphHighlightColor": {
     "message": "Paragraph highlight"
   },

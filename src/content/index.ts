@@ -1,5 +1,5 @@
 import { initializeInterfaceLanguage, t } from "../shared/i18n";
-import type { ExtensionSettings, RuntimeRequest, RuntimeResponse } from "../shared/types";
+import type { ExtensionSettings, RuntimeRequest } from "../shared/types";
 import { hasPageTranslations, refreshTranslationColors } from "./dom";
 import {
   getFloatingBallEnabled,
@@ -8,7 +8,8 @@ import {
   setFloatingBallEnabled,
   setParagraphMode
 } from "./floating";
-import { addRuntimeMessageListener, sendRuntimeRequest } from "./runtime";
+import { sendRuntimeRequest } from "./runtime";
+import { connectPageMessages } from "./page-startup";
 import {
   getPageTranslationState,
   hidePageTranslation,
@@ -36,24 +37,16 @@ let pageActionVersion = 0;
 const supported = supportsHtmlContent();
 const languageReady = supported ? initializeInterfaceLanguage() : undefined;
 
-addRuntimeMessageListener((request: RuntimeRequest, _sender, sendResponse) => {
-  if (request.type.startsWith("FRAME_")) return;
-  if (!languageReady) {
-    void initializeInterfaceLanguage().then(() => sendResponse({ ok: false, error: t("switchToARegularWebPageToTranslate") }));
-    return true;
-  }
-  languageReady.then(() => handleMessage(request))
-    .then((data): RuntimeResponse => ({ ok: true, data }))
-    .catch((error: unknown): RuntimeResponse => ({
-      ok: false,
-      error: error instanceof Error ? error.message : String(error)
-    }))
-    .then(sendResponse);
-
-  return true;
-});
-
 if (languageReady) void languageReady.then(initializeContent);
+
+connectPageMessages(async request => {
+  if (!languageReady) {
+    await initializeInterfaceLanguage();
+    throw new Error(t("switchToARegularWebPageToTranslate"));
+  }
+  await languageReady;
+  return handleMessage(request);
+});
 
 function initializeContent(): void {
   initializeFeature("styles", injectContentStyles);

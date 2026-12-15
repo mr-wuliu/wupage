@@ -77,6 +77,29 @@ describe("popup translation interactions", () => {
     expect(button().classList.contains("is-loading")).toBe(false);
   });
 
+  it("clears a transient connection warning and lets the user cancel while the page loads", async () => {
+    window.dispatchEvent(new Event("pagehide"));
+    vi.resetModules();
+    document.open(); document.write(readFileSync(resolve(process.cwd(), "popup.html"), "utf8")); document.close();
+    const pending = deferred();
+    translate.mockImplementation(() => pending.promise);
+    vi.mocked(chrome.tabs.sendMessage)
+      .mockRejectedValueOnce(new Error("Could not establish connection. Receiving end does not exist."))
+      .mockImplementationOnce(async () => ({ ok: true, data: { translated: false, waitingForPage: true } }));
+    await import("../src/popup/index");
+    await vi.waitFor(() => expect(button().disabled).toBe(false));
+    expect(document.querySelector("#status")?.textContent).toBe("");
+    expect(document.querySelector("#paragraphMode")?.hasAttribute("title")).toBe(false);
+    button().click();
+    await vi.waitFor(() => expect(translate).toHaveBeenCalledOnce());
+    expect(document.querySelector("#status")?.textContent).toContain("网页正在加载");
+    expect(button().disabled).toBe(false);
+    button().click();
+    await vi.waitFor(() => expect(document.querySelector("#status")?.textContent).toBe("已显示原文。"));
+    pending.resolve({ cancelled: true });
+    expect(button().textContent).toBe("翻译全文");
+  });
+
   it("starts a page-local touch paragraph action without saving the global mode", async () => {
     const close = vi.spyOn(window, "close").mockImplementation(() => {});
     try {

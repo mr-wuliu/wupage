@@ -5681,6 +5681,9 @@
   "popupTranslating": {
     "message": "正在翻译..."
   },
+  "popupWaitingForPage": {
+    "message": "网页正在加载，就绪后会自动开始翻译。"
+  },
   "paragraphHighlightColor": {
     "message": "段落高亮"
   },

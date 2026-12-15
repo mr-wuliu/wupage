@@ -66,6 +66,7 @@ let paragraphModeAvailable = true;
 let paragraphModeError: string | undefined;
 let autoTranslationNotice: string | undefined;
 let pageTranslated = false;
+let waitingForPage = false;
 let followingPageProgress = false;
 let pageActionVersion = 0;
 let floatingBallEnabled = true;
@@ -234,11 +235,16 @@ async function init(): Promise<void> {
   let syncing = false;
   const timer = !activeTabIsPdf && pageTranslationAvailable && activeTab?.id
     ? window.setInterval(() => {
-      if (syncing || pageToggleButton.getAttribute("aria-busy") === "true") return;
+      if (syncing || (!waitingForPage && pageToggleButton.getAttribute("aria-busy") === "true")) return;
       syncing = true;
       const version = pageActionVersion;
       void sendTabMessage<PageStatus>(activeTab.id!, { type: "GET_TRANSLATION_STATE", includeProgress: followingPageProgress }).then(result => {
-        if (version !== pageActionVersion || pageToggleButton.getAttribute("aria-busy") === "true") return;
+        if (version !== pageActionVersion) return;
+        updatePageConnection(result);
+        if (pageToggleButton.getAttribute("aria-busy") === "true") {
+          if (!waitingForPage && status.textContent === t("popupWaitingForPage")) setStatus(t("popupTranslating"));
+          return;
+        }
         if (pageTranslated !== result.translated) { pageTranslated = result.translated; updatePageToggleButton(); }
         if (followingPageProgress && result.progress) {
           if (result.progress.active) showPageTranslationStatus(result.progress);
@@ -383,7 +389,7 @@ async function togglePageTranslation(): Promise<void> {
   pageTranslated = !previous;
   updatePageToggleButton();
   setPageToggleBusy(request.type === "TRANSLATE_PAGE", true);
-  setStatus(request.type === "TRANSLATE_PAGE" ? t("popupTranslating") : t("showingOriginal"));
+  setStatus(previous ? t("showingOriginal") : waitingForPage ? t("popupWaitingForPage") : t("popupTranslating"));
   try {
     // Stop immediately even when the original settings save or page request is
     // still pending. Its late completion must not restart or repaint the action.
@@ -509,7 +515,18 @@ async function loadParagraphMode(): Promise<void> {
 
 interface PageStatus {
   translated: boolean;
+  waitingForPage?: boolean;
   progress?: DocumentTranslationState;
+}
+
+function updatePageConnection(result: PageStatus): void {
+  waitingForPage = !!result.waitingForPage;
+  // A successful state read supersedes an earlier failed connection probe.
+  if (!paragraphModeError || paragraphModeButton.title !== paragraphModeError
+    || paragraphModeError !== t("noConnectionToThisPageYetIfYou")) return;
+  paragraphModeButton.removeAttribute("title");
+  if (status.textContent === paragraphModeError) setStatus("");
+  paragraphModeError = undefined;
 }
 
 async function loadTranslationState(): Promise<void> {
@@ -521,9 +538,11 @@ async function loadTranslationState(): Promise<void> {
       type: "GET_TRANSLATION_STATE", includeProgress: true
     });
     if (version !== pageActionVersion) return;
+    updatePageConnection(result);
     pageTranslated = result.translated;
     updatePageToggleButton();
-    if (result.progress?.active && !status.textContent) showPageTranslationStatus(result.progress);
+    if (waitingForPage && pageTranslated) setStatus(t("popupWaitingForPage"), true);
+    else if (result.progress?.active && !status.textContent) showPageTranslationStatus(result.progress);
   } catch {
     if (version !== pageActionVersion) return;
     pageTranslated = false;
