@@ -1,6 +1,8 @@
 import { t } from "../shared/i18n";
 import type { PdfTextItemLike } from "./model";
 import { detectPdfMathStructure, type PdfPageRectangle } from "./math-structure";
+import { splitPdfChemistry } from "./chemistry";
+import { itemSize, sliceTextItem } from "./text-metrics";
 
 export interface PdfFormula {
   placeholder: string;
@@ -31,6 +33,8 @@ export function protectPdfMath(items: ReadonlyArray<PdfTextItemLike>, measure?: 
   items: PdfTextItemLike[];
   formulas: PdfFormula[];
 } {
+  const chemistry = splitPdfChemistry(items, measure);
+  items = chemistry.items;
   const structure = detectPdfMathStructure(items, rules);
   const isMathToken = (item: PdfTextItemLike): boolean => !structure.proseFragments.has(item) && (structure.math.has(item) || isMathFontItem(item));
   const isExtension = (item: PdfTextItemLike): boolean => structure.extensions.has(item) || EXTENSION_FONT.test(item.fontName ?? "");
@@ -162,6 +166,14 @@ export function protectPdfMath(items: ReadonlyArray<PdfTextItemLike>, measure?: 
     if (token.str.trim() && token.tableCell !== activeCell) {
       flush();
       activeCell = token.tableCell;
+    }
+    const chemical = chemistry.formulas.get(token);
+    if (chemical) {
+      flush(token);
+      const placeholder = `⟪WUPAGE${formulas.length}⟫`;
+      formulas.push({ ...chemical, placeholder });
+      output.push({ ...token, str: placeholder, preserveOriginal: chemical.display, hasEOL: chemical.display });
+      continue;
     }
     if (/^[•●▪◦·‣⁃]$/u.test(token.str.trim())
       && (token.str.trim() !== "·" || isMiddleDotListMarker(tokens, index, isMathItem))) {
@@ -297,10 +309,6 @@ function isProse(text: string): boolean {
     && (word.length >= 2 || /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}]/u.test(word)));
 }
 
-function itemSize(item: PdfTextItemLike): number {
-  return Math.max(1, item.height || Math.abs(Number(item.transform[3])) || 10);
-}
-
 function splitProseBoundary(item: PdfTextItemLike, measure?: PdfTextMeasure): PdfTextItemLike[] {
   if (item.preserveOriginal || item.tocPart) return [item];
   if (!isProse(item.str) || isMathFontItem(item)) return [item];
@@ -316,19 +324,6 @@ function splitProseBoundary(item: PdfTextItemLike, measure?: PdfTextMeasure): Pd
   cuts.push(item.str.length);
   if (cuts.length === 2) return [item];
   return cuts.slice(0, -1).map((start, index) => sliceTextItem(item, start, cuts[index + 1], measure));
-}
-
-function sliceTextItem(item: PdfTextItemLike, start: number, end: number, measure?: PdfTextMeasure): PdfTextItemLike {
-  const measuredWidth = (text: string): number | undefined => {
-    const metrics = measure?.(item, text);
-    return typeof metrics === "number" ? metrics : metrics?.width;
-  };
-  const fullWidth = measuredWidth(item.str) || item.str.length;
-  const left = (measuredWidth(item.str.slice(0, start)) ?? start) / fullWidth * (item.width ?? 0);
-  const right = (measuredWidth(item.str.slice(0, end)) ?? end) / fullWidth * (item.width ?? 0);
-  const transform = Array.from(item.transform);
-  transform[4] = Number(transform[4]) + left;
-  return { ...item, str: item.str.slice(start, end), transform, width: right - left, hasEOL: end === item.str.length && item.hasEOL };
 }
 
 export function validatePdfMathTranslation(text: string, formulas: ReadonlyArray<Pick<PdfFormula, "placeholder">> = []): void {

@@ -1,6 +1,7 @@
 import { protectPdfMath, type PdfFormula, type PdfTextMeasure } from "./math";
 import type { PdfPageRectangle } from "./math-structure";
 import { prepareRuledTableItems, preservePdfTableRules } from "./table-rules";
+import type { PdfGlyphPosition } from "./visibility";
 
 export interface PdfTextItemLike {
   str: string;
@@ -14,6 +15,7 @@ export interface PdfTextItemLike {
   fontFace?: string;
   fontAscent?: number;
   fontDescent?: number;
+  glyphs?: PdfGlyphPosition[];
   preserveOriginal?: boolean;
   backgroundText?: boolean;
   sourceBounds?: PdfPageRectangle;
@@ -43,6 +45,7 @@ export interface PdfTextBlock {
   preserveOriginal?: boolean;
   backgroundText?: boolean;
   formulas?: PdfFormula[];
+  chemicalSymbols?: ReadonlySet<string>;
   tableCell?: PdfPageRectangle;
   tocPart?: "title" | "leader";
   role?: "reference" | "identifier" | "figure-label";
@@ -79,6 +82,10 @@ export function normalizePdfTextItems(
     const [a, b, c, d, x, y] = Array.from(item.transform);
     return {
       ...item,
+      glyphs: item.glyphs && v[0] > 0 && v[3] < 0 && !v[1] && !v[2] ? item.glyphs.map(glyph => ({
+        x: v[0] * glyph.x + v[4], y: viewport.height - (v[3] * glyph.y + v[5]),
+        width: glyph.width * v[0], height: -glyph.height * v[3]
+      })) : undefined,
       transform: [
         v[0] * a + v[2] * b, -(v[1] * a + v[3] * b),
         v[0] * c + v[2] * d, -(v[1] * c + v[3] * d),

@@ -50,7 +50,7 @@ import { findAvailableHorizontalLeft, findAvailableHorizontalRight, findAvailabl
 import { getExtensionDetailsUrl, getPdfLaunchOptions, openPdfWorkspaceInNewTab } from "./launch";
 import { extractTextBlocks, isRotatedPdfText, normalizePdfTextItems, type PdfTextBlock } from "./model";
 import { renderPageWithoutText, renderRotatedPdfText } from "./rendering";
-import { filterVisiblePdfText } from "./visibility";
+import { filterVisiblePdfText, type PdfGlyphPosition } from "./visibility";
 import { readPdfPageGeometry } from "./math-structure";
 import { validatePdfMathTranslation } from "./math";
 import { preparePdfDocument, pdfPageTranslationContext, type PdfDocumentContext } from "./document";
@@ -524,13 +524,15 @@ async function preparePdfPages(documentProxy: PDFDocumentProxy, signal: AbortSig
       const fonts = new Map(Object.keys(textContent.styles).flatMap((name) =>
         page.commonObjs?.has(name) ? [[name, page.commonObjs.get(name)] as const] : []
       ));
-      const visibleItems = filterVisiblePdfText(textContent.items, operators, OPS, optionalContent, fonts);
+      const positions = new Map<typeof textContent.items[number], PdfGlyphPosition[]>();
+      const visibleItems = filterVisiblePdfText(textContent.items, operators, OPS, optionalContent, fonts, positions);
       const measureContext = fonts.size ? document.createElement("canvas").getContext("2d") : null;
       const textItems = visibleItems.flatMap((item) => {
         if (!("str" in item)) return [];
         const fontFamily = textContent.styles[item.fontName]?.fontFamily || "Arial, sans-serif";
         return [{
           ...item,
+          glyphs: positions.get(item),
           fontFamily,
           fontName: fonts.get(item.fontName)?.name ?? item.fontName,
           fontFace: item.fontName,

@@ -8,6 +8,13 @@ export interface PdfFontVisibility {
   charProcOperatorList?: Readonly<Record<string, { fnArray: ReadonlyArray<number> }>>;
 }
 
+export interface PdfGlyphPosition {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
 interface Bounds { left: number; bottom: number; right: number; top: number }
 type Matrix = number[];
 
@@ -36,6 +43,18 @@ function intersectsItem(item: object, clip: Bounds | undefined): boolean {
     && Math.min(bounds.top, clip.top) > Math.max(bounds.bottom, clip.bottom);
 }
 
+function matchesGlyphPositions(item: object, glyphs: PdfGlyphPosition[]): boolean {
+  if (!("transform" in item && "width" in item) || !glyphs.length) return false;
+  const matrix = item.transform as ArrayLike<number>;
+  const x = matrix[4], y = matrix[5], size = Math.hypot(matrix[2], matrix[3]);
+  const right = x + Number(item.width), last = glyphs.at(-1)!;
+  // Repeated text, vertical fonts and nonstandard glyph widths can make
+  // stream offsets ambiguous. Fall back to text measurement on any mismatch.
+  return Math.abs(glyphs[0].x - x) < size * 0.25 && Math.abs(last.x + last.width - right) < size * 0.4
+    && glyphs.every(g => g.x >= x - size * 0.2 && g.x + g.width <= right + size * 0.4
+      && g.height < size * 2 && Math.abs(g.y - y) < size);
+}
+
 // getTextContent includes clipped figure titles, hidden layers and invisible OCR
 // text. Match its text against the ordered glyph stream, whose visibility is
 // described by PDF drawing operations. Keep unmatched text conservatively.
@@ -44,7 +63,8 @@ export function filterVisiblePdfText<T extends object>(
   operators: OperatorList | undefined,
   ops: Readonly<Record<string, number>>,
   optionalContent?: { isVisible(group: unknown): boolean },
-  fonts?: ReadonlyMap<string, PdfFontVisibility>
+  fonts?: ReadonlyMap<string, PdfFontVisibility>,
+  positions?: Map<T, PdfGlyphPosition[]>
 ): T[] {
   // Some figures carry text in Type 3 fonts whose glyph programs only declare
   // metrics. They draw nothing, even when the text rendering mode is visible.
@@ -60,10 +80,20 @@ export function filterVisiblePdfText<T extends object>(
   items = items.filter(item => !("fontName" in item && emptyFonts.has(String(item.fontName))));
   if (!operators) return [...items];
   const groups = [true];
-  let state: { mode: number; fill: number; stroke: number; matrix: Matrix; clip?: Bounds; font?: string } = {
-    mode: 0, fill: 1, stroke: 1, matrix: [1, 0, 0, 1, 0, 0]
+  let state: {
+    mode: number; fill: number; stroke: number; matrix: Matrix; clip?: Bounds; font?: string;
+    size: number; spacing: number; wordSpacing: number; scale: number; rise: number; leading: number;
+  } = {
+    mode: 0, fill: 1, stroke: 1, matrix: [1, 0, 0, 1, 0, 0],
+    size: 1, spacing: 0, wordSpacing: 0, scale: 1, rise: 0, leading: 0
   };
   const saved: typeof state[] = [];
+  // PDF.js can coalesce several text matrices into a single text item, even
+  // across a subscript and the return to the normal baseline. Keep the actual
+  // glyph boxes alongside the same normalized stream used for visibility.
+  const boxes: PdfGlyphPosition[] = [];
+  let line: Matrix | undefined;
+  let advance = 0;
   let stream = "";
   const visibility: boolean[] = [];
   const clips: Array<Bounds | undefined> = [];
@@ -83,7 +113,26 @@ export function filterVisiblePdfText<T extends object>(
           right: Math.min(state.clip.right, box.right), top: Math.min(state.clip.top, box.top) } : box;
       }
     } else if (operation === ops.paintFormXObjectEnd) state = saved.pop() ?? state;
-    else if (operation === ops.setFont) state.font = String(args[0]);
+    else if (operation === ops.setFont) {
+      state.font = String(args[0]);
+      state.size = Number(args[1]);
+    } else if (operation === ops.setCharSpacing) state.spacing = Number(args[0]);
+    else if (operation === ops.setWordSpacing) state.wordSpacing = Number(args[0]);
+    else if (operation === ops.setHScale) state.scale = Number(args[0]) / 100;
+    else if (operation === ops.setTextRise) state.rise = Number(args[0]);
+    else if (operation === ops.setLeading) state.leading = Number(args[0]);
+    else if (operation === ops.setTextMatrix && positions) {
+      line = Array.from((args.length === 6 ? args : args[0]) as ArrayLike<number>);
+      advance = 0;
+    } else if ((operation === ops.moveText || operation === ops.setLeadingMoveText || operation === ops.nextLine) && line) {
+      if (operation === ops.setLeadingMoveText) state.leading = -Number(args[1]);
+      const [dx, dy] = operation === ops.nextLine ? [0, -state.leading] : [Number(args[0]), Number(args[1])];
+      line = multiply(line, [1, 0, 0, 1, dx, dy]);
+      advance = 0;
+    } else if (operation === ops.beginText && positions) {
+      line = [1, 0, 0, 1, 0, 0];
+      advance = 0;
+    } else if (operation === ops.endText) line = undefined;
     else if (operation === ops.setTextRenderingMode) state.mode = Number(args[0]);
     else if (operation === ops.setGState) {
       for (const [key, value] of (args[0] ?? []) as Array<[string, unknown]>) {
@@ -100,8 +149,25 @@ export function filterVisiblePdfText<T extends object>(
       if (state.font && emptyFonts.has(state.font)) return;
       const glyphs = args.at(-1);
       if (!Array.isArray(glyphs)) return;
-      const text = normalize(glyphs.map((glyph: unknown) => typeof glyph === "object" && glyph !== null && "unicode" in glyph
+      const text = normalizePdfGlyphText(glyphs.map((glyph: unknown) => typeof glyph === "object" && glyph !== null && "unicode" in glyph
         ? String(glyph.unicode) : "").join(""));
+      if (line && (operation === ops.showText || operation === ops.showSpacedText)) {
+        const [a, b, c, d, x, y] = multiply(state.matrix, line);
+        if (a > 0 && d > 0 && !b && !c && state.size > 0) {
+          let offset = stream.length;
+          for (const glyph of glyphs) {
+            if (typeof glyph === "number") {
+              advance -= glyph * state.size / 1000;
+              continue;
+            }
+            const width = glyph?.width * state.size / 1000;
+            const count = normalizePdfGlyphText(String(glyph?.unicode ?? "")).length;
+            const box = { x: x + a * state.scale * advance, y: y + d * state.rise, width: width * a * state.scale, height: d * state.size };
+            for (let i = 0; i < count; i++) boxes[offset++] = box;
+            advance += width + state.spacing + (glyph?.isSpace ? state.wordSpacing : 0);
+          }
+        }
+      }
       const mode = state.mode % 4;
       const visible = groups.at(-1)! && ((mode === 0 || mode === 2) && state.fill > 0
         || (mode === 1 || mode === 2) && state.stroke > 0);
@@ -114,21 +180,27 @@ export function filterVisiblePdfText<T extends object>(
       hasClippedText ||= Boolean(state.clip && text);
     }
   });
-  if (!hasHiddenText && !hasClippedText) return [...items];
+  if (!hasHiddenText && !hasClippedText && !boxes.length) return [...items];
   let cursor = 0;
   return items.filter((item) => {
-    const text = normalize("str" in item && typeof item.str === "string" ? item.str : "");
+    const text = normalizePdfGlyphText("str" in item && typeof item.str === "string" ? item.str : "");
     if (!text) return true;
     const offset = stream.indexOf(text, cursor);
     if (offset < 0) return true;
     cursor = offset + text.length;
     for (let index = offset; index < cursor; index++) {
-      if (visibility[index] && intersectsItem(item, clips[index])) return true;
+      if (visibility[index] && intersectsItem(item, clips[index])) {
+        if (positions && boxes[offset] && boxes[cursor - 1]) {
+          const glyphs = boxes.slice(offset, cursor).filter(box => box.width > 0 && box.height > 0);
+          if (glyphs.length === text.length && matchesGlyphPositions(item, glyphs)) positions.set(item, glyphs);
+        }
+        return true;
+      }
     }
     return false;
   });
 }
 
-function normalize(text: string): string {
+export function normalizePdfGlyphText(text: string): string {
   return text.normalize("NFKC").replace(/[\s\u200b\u00ad]/gu, "");
 }

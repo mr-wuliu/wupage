@@ -43,6 +43,17 @@ export function preparePdfDocument(pages: PdfDocumentPage[], name: string): PdfD
     headers.set(text, (headers.get(text) ?? 0) + 1);
   }
   const source = pages.map((page) => page.sourceText).join("\n");
+  // An adsorbed species (CO*) may be referred to without the star in prose
+  // or a table. Keep its plain spelling as searchable text. Requiring the
+  // marked form avoids treating ordinary words like NO as chemistry globally.
+  const chemicalSymbols = new Set<string>();
+  for (const page of pages) for (const block of page.blocks) {
+    if (block.role === "reference") continue;
+    for (const formula of block.formulas ?? []) {
+      const species = /^([A-Z]{2,11}|H|O)\*$/u.exec(formula.text);
+      if (species) chemicalSymbols.add(species[1]);
+    }
+  }
   const abbreviations = new Map<string, string>();
   for (const match of source.matchAll(/\b([A-Z][A-Z\d-]{1,11})\s*[=＝]\s*([\p{L}][^.;\n=]{3,100})/gu)) {
     const expansion = match[2].trim();
@@ -63,8 +74,9 @@ export function preparePdfDocument(pages: PdfDocumentPage[], name: string): PdfD
     const panelLetters = new Set(panels.map((block) => block.text[0]));
     for (const block of page.blocks) {
       if (!block.translatable || block.role === "reference") continue;
+      if (chemicalSymbols.size) block.chemicalSymbols = chemicalSymbols;
       if ((isMarginBlock(block, page.height) && (headers.get(block.text) ?? 0) >= Math.max(2, Math.ceil(pages.length / 2)))
-        || abbreviations.has(block.text.trim()) || /^(?:https?:\/\/|www\.)\S+$/iu.test(block.text.trim())
+        || abbreviations.has(block.text.trim()) || chemicalSymbols.has(block.text.trim()) || /^(?:https?:\/\/|www\.)\S+$/iu.test(block.text.trim())
         || /^[^\s@]+@[^\s@]+\.[^\s@]+$/u.test(block.text.trim())) {
         block.translatable = false;
         block.preserveOriginal = true;
@@ -174,8 +186,8 @@ export function preparePdfTranslation(block: PdfTextBlock, abbreviations: Readon
     ? `⟪WUPAGEOPEN0⟫${block.boldPrefix}⟪WUPAGECLOSE0⟫${block.text.slice(block.boldPrefix.length)}` : block.text;
   let text = source.split(/(⟪WUPAGE(?:OPEN|CLOSE)?\d+⟫)/gu).map((part) => {
     if (/^⟪WUPAGE(?:OPEN|CLOSE)?\d+⟫$/u.test(part)) return part;
-    return part.replace(/\[\d+(?:\s*[,;–−-]\s*\d+)*\]|https?:\/\/[^\s]+|\b[A-Z][A-Z\d-]{1,11}\b|(?<![\p{L}\p{N}])\d+(?:[·.,]\d+)*(?:\s*[–−-]\s*\d+(?:[·.,]\d+)*)?(?:%|‰)?(?!\p{L})/gu,
-      (value) => /^\[\d/u.test(value) || /^https?:/u.test(value) || abbreviations.has(value)
+    return part.replace(/\[\d+(?:\s*[,;–−-]\s*\d+)*\]|https?:\/\/[^\s]+|\b[A-Z][A-Z\d-]{0,11}\b|(?<![\p{L}\p{N}])\d+(?:[·.,]\d+)*(?:\s*[–−-]\s*\d+(?:[·.,]\d+)*)?(?:%|‰)?(?!\p{L})/gu,
+      (value) => /^\[\d/u.test(value) || /^https?:/u.test(value) || abbreviations.has(value) || block.chemicalSymbols?.has(value)
         || (/^\d/u.test(value) && (abbreviations.size > 0 || /[·.,%‰–−-]/u.test(value))) ? protect(value) : value);
   }).join("");
   if (block.role === "figure-label") text = text.replace(/^([A-Z])(?=\s)/u, protect);
