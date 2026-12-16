@@ -1,4 +1,5 @@
 import { normalizeProtectedText } from "../shared/protected-text";
+import { expandChemicalFormulas, protectChemicalFormulas, type FormulaText } from "./chemical-formulas";
 import { TextFlowSnapshot } from "./text-flow";
 
 const owned = (node: Node) => node instanceof Element && node.classList.contains("wupage-translation");
@@ -15,11 +16,23 @@ interface Snapshot {
   suffix: Node[];
 }
 interface Piece { text?: string; id?: number; atom?: number; children?: Piece[] }
-interface ProtectedInlineNode { marker: string; sourceNode: Node }
+interface ProtectedInlineNode { marker: string; sourceNode: Node; script?: boolean }
+
+// Copies are presentation only. Never duplicate page identity or handlers.
+export function copyInlineElement(element: Element, deep = true): Element {
+  const copy = element.cloneNode(deep) as Element;
+  for (const node of [copy, ...copy.querySelectorAll("*")]) {
+    node.removeAttribute("id");
+    node.removeAttribute("name");
+    for (const attribute of node.getAttributeNames()) if (attribute.startsWith("on")) node.removeAttribute(attribute);
+  }
+  return copy;
+}
 
 /** A closed set of original nodes. Translator output never supplies DOM or attributes. */
 export class InlineTranslationPlan {
-  readonly source: string;
+  private readonly notation: FormulaText;
+  get source(): string { return this.notation.text; }
   private readonly elements: Element[] = [];
   private readonly atoms = new Map<number, Element>();
   private readonly atomMarkup = new Map<Element, string>();
@@ -34,7 +47,7 @@ export class InlineTranslationPlan {
   static create(block: Element, accepted: Set<Text>, protectedNodes: ProtectedInlineNode[] = []): InlineTranslationPlan | undefined {
     try {
       const plan = new InlineTranslationPlan(block, accepted, protectedNodes);
-      return plan.elements.length ? plan : undefined;
+      return plan.elements.length || plan.notation.formulas?.size ? plan : undefined;
     } catch { return undefined; }
   }
 
@@ -87,7 +100,7 @@ export class InlineTranslationPlan {
         return `⟪WUPAGEOPEN${id}⟫${read(node)}⟪WUPAGECLOSE${id}⟫`;
       }).join("");
     };
-    this.source = read(block).replace(/\s+/gu, " ").trim();
+    this.notation = protectChemicalFormulas(read(block).replace(/\s+/gu, " ").trim(), protectedNodes);
   }
 
   private hasExpectedChildren(): boolean {
@@ -111,8 +124,9 @@ export class InlineTranslationPlan {
   }
 
   private parse(translation: string): Piece[] | undefined {
-    const text = normalizeProtectedText(this.source, translation);
-    if (text === undefined) return undefined;
+    const normalized = normalizeProtectedText(this.source, translation);
+    if (normalized === undefined) return undefined;
+    const text = expandChemicalFormulas(normalized, this.notation);
     const root: Piece[] = [], stack = [root];
     let cursor = 0;
     for (const match of text.matchAll(/⟪WUPAGE(OPEN|CLOSE|BREAK)?(\d+)⟫/gu)) {
@@ -201,20 +215,11 @@ export class InlineTranslationPlan {
     if (!pieces || !this.isCurrent()) return false;
     const append = (parent: Element, items: Piece[]) => items.forEach(piece => {
       if (piece.atom !== undefined) {
-        const copy = this.atoms.get(piece.atom)!.cloneNode(true) as Element;
-        for (const node of [copy, ...copy.querySelectorAll("*")]) {
-          node.removeAttribute("id"); node.removeAttribute("name");
-          for (const attribute of [...node.attributes]) if (attribute.name.startsWith("on")) node.removeAttribute(attribute.name);
-        }
-        parent.append(copy);
+        parent.append(copyInlineElement(this.atoms.get(piece.atom)!));
         return;
       }
       if (piece.id === undefined) { parent.append(parent.ownerDocument.createTextNode(piece.text!)); return; }
-      const copy = this.elements[piece.id].cloneNode(false) as Element;
-      // Copies are presentation only; never duplicate page identity.
-      copy.removeAttribute("id");
-      copy.removeAttribute("name");
-      for (const attribute of [...copy.attributes]) if (attribute.name.startsWith("on")) copy.removeAttribute(attribute.name);
+      const copy = copyInlineElement(this.elements[piece.id], false);
       append(copy, piece.children!);
       parent.append(copy);
     });

@@ -30,7 +30,8 @@ import { isNonProseElement, isTextTranslationOptedOut, isTranslationOptedOut, NO
 import { componentShadowRoot, composedContains, composedParent, projectedSlot, queryTranslationElements,
   sameTranslationNodePath, textContainer, translationNodePath } from "./dom-roots";
 import { constrainTranslationOwner, translationOwner } from "./translation-boundaries";
-import { InlineTranslationPlan } from "./inline-translation";
+import { copyInlineElement, InlineTranslationPlan } from "./inline-translation";
+import { expandChemicalFormulas, isNotationScript, protectChemicalFormulas, type FormulaText } from "./chemical-formulas";
 import { SegmentIndex } from "./segment-index";
 import { injectContentStyles } from "./styles";
 import { isSteamContentCard, steamItemTitle, steamTextBlock } from "./steam-content";
@@ -101,8 +102,13 @@ interface ProtectedToken {
   marker: string;
   node: Element;
   sourceNode: Element | Text;
+  script?: boolean;
   sourceHidden?: { hadClassAttribute: boolean };
   sourceSignature?: string;
+}
+
+interface ReadableBlock extends FormulaText {
+  tokens: ProtectedToken[];
 }
 
 const TRANSLATION_CLASS = "wupage-translation";
@@ -321,7 +327,7 @@ function batchBindings(ids: Iterable<string>) {
   }
   return { groups, nodes, attributes, images };
 }
-let protectedTokensById = new Map<string, ProtectedToken[]>();
+let protectedBlocksById = new Map<string, ReadableBlock>();
 let sourceTextById = new Map<string, string>();
 const renderedById = new Map<string, HTMLElement | Text>();
 const translatedTextById = new Map<string, string>();
@@ -422,7 +428,6 @@ interface DeferredBlockText {
    */
   accepted: Set<Text>;
   text?: string;
-  tokens?: ProtectedToken[];
 }
 
 /**
@@ -437,15 +442,14 @@ function resolveDeferredBlockText(id: string): string {
   const pending = deferredBlockTexts.get(id);
   if (!pending) return sourceTextById.get(id) ?? "";
   if (pending.text === undefined) {
-    const { text, tokens } = getReadableBlockText(
+    const readable = getReadableBlockText(
       pending.block,
       createRenderVisibilitySnapshot(),
       pending.accepted
     );
-    pending.text = text;
-    pending.tokens = tokens;
-    if (tokens.length) protectedTokensById.set(id, tokens);
-    sourceTextById.set(id, text);
+    pending.text = readable.text;
+    if (readable.tokens.length) protectedBlocksById.set(id, readable);
+    sourceTextById.set(id, readable.text);
   }
   return pending.text ?? "";
 }
@@ -584,8 +588,8 @@ export function invalidateStaleSegments(changedRoots: Element[] = [], candidates
     const plan = inlinePlans.get(id);
     if (plan && !plan.isCurrent()) stale.add(id);
   }
-  for (const id of candidates ?? protectedTokensById.keys()) {
-    if (protectedTokensById.get(id)?.some(token => !isProtectedSourceCurrent(token))) stale.add(id);
+  for (const id of candidates ?? protectedBlocksById.keys()) {
+    if (protectedBlocksById.get(id)?.tokens.some(token => !isProtectedSourceCurrent(token))) stale.add(id);
   }
   const recovered = recoverRewrittenReplacementSegments(candidates);
   // The host may move an intact source or add another control beside it. Its
@@ -673,10 +677,10 @@ export function invalidateStaleSegments(changedRoots: Element[] = [], candidates
     removeRenderedTranslation(id);
     paragraphSegmentIds.delete(id);
     removePendingForId(id);
-    for (const token of protectedTokensById.get(id) ?? []) {
+    for (const token of protectedBlocksById.get(id)?.tokens ?? []) {
       restoreProtectedSource(token);
     }
-    protectedTokensById.delete(id);
+    protectedBlocksById.delete(id);
     sourceTextById.delete(id);
     bindingsById.delete(id);
     deferredBlockTexts.delete(id);
@@ -740,7 +744,7 @@ function recoverRewrittenReplacementSegments(candidates?: Set<string>): Set<stri
     const stable = stableReplacementsById.get(id);
     if (stable && (!stable.container.isConnected || stable.source.parentElement !== stable.container
       || (output.isConnected && output.parentElement !== stable.container))) continue;
-    if (protectedTokensById.has(id) || group?.authoredLines || group?.insertionBefore || group?.insertionAfter
+    if (protectedBlocksById.has(id) || group?.authoredLines || group?.insertionBefore || group?.insertionAfter
       || oldNodes.some((node) => node.mode === "code-comment")) continue;
     if (oldNodes.some(node => !isTextPolicyCurrent(node))) continue;
     const source = stableReplacementSource(oldNodes);
@@ -1061,7 +1065,7 @@ function collectTextSegmentsFromRoot(
         preparedIds.add(segment.id);
         const binding = bindingsById.get(segment.id);
         const group = binding && "nodes" in binding ? binding : undefined;
-        const tokens = protectedTokensById.get(segment.id);
+        const tokens = protectedBlocksById.get(segment.id)?.tokens;
         if (group && !group.authoredLines && !tokens?.some(token => token.sourceNode instanceof Text)
           && !group.insertionBefore && !group.insertionAfter) {
           const plan = InlineTranslationPlan.create(group.block, new Set(group.nodes.map(entry => entry.node)), tokens);
@@ -1376,7 +1380,8 @@ export function snapshotPageTranslations() {
       return value;
     });
     return JSON.stringify([readSourceText(id), path, inlinePlans.get(id)?.sourceStructure(),
-      protectedTokensById.get(id)?.map(token => token.sourceSignature),
+      protectedBlocksById.get(id)?.tokens.map(token => token.sourceSignature),
+      [...(protectedBlocksById.get(id)?.formulas ?? [])],
       "image" in entry ? entry.image.currentSrc || entry.image.src : undefined]);
   };
   let size = 0, count = 0;
@@ -1422,7 +1427,7 @@ function clearNodeTracking(): void {
   trackedElementSources = new WeakSet();
   deferredBlockTexts.clear();
   clearHiddenScanCandidates();
-  protectedTokensById = new Map();
+  protectedBlocksById = new Map();
   sourceTextById = new Map();
   renderedById.clear();
   translatedTextById.clear();
@@ -1446,7 +1451,7 @@ function pruneTranslationResults(): void {
   }
   segmentIndex.retain(bindingsById);
   for (const id of renderedById.keys()) if (!bindingsById.has(id)) removeRenderedTranslation(id);
-  for (const map of [translatedTextById, sourceTextById, protectedTokensById, deferredBlockTexts, inlinePlans]) {
+  for (const map of [translatedTextById, sourceTextById, protectedBlocksById, deferredBlockTexts, inlinePlans]) {
     for (const id of map.keys()) if (!ids.has(id)) map.delete(id);
   }
   for (const id of preparedIds) if (!ids.has(id)) preparedIds.delete(id);
@@ -1623,7 +1628,7 @@ function replaceTrackedSource(nodes: TrackedNode[], protectedTokenId?: string): 
     tracked.replaced = true;
   }
   if (!protectedTokenId) return;
-  for (const token of protectedTokensById.get(protectedTokenId) ?? []) {
+  for (const token of protectedBlocksById.get(protectedTokenId)?.tokens ?? []) {
     if (!(token.sourceNode instanceof Element) || token.sourceNode.classList.contains(REPLACED_SOURCE_CLASS)) continue;
     token.sourceHidden = { hadClassAttribute: token.sourceNode.hasAttribute("class") };
     token.sourceNode.classList.add(REPLACED_SOURCE_CLASS);
@@ -1637,7 +1642,7 @@ function renderBoundTextReplacement(id: string, nodes: TrackedNode[], source: El
   const prepared = preparedIds.has(id) && (translationOwner(source) || isCompactControlText(source))
     && nodes.every(node => node.sourceParent === source);
   const shadowText = nodes.length === 1 && nodes[0].node.parentNode instanceof ShadowRoot;
-  if (protectedTokensById.has(id) || nodes.some(node => node.mode !== "inline")
+  if (protectedBlocksById.has(id) || nodes.some(node => node.mode !== "inline")
     || (!prepared && !shadowText && (!item?.localName.includes("-") || !isCompactNavigationText(source)))) return false;
   const first = nodes.find(node => node.sourceValue.trim());
   if (!first) return false;
@@ -1672,7 +1677,7 @@ function isTranslationBindingCurrent(id: string, flows: TextFlowSnapshot): boole
   if (group && (!group.block.isConnected || nodes.some(entry => !group.block.contains(entry.node)))) return false;
   if (group?.insertionBefore && !group.block.contains(group.insertionBefore)) return false;
   if (group?.insertionAfter && !group.block.contains(group.insertionAfter)) return false;
-  if (protectedTokensById.get(id)?.some(token => !isProtectedSourceCurrent(token))) return false;
+  if (protectedBlocksById.get(id)?.tokens.some(token => !isProtectedSourceCurrent(token))) return false;
   const attribute = "name" in binding ? binding : undefined;
   if (attribute && (!attribute.element.isConnected || isTranslationOptedOut(attribute.element)
     || !sameTranslationNodePath(attribute.element, attribute.sourcePath)
@@ -1755,7 +1760,7 @@ function restoreReplacedSourcesIn(root: Element): void {
     tracked.replaced = false;
     tracked.replacementValue = undefined;
   }
-  for (const tokens of protectedTokensById.values()) {
+  for (const { tokens } of protectedBlocksById.values()) {
     for (const token of tokens) {
       if (!all && token.sourceNode !== root && !composedContains(root, token.sourceNode)) continue;
       restoreProtectedSource(token);
@@ -2041,7 +2046,7 @@ function groupTextSegments(
       preserveWhitespace: tiktokComment || block.matches(YOUTUBE_COMMENT_SELECTOR) || nexusProse && block.matches(NEXUS_COMMENT_SELECTOR)
     });
     if (singleNodeBlock) {
-      if (readable!.tokens.length) protectedTokensById.set(id, readable!.tokens);
+      if (readable!.tokens.length) protectedBlocksById.set(id, readable!);
       groupedSegments.push({ id, text: readable!.text, element: block });
     } else {
       // Every accepted node is non-blank, so a multi-node block always resolves
@@ -2075,11 +2080,13 @@ function completeGroupedSourceNodes(
   while (walker.nextNode()) {
     const node = walker.currentNode as Text;
     const parent = node.parentElement;
-    const citation = parent?.closest("a[href]");
-    // The entire citation is already a protected token. Clearing its text as
-    // ordinary prose would mutate the protection source during replacement.
-    if (citation && isScientificCitation(citation)) continue;
-    if (trackedByText.has(node) || !parent || findGroupingBlock(parent) !== block
+    if (trackedByText.has(node) || !parent) continue;
+    const citation = parent.closest("a[href]");
+    const script = parent.closest("sub,sup");
+    // Clearing the text of a protected citation or index as ordinary prose
+    // would mutate the protection source during replacement.
+    if ((citation && isScientificCitation(citation)) || (script && isNotationScript(script))) continue;
+    if (findGroupingBlock(parent) !== block
       || hasSkippedAncestor(parent, "code,kbd,samp,button,input,textarea,select,option,[role='button']")
       || shouldSkipElement(parent, true, visibility)) continue;
     // A separator can have no layout rectangle when its line wraps. Preserve
@@ -2581,6 +2588,7 @@ function isInlineCodeInReadableText(element: Element): boolean {
 // the clone. A block carrying none of them can be read without cloning it.
 const PLAIN_TEXT_BLOCKER_SELECTOR = [
   IMMUTABLE_INLINE_SELECTOR,
+  "sub,sup",
   "code",
   "kbd",
   "samp",
@@ -2618,14 +2626,14 @@ function getReadableBlockText(
   block: Element,
   visibility: RenderVisibilitySnapshot,
   acceptedText: Set<Text>
-): { text: string; tokens: ProtectedToken[] } {
+): ReadableBlock {
   if (canReadPlainBlockText(block, acceptedText)) {
     return { text: normalizeText(block.textContent ?? ""), tokens: [] };
   }
   const clone = block.cloneNode(true) as Element;
   // A clone has the same element order as its source, so candidates pair up by
   // index. Walking an ancestor path for every candidate was pure overhead.
-  const protectedSelector = `br,code,kbd,samp,.MATH,a[href],${IMMUTABLE_INLINE_SELECTOR}`;
+  const protectedSelector = `:is(br,code,kbd,samp,sub,sup,.MATH,a[href],${IMMUTABLE_INLINE_SELECTOR})`;
   const sourceCandidates = Array.from(block.querySelectorAll(protectedSelector));
   const protectedCandidates = Array.from(clone.querySelectorAll(protectedSelector)).map((
     node,
@@ -2648,7 +2656,8 @@ function getReadableBlockText(
         "select",
         "option",
         "rustdoc-toolbar",
-        ".anchor",
+        // Publishers also use this class for linked chemical notation.
+        ".anchor:not(:has(sub,sup))",
         ".sr-only",
         "[class*='hiddenVisually']",
         "[role='button']",
@@ -2664,11 +2673,7 @@ function getReadableBlockText(
   const tokens: ProtectedToken[] = [];
   const protectBreak = (sourceNode: Element | Text): string => {
     const marker = `⟪WUPAGEBREAK${tokens.length}⟫`;
-    const node = sourceNode instanceof Element ? sourceNode.cloneNode(false) as Element : document.createElement("br");
-    // Keep author styling, including responsive break classes, on the copy.
-    node.removeAttribute("id");
-    node.removeAttribute("name");
-    for (const attribute of node.getAttributeNames()) if (attribute.startsWith("on")) node.removeAttribute(attribute);
+    const node = sourceNode instanceof Element ? copyInlineElement(sourceNode, false) : document.createElement("br");
     tokens.push({ marker, node, sourceNode,
       sourceSignature: sourceNode instanceof Element ? protectedSourceSignature(sourceNode) : undefined });
     return ` ${marker} `;
@@ -2687,30 +2692,32 @@ function getReadableBlockText(
       return;
     }
     const immutable = sourceElement.matches("math") || isTextTranslationOptedOut(sourceElement);
-    if (!sourceElement.matches("code,kbd,samp") && !immutable
+    const script = isNotationScript(sourceElement);
+    if (!script && !sourceElement.matches("code,kbd,samp") && !immutable
       && !isScientificMathImage(sourceElement) && !isScientificCitation(sourceElement)) return;
     if (sourceElement.closest(NON_PROSE_SELECTOR)) return;
     if (!visibility.isElementVisuallyRendered(sourceElement)) return;
-    if (!isProtectedInlineElement(sourceElement)) return;
+    if (script ? findGroupingBlock(sourceElement) !== block : !isProtectedInlineElement(sourceElement)) return;
     // An opt-out wrapper can contain independently enabled text. That text is
     // translated separately, so cloning the wrapper would duplicate it.
     if (immutable && sourceElement.querySelector("[translate='yes' i],[translate='']")) return;
-    const protectedElement = getProtectedRenderElement(sourceElement);
+    const protectedElement = script ? sourceElement : getProtectedRenderElement(sourceElement);
     const marker = `⟪WUPAGE${tokens.length}⟫`;
     tokens.push({
       marker,
-      node: protectedElement.cloneNode(true) as Element,
+      node: script ? copyInlineElement(protectedElement) : protectedElement.cloneNode(true) as Element,
+      script,
       sourceNode: protectedElement,
       sourceSignature: protectedSourceSignature(protectedElement)
     });
-    element.replaceWith(document.createTextNode(` ${marker} `));
+    element.replaceWith(document.createTextNode(script ? marker : ` ${marker} `));
   });
   for (const { source, copy } of textWithBreaks) {
     if (clone.contains(copy)) copy.data = source.data.replace(/\r\n?|\n/gu, () => protectBreak(source));
   }
 
   return {
-    text: normalizeText(clone.textContent ?? ""),
+    ...protectChemicalFormulas(normalizeText(clone.textContent ?? ""), tokens),
     tokens
   };
 }
@@ -2768,15 +2775,16 @@ function prepareReadableCloneText(
 }
 
 function renderProtectedText(container: Element, id: string, text: string): void {
-  const tokens = protectedTokensById.get(id);
-  if (!tokens?.length) {
+  const block = protectedBlocksById.get(id);
+  if (!block) {
     container.textContent = text;
     return;
   }
 
+  const { tokens } = block;
   const tokenByMarker = new Map(tokens.map((token) => [token.marker, token]));
   const pattern = new RegExp(tokens.map((token) => escapeRegExp(token.marker)).join("|"), "g");
-  const normalizedText = text;
+  const normalizedText = expandChemicalFormulas(text, block);
   let cursor = 0;
   for (const match of normalizedText.matchAll(pattern)) {
     const marker = match[0];
