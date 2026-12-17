@@ -65,6 +65,37 @@ export function isChineseDictionaryQuery(value: string): boolean {
   return /^\p{Script=Han}+$/u.test(query) && Array.from(query).length <= MAX_CHINESE_DICTIONARY_QUERY_LENGTH;
 }
 
+export interface YoudaoTarget {
+  lang: string;
+  field: "ce" | "ee" | "ck" | "cj" | "cf" | "multle";
+}
+
+// Youdao's le chooses a dictionary pair. Only the directional field is a usable result.
+export function dictionaryTarget(provider: DictionaryProvider, query: string, targetLang?: string, sourceLang = "auto"): YoudaoTarget | "default" | undefined {
+  // Script alone cannot distinguish homographs such as German Gift or Japanese 手紙.
+  const chinese = isChineseDictionaryQuery(query);
+  if (sourceLang !== "auto") {
+    if (sourceLang === "zh-CN" || sourceLang === "zh-TW") {
+      if (!chinese) return undefined;
+    } else if (sourceLang !== "en" || !/^[\p{Script=Latin}\p{M} '’-]+$/u.test(query)) {
+      return undefined;
+    }
+  }
+  if (!targetLang || targetLang === "zh-CN") return "default";
+  if (!chinese) {
+    return provider === "youdao" && targetLang === "en" && /^[a-z '’-]+$/i.test(query)
+      ? { lang: "en", field: "ee" } : undefined;
+  }
+  switch (targetLang) {
+    case "en": return { lang: "en", field: "ce" };
+    case "ko": return { lang: "ko", field: "ck" };
+    case "ja": return { lang: "ja", field: "cj" };
+    case "fr": return { lang: "fr", field: "cf" };
+    case "de": case "es": case "ru": return { lang: targetLang, field: "multle" };
+    default: return undefined;
+  }
+}
+
 /** Chinese readings and definitions come from Youdao's Chinese dictionary. */
 export function dictionaryProviderForQuery(provider: DictionaryProvider, query: string): DictionaryProvider {
   return isChineseDictionaryQuery(query) ? "youdao" : provider;
@@ -92,10 +123,12 @@ export function dictionaryHeadwordKey(value: string): string {
   return normalizeDictionaryQuery(value).replaceAll("’", "'").toLocaleLowerCase("und");
 }
 
-export function dictionarySourceUrl(provider: DictionaryProvider, query: string): string {
+export function dictionarySourceUrl(provider: DictionaryProvider, query: string, targetLang?: string): string {
   const url = new URL(provider === "bing" ? "https://cn.bing.com/dict/search" : "https://dict.youdao.com/result");
   url.searchParams.set(provider === "bing" ? "q" : "word", query);
-  if (provider === "youdao" && isChineseDictionaryQuery(query)) url.searchParams.set("lang", "zh");
+  if (provider === "youdao" && isChineseDictionaryQuery(query)) {
+    url.searchParams.set("lang", !targetLang || targetLang === "zh-CN" ? "zh" : targetLang);
+  }
   return url.href;
 }
 

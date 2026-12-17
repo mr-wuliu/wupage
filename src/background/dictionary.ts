@@ -1,6 +1,6 @@
 import { t } from "../shared/i18n";
 import { anySignal } from "../shared/abort";
-import { DICTIONARY_LABELS, dictionaryProviderForQuery, isChineseDictionaryQuery, isDictionaryAudioUrl, normalizeDictionaryQuery, type DictionaryEntry, type DictionaryProvider } from "../shared/dictionary";
+import { DICTIONARY_LABELS, dictionaryProviderForQuery, dictionaryTarget, type YoudaoTarget, isChineseDictionaryQuery, isDictionaryAudioUrl, normalizeDictionaryQuery, type DictionaryEntry, type DictionaryProvider } from "../shared/dictionary";
 import type { RuntimeResponse } from "../shared/types";
 import { parseYoudaoDictionary } from "../dictionary/parsers";
 import { ensureOffscreenDocument } from "./offscreen";
@@ -84,21 +84,23 @@ function checkProvider(provider: unknown): asserts provider is DictionaryProvide
   if (provider !== "youdao" && provider !== "bing") throw new Error(t("chooseTheYoudaoOrBingDictionary"));
 }
 
-export function lookupDictionary(provider: DictionaryProvider, input: string): Promise<DictionaryEntry> {
+export function lookupDictionary(provider: DictionaryProvider, input: string, targetLang?: string, sourceLang?: string): Promise<DictionaryEntry> {
   checkProvider(provider);
   const query = normalizeDictionaryQuery(input);
   if (!query) throw new Error(t("selectAWordOrPhraseOfUpTo"));
   provider = dictionaryProviderForQuery(provider, query);
-  const key = `${provider}:${query}`;
+  const target = dictionaryTarget(provider, query, targetLang, sourceLang);
+  if (!target) throw new Error(t("chooseTheYoudaoOrBingDictionary"));
+  const key = `${provider}:${target === "default" ? target : target.lang}:${query}`;
   const existing = lookups.get(key);
   if (existing) return existing;
   // Only coalesce concurrent requests. Dictionary results are not persisted in the translation cache.
-  const task = queryDictionary(provider, query).finally(() => { lookups.delete(key); });
+  const task = queryDictionary(provider, query, target === "default" ? undefined : target).finally(() => { lookups.delete(key); });
   lookups.set(key, task);
   return task;
 }
 
-async function queryDictionary(provider: DictionaryProvider, query: string): Promise<DictionaryEntry> {
+async function queryDictionary(provider: DictionaryProvider, query: string, target?: YoudaoTarget): Promise<DictionaryEntry> {
   if (provider === "bing") {
     try { return await queryBingDictionary(query); }
     catch (error) {
@@ -111,14 +113,15 @@ async function queryDictionary(provider: DictionaryProvider, query: string): Pro
   url.searchParams.set("q", query);
   url.searchParams.set("jsonversion", "2");
   const chinese = isChineseDictionaryQuery(query);
-  url.searchParams.set("dicts", JSON.stringify({ count: 3, dicts: [chinese ? ["newhh", "ce", "simple"] : ["ec", "ce", "simple"]] }));
-  if (chinese) url.searchParams.set("le", "zh");
+  const fields = target ? [target.field] : [chinese ? "newhh" : "ec", "ce", "simple"];
+  url.searchParams.set("dicts", JSON.stringify({ count: fields.length, dicts: [fields] }));
+  if (target || chinese) url.searchParams.set("le", target?.lang ?? "zh");
   try {
     const response = await fetch(url.href, { signal: AbortSignal.timeout(10_000), credentials: "omit", redirect: "error", referrerPolicy: "no-referrer" });
     const body = new TextDecoder().decode(await readBytes(response, 2_000_000));
     let data: unknown;
     try { data = JSON.parse(body); } catch { throw new Error(t("youdaoReturnedAnUnrecognizedResponseTryAgainLater")); }
-    return parseYoudaoDictionary(data, query);
+    return parseYoudaoDictionary(data, query, target);
   } catch (error) {
     if (error instanceof Error && (error.name === "TimeoutError" || error.name === "AbortError")) throw new Error(t("theLookupTimedOutTryAgain", DICTIONARY_LABELS[provider]));
     if (error instanceof TypeError) throw new Error(t("couldNotConnectToCheckYourConnectionOr", DICTIONARY_LABELS[provider]));

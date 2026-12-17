@@ -1,5 +1,5 @@
 import { t } from "../shared/i18n";
-import { dictionarySourceUrl, isChineseDictionaryQuery, isDictionaryAudioUrl, dictionaryHeadwordKey, type DictionaryEntry, type DictionaryPronunciation } from "../shared/dictionary";
+import { dictionarySourceUrl, isChineseDictionaryQuery, isDictionaryAudioUrl, dictionaryHeadwordKey, type DictionaryEntry, type DictionaryPronunciation, type YoudaoTarget } from "../shared/dictionary";
 
 function record(value: unknown): Record<string, unknown> {
   return value && typeof value === "object" && !Array.isArray(value) ? value as Record<string, unknown> : {};
@@ -29,9 +29,20 @@ function matchingWord(value: unknown, query: string, allowUnnamed = true): Recor
   return words[0] ?? {};
 }
 
-export function parseYoudaoDictionary(payload: unknown, query: string): DictionaryEntry {
+// multle serves several languages and sometimes lists pinyin as its own definition.
+function isMultleDefinition(value: string, lang: string): boolean {
+  if (/\p{Script=Han}/u.test(value)) return false;
+  if (lang === "ru") return /\p{Script=Cyrillic}/u.test(value);
+  if (lang === "de" && /^[\p{Script=Latin}\s]+$/u.test(value)
+    && /[āáǎàēéěèīíǐìōóǒòūúǔùǖǘǚǜ]/u.test(value)) return false;
+  return /\p{Script=Latin}/u.test(value);
+}
+
+export function parseYoudaoDictionary(payload: unknown, query: string, target?: YoudaoTarget): DictionaryEntry {
   const data = record(payload);
-  if (!data.ec && !data.ce && !data.simple && !data.newhh && !data.input) throw new Error(t("youdaoReturnedAnUnrecognizedResponseTryAgainLater"));
+  if (!(target && data[target.field]) && !data.ec && !data.ce && !data.simple && !data.newhh && !data.input) throw new Error(t("youdaoReturnedAnUnrecognizedResponseTryAgainLater"));
+  const directional = target && (!data.le || data.le === target.lang)
+    ? matchingWord(record(data[target.field]).word, query) : {};
   const ec = matchingWord(record(data.ec).word, query);
   const ce = matchingWord(record(data.ce).word, query);
   const simple = matchingWord(record(data.simple).word, query, false);
@@ -43,7 +54,7 @@ export function parseYoudaoDictionary(payload: unknown, query: string): Dictiona
     return [{ sentence, ...(translation ? { translation } : {}) }];
   });
   const chinese = isChineseDictionaryQuery(query);
-  if (chinese) {
+  if (chinese && !target) {
     const dictionary = record(data.newhh);
     const groups = list(dictionary.dataList).slice(0, 30).map(record);
     const readings = [...new Set(groups.map(group => text(group.pinyin).trim()).filter(Boolean))];
@@ -66,7 +77,7 @@ export function parseYoudaoDictionary(payload: unknown, query: string): Dictiona
       };
     }
   }
-  const wordData = Object.keys(ec).length ? ec : ce;
+  const wordData = target ? directional : Object.keys(ec).length ? ec : ce;
   const word = text(wordData["return-phrase"]) || text(simple["return-phrase"]) || query;
   const pronunciations: DictionaryPronunciation[] = [];
   for (const accent of ["uk", "us"] as const) {
@@ -90,7 +101,10 @@ export function parseYoudaoDictionary(payload: unknown, query: string): Dictiona
       meanings.push({ partOfSpeech: match?.[1] ?? "", definition: match ? definition.slice(match[0].length) : definition });
     }
   }
-  return { provider: "youdao", query, word, sourceUrl: dictionarySourceUrl("youdao", query), pronunciations, meanings, examples };
+  const definitions = target?.field === "multle"
+    ? meanings.filter(item => isMultleDefinition(item.definition, target.lang)) : meanings;
+  return { provider: "youdao", query, word, sourceUrl: dictionarySourceUrl("youdao", query, target?.lang),
+    pronunciations, meanings: definitions, examples };
 }
 
 /** Parse inside an inert template; remote scripts and resources are never attached to a live document. */

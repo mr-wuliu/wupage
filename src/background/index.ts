@@ -104,7 +104,7 @@ async function handleMessage(request: RuntimeRequest, sender: chrome.runtime.Mes
       const settings = normalizeSelectionTranslation((await getSettings()).selectionTranslation);
       if (request.type === "LOOKUP_DICTIONARY") {
         if (!settings.enabled) throw new Error(t("enableSelectionTranslationInSettingsFirst"));
-        return lookupDictionary(request.provider, request.query);
+        return lookupDictionary(request.provider, request.query, request.targetLang, request.sourceLang);
       }
       if (!settings.enabled && sender.url?.split(/[?#]/u)[0] !== chrome.runtime.getURL("vocabulary.html")) {
         throw new Error(t("enableSelectionTranslationInSettingsFirst"));

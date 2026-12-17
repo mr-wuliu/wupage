@@ -107,3 +107,23 @@ describe("PDF selection translation", () => {
     }
   });
 });
+
+it("uses the PDF reader's explicit Japanese source for a Han-only selection", async () => {
+  Object.defineProperty(Range.prototype, "getClientRects", { configurable: true, value: () => [new DOMRect(50, 80, 160, 15)] });
+  try {
+    const reader = pdfSelectionContext(() => ({ ...readerSettings, sourceLang: "ja", targetLang: "en" }), () => websiteUrl);
+    controller = new SelectionTranslationController({ enabled: true, provider: "youdao", style: "dot" }, reader);
+    document.querySelector("#a")!.textContent = "手紙";
+    vi.mocked(requestPdfTranslation).mockResolvedValue({ translations: ["letter"], cached: 0 });
+    select("#a", 0, "#a", 2);
+    const root = document.querySelector("#wupage-selection-tools")!.shadowRoot!;
+    await vi.waitFor(() => expect(root.querySelector(".trigger-dot")).not.toBeNull());
+    root.querySelector<HTMLButtonElement>(".trigger-dot")!.click();
+    await vi.waitFor(() => expect(requestPdfTranslation).toHaveBeenCalledOnce());
+    expect(vi.mocked(requestPdfTranslation).mock.calls[0][0]).toMatchObject({
+      texts: ["手紙"], sourceLang: "ja", targetLang: "en"
+    });
+  } finally {
+    delete (Range.prototype as Partial<Range>).getClientRects;
+  }
+});
