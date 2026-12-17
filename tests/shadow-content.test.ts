@@ -13,7 +13,8 @@ import {
 } from "../src/content/dom";
 import { buildTranslationContext } from "../src/content/translation-context";
 import { injectContentStyles } from "../src/content/styles";
-import { translationRoots } from "../src/content/dom-roots";
+import { componentShadowRoot, discoverShadowRoots, projectedSlot, translationNodePath, translationRoots } from "../src/content/dom-roots";
+import { sampleDocumentText } from "../src/content/frame-sample";
 import { layoutDisplay } from "./helpers/layout-display";
 
 beforeEach(() => {
@@ -21,7 +22,7 @@ beforeEach(() => {
     ...(element.hasAttribute("hidden") ? { display: "none" } : {}) }) as CSSStyleDeclaration);
   vi.spyOn(Element.prototype, "getBoundingClientRect").mockReturnValue({ width: 600, height: 20, top: 0, right: 600, bottom: 20, left: 0 } as DOMRect);
 });
-afterEach(() => { clearTranslations(); document.body.replaceChildren(); vi.restoreAllMocks(); });
+afterEach(() => { clearTranslations(); document.body.replaceChildren(); vi.restoreAllMocks(); vi.unstubAllGlobals(); });
 
 function mount() {
   document.body.innerHTML = '<main><p>Light DOM prose.</p><article-card></article-card></main>';
@@ -32,6 +33,80 @@ function mount() {
   nested.innerHTML = '<p>Nested component prose.</p><p class="notranslate">Private component text.</p>';
   return { host, root, nested };
 }
+
+describe("Chromium shadow-root API traffic", () => {
+  it("does not probe Chromium for closed roots while sampling, translating and rechecking ordinary prose", async () => {
+    const readRoot = vi.fn(() => null);
+    vi.stubGlobal("chrome", { runtime: { id: "test" }, dom: { openOrClosedShadowRoot: readRoot } });
+    document.body.innerHTML = "<main>" + "<div><p><span>Read this paragraph.</span></p></div>".repeat(40) + "</main>";
+    expect(sampleDocumentText()).toContain("Read this paragraph.");
+    const segments = await collectTextSegmentsProgressive();
+    expect(segments).toHaveLength(40);
+    renderTranslations(segments.map(({ id }) => ({ id, text: "阅读这一段。" })), "bilingual");
+    for (let pass = 0; pass < 5; pass++) expect(invalidateStaleSegments()).toEqual([]);
+    expect(readRoot.mock.calls.length).toBe(0);
+  });
+
+  it("reuses closed roots and misses during DOM churn and still resolves default slots", () => {
+    document.body.innerHTML = '<main><x-card>Label</x-card><x-plain></x-plain><div></div></main>';
+    const host = document.querySelector("x-card")!;
+    const root = host.attachShadow({ mode: "closed" });
+    root.innerHTML = "<button><slot></slot></button>";
+    const plain = document.querySelector("x-plain")!;
+    const readRoot = vi.fn((element: Element) => element === host ? root : null);
+    vi.stubGlobal("chrome", { runtime: { id: "test" }, dom: { openOrClosedShadowRoot: readRoot } });
+    const list = document.querySelector("div")!;
+    for (let pass = 0; pass < 20; pass++) {
+      list.innerHTML = "<div><span></span></div>".repeat(50);
+      expect(discoverShadowRoots(document.body)).toEqual([root]);
+      const label = host.firstChild as Text;
+      expect(projectedSlot(label)).toBe(root.querySelector("slot"));
+      expect(translationNodePath(label)).toContain(root);
+    }
+    const opened = plain.attachShadow({ mode: "open" });
+    expect(discoverShadowRoots(document.body)).toEqual([root, opened]);
+    expect(readRoot.mock.calls).toEqual([[host], [plain]]);
+  });
+
+  it("rechecks a custom element when it upgrades and a sampled mount when translation starts", async () => {
+    document.body.innerHTML = '<main><late-reader></late-reader><div id="mount"></div></main>';
+    const host = document.querySelector("late-reader")!;
+    const mount = document.getElementById("mount")!;
+    const closed = new WeakMap<Element, ShadowRoot>();
+    const readRoot = vi.fn((element: Element) => closed.get(element) ?? null);
+    vi.stubGlobal("chrome", { runtime: { id: "test" }, dom: { openOrClosedShadowRoot: readRoot } });
+    sampleDocumentText();
+    expect(readRoot.mock.calls).toEqual([[host], [mount]]);
+    customElements.define("late-reader", class extends HTMLElement {
+      constructor() {
+        super();
+        closed.set(this, this.attachShadow({ mode: "closed" }));
+      }
+    });
+    expect(discoverShadowRoots(document.body)).toEqual([closed.get(host)]);
+    const root = mount.attachShadow({ mode: "closed" });
+    root.innerHTML = "<p>Delayed component content.</p>";
+    closed.set(mount, root);
+    expect((await collectTextSegmentsProgressive()).map(s => s.text)).toContain("Delayed component content.");
+    expect(readRoot.mock.calls).toEqual([[host], [mount], [host], [mount]]);
+  });
+
+  it("keeps named slots and a targeted frame lookup on ordinary closed hosts", () => {
+    document.body.innerHTML = '<div><span slot="label">Label</span></div><div></div>';
+    const [card, frameHost] = document.querySelectorAll("div");
+    const cardRoot = card.attachShadow({ mode: "closed" });
+    cardRoot.innerHTML = '<slot name="label"></slot>';
+    const frameRoot = frameHost.attachShadow({ mode: "closed" });
+    frameRoot.append(document.createElement("iframe"));
+    const readRoot = vi.fn((element: Element) => element === card ? cardRoot : element === frameHost ? frameRoot : null);
+    vi.stubGlobal("chrome", { runtime: { id: "test" }, dom: { openOrClosedShadowRoot: readRoot } });
+    expect(discoverShadowRoots(document.body)).toEqual([cardRoot]);
+    expect(projectedSlot(card.firstElementChild!)).toBe(cardRoot.querySelector("slot"));
+    expect(componentShadowRoot(frameHost, "frame")).toBe(frameRoot);
+    expect(discoverShadowRoots(document.body)).toEqual([cardRoot, frameRoot]);
+    expect(readRoot.mock.calls).toEqual([[card], [frameHost]]);
+  });
+});
 
 describe("open component prose", () => {
   it.each([false, true])("collects nested roots and restores every display mode, progressive=%s", async progressive => {

@@ -29,7 +29,7 @@ function closest(element: Element | null, selector: string): Element | null {
 function activeElement(): Element | null {
   let element = document.activeElement;
   while (element) {
-    const nested = componentShadowRoot(element)?.activeElement;
+    const nested = componentShadowRoot(element, "selection")?.activeElement;
     if (!nested) break;
     element = nested;
   }
@@ -63,7 +63,7 @@ function composedSelectionRange(selection: Selection, allowCollapsed: boolean): 
     const tree = node.getRootNode();
     if (tree instanceof ShadowRoot) roots.add(tree);
     if (node instanceof Element) {
-      const root = componentShadowRoot(node);
+      const root = componentShadowRoot(node, "selection");
       if (root) roots.add(root);
     }
   };

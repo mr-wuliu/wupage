@@ -63,8 +63,8 @@ function* collectScanChunks(root: Element, isParagraph: (element: Element) => bo
       yield { root: element, directTextOnly: false };
       continue;
     }
-    yield { root: element, directTextOnly: true };
     for (const shadow of discoverShadowRoots(element, false)) stack.push(shadow);
+    yield { root: element, directTextOnly: true };
     for (let child = element.lastElementChild; child; child = child.previousElementSibling) stack.push(child);
   }
 }

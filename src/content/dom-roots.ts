@@ -33,20 +33,62 @@ export function isExtensionUi(element: Element): boolean {
 const roots = new Set<ShadowRoot>();
 const listeners = new Set<(root: ShadowRoot) => void>();
 
-export function componentShadowRoot(element: Element): ShadowRoot | null {
-  if (element.shadowRoot) return element.shadowRoot;
+// Edge can log every chrome.dom call to disk. Layout, slot projection and
+// binding validation walk the same ancestors many times per paragraph.
+const closedRoots = new WeakMap<HTMLElement, ShadowRoot>();
+let missingRoots = new WeakMap<HTMLElement, boolean>();
+const STANDARD_HOSTS = new Set([
+  "article", "aside", "blockquote", "body", "div", "footer", "h1", "h2", "h3", "h4",
+  "h5", "h6", "header", "main", "nav", "p", "section", "span"
+]);
+
+/** No extension API calls on the layout path. Open roots may appear at any time. */
+export function knownShadowRoot(element: Element): ShadowRoot | null {
+  const open = element.shadowRoot;
+  if (open) return open;
   if (!(element instanceof HTMLElement)) return null;
-  // Extension-only APIs; ordinary page scripts cannot inspect closed roots.
-  const firefoxRoot = (element as Element & { openOrClosedShadowRoot?: ShadowRoot }).openOrClosedShadowRoot;
-  if (firefoxRoot) return firefoxRoot;
+  return (element as Element & { openOrClosedShadowRoot?: ShadowRoot }).openOrClosedShadowRoot
+    ?? closedRoots.get(element) ?? null;
+}
+
+export function resetShadowRootMisses(): void {
+  // A previously sampled host may have attached a closed root before the
+  // user started translation. Positive results stay valid for the host's life.
+  missingRoots = new WeakMap();
+}
+
+type RootLookup = "scan" | "frame" | "selection";
+
+function mayHostClosedRoot(element: HTMLElement, lookup: RootLookup): boolean {
+  if (element.localName.includes("-")) return true;
+  if (!STANDARD_HOSTS.has(element.localName)) return false;
+  // A focus or selection boundary is already a narrow, user-directed lookup.
+  // During a scan skip anonymous empty divs/spans churned by dynamic pages.
+  if (lookup === "selection" || element.hasAttribute("is") || element.hasAttribute("exportparts")) return true;
+  if (!element.hasChildNodes()) return lookup === "frame" || !!element.id;
+  for (let child = element.firstElementChild; child; child = child.nextElementSibling) {
+    if (child.hasAttribute("slot")) return true;
+  }
+  return false;
+}
+
+export function componentShadowRoot(element: Element, lookup: RootLookup = "scan"): ShadowRoot | null {
+  const root = knownShadowRoot(element);
+  if (root || !(element instanceof HTMLElement) || !mayHostClosedRoot(element, lookup)) return root;
+  // Retry a miss when a custom element upgrades and runs its constructor.
+  const defined = element.matches(":defined");
+  if (missingRoots.get(element) === defined) return null;
   // Chromium can keep exposing chrome.dom to old scripts after a reload.
-  if (!hasExtensionContext()) return null;
-  return chrome.dom?.openOrClosedShadowRoot?.(element) ?? null;
+  if (!hasExtensionContext() || !chrome.dom?.openOrClosedShadowRoot) return null;
+  const closed = chrome.dom.openOrClosedShadowRoot(element);
+  if (closed) closedRoots.set(element, closed);
+  else missingRoots.set(element, defined);
+  return closed;
 }
 
 export function projectedSlot(node: Text | Element): HTMLSlotElement | null {
   if (node.assignedSlot) return node.assignedSlot;
-  const root = node.parentElement && componentShadowRoot(node.parentElement);
+  const root = node.parentElement && knownShadowRoot(node.parentElement);
   // assignedSlot deliberately hides slots inside closed roots. Read the
   // actual assignment through the extension's root instead.
   return root ? [...root.querySelectorAll("slot")].find(slot => slot.assignedNodes().includes(node)) ?? null : null;

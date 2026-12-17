@@ -27,8 +27,8 @@ import { clearTranslationTypography, linkTranslationTypography } from "./transla
 import { OriginalTextHighlights } from "./original-text";
 import { fitParagraphTranslation, releaseParagraphLayout } from "./paragraph-layout";
 import { isNonProseElement, isTextTranslationOptedOut, isTranslationOptedOut, NON_PROSE_SELECTOR } from "./content-policy";
-import { componentShadowRoot, composedContains, composedParent, projectedSlot, queryTranslationElements,
-  sameTranslationNodePath, textContainer, translationNodePath } from "./dom-roots";
+import { composedContains, composedParent, knownShadowRoot, projectedSlot, queryTranslationElements,
+  resetShadowRootMisses, sameTranslationNodePath, textContainer, translationNodePath } from "./dom-roots";
 import { constrainTranslationOwner, translationOwner } from "./translation-boundaries";
 import { copyInlineElement, InlineTranslationPlan } from "./inline-translation";
 import { expandChemicalFormulas, isNotationScript, protectChemicalFormulas, type FormulaText } from "./chemical-formulas";
@@ -508,6 +508,7 @@ export async function collectTextSegmentsProgressive(
 ): Promise<TextSegment[]> {
   if (options.signal?.aborted) return [];
   clearNodeTracking();
+  resetShadowRootMisses();
   restoredParagraphText = originalParagraphs;
   if (!document.body) return [];
   prepareLegacyScientificParagraphs(document.body);
@@ -3088,7 +3089,7 @@ function getCompactControlTarget(element: Element): Element | null {
 function getSlottedControlHost(element: Element): Element | null {
   let child: Element | null = null;
   for (let host: Element | null = element; host; child = host, host = host.parentElement) {
-    if (!componentShadowRoot(host)) continue;
+    if (!knownShadowRoot(host)) continue;
     const slots = child ? [projectedSlot(child)] : Array.from(host.childNodes).flatMap(node =>
       node instanceof Text ? [projectedSlot(node)] : []);
     if (slots.some(slot => slot?.closest(COMPACT_CONTROL_SELECTOR))) return host;
