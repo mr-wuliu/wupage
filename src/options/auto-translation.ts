@@ -1,5 +1,5 @@
 import { t } from "../shared/i18n";
-import { AUTO_TRANSLATION_PRESETS, normalizeAutoTranslation, normalizeSitePattern, setAutoTranslationEnabled } from "../shared/auto-translation";
+import { AUTO_TRANSLATION_PRESETS, normalizeAutoTranslation, normalizeSitePattern } from "../shared/auto-translation";
 import type { AutoTranslationSettings, AutoTranslationSite } from "../shared/types";
 import { uiIconMarkup } from "../shared/ui-icons";
 import { setupExcludedSites } from "./excluded-sites";
@@ -13,6 +13,7 @@ export function setupAutoTranslationControls(
 } {
   const query = <T extends Element>(selector: string): T => root.querySelector<T>(selector)!;
   const enabled = query<HTMLInputElement>("#autoTranslateEnabled");
+  const scope = query<HTMLElement>("#autoTranslateScope");
   const foreign = query<HTMLInputElement>("#autoTranslateNonTarget");
   const foreignOption = query<HTMLElement>("#autoTranslateNonTargetOption");
   const list = query<HTMLElement>("#autoTranslateSites");
@@ -20,22 +21,17 @@ export function setupAutoTranslationControls(
   setupAutoTranslationHelp(root);
   let sites: Array<AutoTranslationSite & { preset?: string }> = [];
   const controls = new Map<string, HTMLInputElement>();
-  let defaultLanguageRule = false;
   const exclusions = setupExcludedSites(query<HTMLElement>("#autoTranslateExcluded"));
 
-  function updateLanguageOption(): void {
+  function updateScope(): void {
     foreignOption.hidden = !enabled.checked;
     foreign.disabled = !enabled.checked;
+    scope.textContent = !enabled.checked ? t("autoTranslationOffHint")
+      : foreign.checked ? t("autoTranslationLanguageHint") : t("autoTranslationSitesHint");
   }
 
-  enabled.addEventListener("change", () => {
-    if (enabled.checked && defaultLanguageRule) {
-      foreign.checked = true;
-      defaultLanguageRule = false;
-    }
-    updateLanguageOption();
-  });
-  foreign.addEventListener("change", () => { defaultLanguageRule = false; });
+  enabled.addEventListener("change", updateScope);
+  foreign.addEventListener("change", updateScope);
 
   function syncDrafts(): void {
     for (const site of sites) {
@@ -96,8 +92,7 @@ export function setupAutoTranslationControls(
       const settings = normalizeAutoTranslation(value);
       exclusions.render(settings.excludedSites);
       enabled.checked = settings.enabled; foreign.checked = settings.nonTargetLanguage;
-      defaultLanguageRule = !settings.enabled && setAutoTranslationEnabled(settings, true).nonTargetLanguage;
-      updateLanguageOption();
+      updateScope();
       sites = AUTO_TRANSLATION_PRESETS.filter(site => !settings.removedPresetSites?.includes(site.domain)).map(site => ({
         id: `preset-${site.domain}`, preset: site.domain, pattern: site.domain, enabled: settings.presetSites.includes(site.domain)
       }));

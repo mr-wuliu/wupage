@@ -11,11 +11,31 @@ afterEach(() => {
   document.documentElement.replaceChildren();
 });
 
-it("preserves exclusions when editing site drafts and supports explicitly cancelling them", () => {
+function mount() {
   document.open();
   document.write(readFileSync(resolve(process.cwd(), "options.html"), "utf8"));
   document.close();
-  const controls = setupAutoTranslationControls(document.querySelector<HTMLElement>("#autoTranslationSettings")!);
+  return setupAutoTranslationControls(document.querySelector<HTMLElement>("#autoTranslationSettings")!);
+}
+
+it("shows the scope of a saved language rule and lets the user restrict it to selected sites", () => {
+  const controls = mount();
+  const original = normalizeAutoTranslation({ enabled: false, nonTargetLanguage: true, presetSites: ["github.com"] });
+  controls.render(original);
+  const scope = document.querySelector("#autoTranslateScope")!;
+  expect(scope.textContent).toContain("已关闭");
+  document.querySelector<HTMLInputElement>("#autoTranslateEnabled")!.click();
+  expect(scope.textContent).toContain("列表外");
+  expect(controls.read()).toEqual({ ...original, enabled: true });
+  document.querySelector<HTMLInputElement>("#autoTranslateNonTarget")!.click();
+  expect(scope.textContent).toContain("仅自动翻译");
+  controls.render(controls.read());
+  expect(controls.read()).toEqual({ ...original, enabled: true, nonTargetLanguage: false });
+  expect(scope.textContent).toContain("仅自动翻译");
+});
+
+it("preserves exclusions when editing site drafts and supports explicitly cancelling them", () => {
+  const controls = mount();
   const original = normalizeAutoTranslation({ enabled: true, nonTargetLanguage: true, presetSites: ["github.com"],
     customSites: [{ id: "one", pattern: "example.com", enabled: true }], excludedSites: ["example.com", "localhost:4321"] });
   controls.render(original);

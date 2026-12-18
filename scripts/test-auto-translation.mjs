@@ -30,20 +30,36 @@ const server=createServer(async(req,res)=>{
 });
 await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
 const origin=`http://127.0.0.1:${server.address().port}`;
-const context=await chromium.launchPersistentContext(path.join(output,`profile-${Date.now()}`),{
-  ...(process.env.PDF_TEST_BROWSER?{executablePath:process.env.PDF_TEST_BROWSER}:{channel:'chromium'}),
-  headless:true,ignoreDefaultArgs:['--disable-extensions'],args:['--lang=zh-CN', '--enable-unsafe-extension-debugging'],viewport:{width:1100,height:1000}
+const executable=process.env.PDF_TEST_BROWSER;
+const channel=!executable||/ms-playwright/i.test(executable)?'Chromium':/msedge\.exe$/i.test(executable)?'Edge':'Chrome';
+const profile=process.platform==='win32'?path.join(process.env.LOCALAPPDATA,'WuPage','Automation',channel):'';
+// Use a separate extension ID so the local test provider and rules stay isolated on a reused profile.
+const build=path.join(output,'extension');
+await fs.cp(path.join(root,'dist'),build,{recursive:true});
+const manifest=JSON.parse(await fs.readFile(path.join(build,'manifest.json'),'utf8'));
+delete manifest.key;
+await fs.writeFile(path.join(build,'manifest.json'),JSON.stringify(manifest));
+const context=await chromium.launchPersistentContext(profile,{
+  ...(executable?{executablePath:executable}:{channel:'chromium'}),
+  headless:true,locale:'zh-CN',ignoreDefaultArgs:['--disable-extensions'],
+  args:['--lang=zh-CN','--enable-unsafe-extension-debugging',`--disable-extensions-except=${build}`],viewport:{width:1100,height:1000}
 });
 const errors=[];
+const session=await context.browser().newBrowserCDPSession();
+let installed;
 try{
-  const session=await context.browser().newBrowserCDPSession();
-  await session.send('Extensions.loadUnpacked',{path:path.join(root,'dist')});await session.detach();
-  const worker=context.serviceWorkers()[0]||await context.waitForEvent('serviceworker');
-  const extension=`chrome-extension://${new URL(worker.url()).host}`;
+  // Chromium can load the allowed extension during startup. Loading it twice
+  // leaves competing background listeners for the same translation session.
+  const {extensions}=await session.send('Extensions.getExtensions');
+  const loaded=extensions.find(item=>item.enabled&&path.relative(build,item.path)==='');
+  if(!loaded)installed=await session.send('Extensions.loadUnpacked',{path:build});
+  const extension=`chrome-extension://${(loaded??installed).id}`;
   const options=await context.newPage();options.setDefaultTimeout(8000);await options.goto(`${extension}/options.html#providerSettings`);
   await options.locator('#providerTriggerLabel').waitFor();
   await options.evaluate(async origin=>{
+    await chrome.storage.local.set({'wupage.interface-language':'zh-CN'});
     const {data:settings}=await chrome.runtime.sendMessage({type:'GET_SETTINGS'});
+    settings.autoTranslation={enabled:false,nonTargetLanguage:false,presetSites:[],customSites:[]};
     settings.activeProviderId='http-template';settings.cacheEnabled=false;
     Object.assign(settings.providers.find(provider=>provider.id==='http-template'),{
       url:origin+'/translate',method:'POST',headers:{'Content-Type':'application/json'},
@@ -57,19 +73,19 @@ try{
   assert.equal(await options.locator('#autoTranslateNonTargetOption').isVisible(),false);
   await options.locator('#autoTranslateEnabled').locator('..').click();
   assert.equal(await options.locator('#autoTranslateNonTargetOption').isVisible(),true);
-  assert.equal(await options.locator('#autoTranslateNonTarget').isChecked(),true,'language matching should be selected on first enable');
+  assert.equal(await options.locator('#autoTranslateNonTarget').isChecked(),false,'enabling the master must not opt into all foreign pages');
   const controls=await options.locator('.auto-translation-controls').evaluate(row=>{
     const master=row.querySelector('.auto-translation-master').getBoundingClientRect();
     const option=row.querySelector('.auto-language-option').getBoundingClientRect();
     return {masterCenter:master.y+master.height/2,optionCenter:option.y+option.height/2,masterRight:master.right,optionLeft:option.x};
   });
   assert.ok(Math.abs(controls.masterCenter-controls.optionCenter)<1&&controls.optionLeft>controls.masterRight,'automatic controls must share a row');
-  await options.locator('#autoTranslateNonTarget').uncheck();
+  await options.locator('#autoTranslateSites input[data-preset="github.com"]').check();
   await options.locator('#autoTranslateEnabled').locator('..').click();
   assert.equal(await options.locator('#autoTranslateNonTargetOption').isVisible(),false);
   await options.locator('#autoTranslateEnabled').locator('..').click();
   assert.equal(await options.locator('#autoTranslateNonTarget').isChecked(),false,'turning the master off and on must retain the checkbox choice');
-  await options.locator('#autoTranslateSites input[data-preset="github.com"]').check();
+  assert.equal(await options.locator('#autoTranslateSites input[data-preset="github.com"]').isChecked(),true);
   await options.locator('#addAutoTranslateSite').click();
   await options.locator('.auto-site-row:nth-last-child(2) .auto-site-pattern').fill(origin+'/allow/*');
   await options.locator('#addAutoTranslateSite').click();
@@ -95,6 +111,9 @@ try{
   for(const width of [390,320]){
     await options.setViewportSize({width,height:1000});
     assert.equal(await options.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false,`settings overflow at ${width}`);
+    assert.ok(await options.locator('#autoTranslateNonTargetOption').evaluate(option=>
+      option.getBoundingClientRect().top>=document.querySelector('.auto-translation-master-group').getBoundingClientRect().bottom
+    ),`language option must have its own row at ${width}`);
     await options.locator('#autoTranslationSettings').screenshot({path:path.join(output,`settings-${width}.png`)});
   }
   await options.setViewportSize({width:1100,height:1000});
@@ -104,15 +123,23 @@ try{
   await options.reload();await options.locator('#addAutoTranslateSite').waitFor();
   assert.equal(await options.locator('.auto-site-row[data-site-id="preset-reddit.com"]').count(),0,'deleted presets must not return');
   assert.equal(await options.locator('#autoTranslateSites input[data-preset="github.com"]').isChecked(),true);
-  async function openPage(route){
+  async function openPage(route,base=origin){
     const page=await context.newPage();page.on('pageerror',error=>errors.push(String(error)));
-    await page.goto(origin+route);await page.bringToFront();return page;
+    await page.goto(base+route);await page.bringToFront();return page;
   }
+  async function expectNoRequests(page,previous){
+    await page.locator('#wupage-floating-ball').waitFor({state:'visible'});
+    await page.waitForTimeout(1000);
+    assert.equal(await page.locator('.wupage-translation').count(),0);
+    assert.equal(requests.length,previous,`unexpected translation request on ${page.url()}`);
+  }
+  const outside=await openPage('/outside');
+  await expectNoRequests(outside,0);await outside.close();
   const allowed=await openPage('/allow/article');
   await allowed.locator(translation).first().waitFor({timeout:12000});
   let baseline=requests.length;
-  const tab=await worker.evaluate(async url=>(await chrome.tabs.query({url}))[0],origin+'/allow/article');
-  await worker.evaluate(async id=>chrome.tabs.sendMessage(id,{type:'CLEAR_TRANSLATION'}),tab.id);
+  const tab=await options.evaluate(async url=>(await chrome.tabs.query({url}))[0],origin+'/allow/article');
+  await options.evaluate(async id=>chrome.tabs.sendMessage(id,{type:'CLEAR_TRANSLATION'}),tab.id);
   await allowed.evaluate(()=>{document.querySelector('main').insertAdjacentHTML('beforeend','<p>A later update after manually restoring the original text.</p>');});
   await allowed.waitForTimeout(800);
   assert.equal(await allowed.locator('.wupage-translation').count(),0);
@@ -161,20 +188,20 @@ try{
     await chrome.runtime.sendMessage({type:'SAVE_SETTINGS',settings});
   });
   const quick=await openPage('/quick');
-  const quickTab=await worker.evaluate(async url=>(await chrome.tabs.query({url}))[0],origin+'/quick');
+  const quickTab=await options.evaluate(async url=>(await chrome.tabs.query({url}))[0],origin+'/quick');
   const popup=await context.newPage();await popup.setViewportSize({width:332,height:760});
   await popup.addInitScript(tab=>{chrome.tabs.query=async()=>[tab];},quickTab);
   await popup.goto(`${extension}/popup.html`);
   await popup.waitForFunction(()=>!document.querySelector('#autoTranslation').disabled);
   assert.equal(await popup.locator('#autoTranslation').getAttribute('aria-pressed'),'false');
   assert.equal(await popup.locator('#addAutoTranslationSite').isVisible(),false);
+  baseline=requests.length;
   await popup.locator('#autoTranslation').click();
   await popup.waitForFunction(()=>document.querySelector('#autoTranslation').getAttribute('aria-pressed')==='true');
   const firstUse=await popup.evaluate(async()=>(await chrome.runtime.sendMessage({type:'GET_SETTINGS'})).data.autoTranslation);
-  assert.deepEqual(firstUse,{enabled:true,nonTargetLanguage:true,presetSites:[],customSites:[]});
-  await quick.bringToFront();await quick.locator(translation).first().waitFor({timeout:12000});
+  assert.deepEqual(firstUse,{enabled:true,nonTargetLanguage:false,presetSites:[],customSites:[]});
+  await quick.bringToFront();await expectNoRequests(quick,baseline);
   await popup.bringToFront();
-  await popup.waitForFunction(()=>document.querySelector('#pageToggle').textContent==='显示全文');
   await popup.waitForTimeout(180);
   await popup.locator('.popup').screenshot({path:path.join(output,'popup-switch.png')});
   const addSite=popup.locator('#addAutoTranslationSite');
@@ -195,7 +222,16 @@ try{
   assert.equal(await addSite.isDisabled(),false);
   const addedRules=await popup.evaluate(async()=>(await chrome.runtime.sendMessage({type:'GET_SETTINGS'})).data.autoTranslation);
   assert.equal(addedRules.customSites.length,1);assert.equal(addedRules.customSites[0].pattern,new URL(origin).host);
-  assert.equal(addedRules.customSites[0].enabled,true);assert.equal(addedRules.nonTargetLanguage,true);
+  assert.equal(addedRules.customSites[0].enabled,true);assert.equal(addedRules.nonTargetLanguage,false);
+  await quick.bringToFront();await quick.locator(translation).first().waitFor({timeout:12000});
+  await popup.bringToFront();await popup.waitForFunction(()=>document.querySelector('#pageToggle').textContent==='显示全文');
+  baseline=requests.length;
+  const unlisted=await openPage('/quick',origin.replace('127.0.0.1','localhost'));
+  await expectNoRequests(unlisted,baseline);await unlisted.close();
+  // An explicit language opt-in still works alongside site rules and respects exclusions.
+  await options.bringToFront();await options.reload();await options.locator('#autoTranslateNonTarget').check();
+  await options.locator('#save').click();await options.waitForFunction(()=>document.querySelector('#status').textContent==='已保存。');
+  await popup.bringToFront();
   await popup.reload();await popup.locator('#translationDisplayMode:enabled').waitFor();
   assert.equal(await addSite.locator('svg').getAttribute('data-icon'),'tick');assert.equal(await addSite.isDisabled(),false);
   await addSite.click();await popup.waitForFunction(()=>document.querySelector('#addAutoTranslationSite').querySelector('svg')?.dataset.icon==='plus');
@@ -222,6 +258,7 @@ try{
   await quick.waitForFunction(()=>!document.querySelector('.wupage-translation'));
   assert.equal(await addSite.isVisible(),false);
   await popup.close();await quick.bringToFront();
+  baseline=requests.length;await quick.reload();await expectNoRequests(quick,baseline);
   await options.evaluate(async()=>{
     const {data:settings}=await chrome.runtime.sendMessage({type:'GET_SETTINGS'});
     settings.autoTranslation={enabled:false,nonTargetLanguage:false,presetSites:['github.com'],customSites:[]};
@@ -251,15 +288,20 @@ try{
   await floatingAuto.click();await quick.waitForFunction(()=>!document.querySelector('.wupage-translation'));
   await quick.close();
   assert.deepEqual(errors,[]);
-  const report={passed:true,persistedRules:true,inlineSiteEditing:true,deletedPresetPreserved:true,conditionalLanguageCheckbox:true,defaultLanguageSelection:true,narrowWidths:[390,320],siteMatch:true,manualStopRespected:true,
+  const report={passed:true,loadedAtStartup:!!loaded,persistedRules:true,inlineSiteEditing:true,deletedPresetPreserved:true,conditionalLanguageCheckbox:true,siteOnlyByDefault:true,narrowWidths:[390,320],siteMatch:true,manualStopRespected:true,
     spaPathBoundaries:true,discourseReadingProgress:true,nestedUrlPath:true,targetLanguageSkipped:true,unknownLanguageSkipped:true,foreignLanguage:true,chineseScriptConversion:true,dynamicContent:true,
-    popupSwitch:true,floatingSwitch:true,firstUseLanguageRule:true,pageActionSynchronized:true,addCurrentSite:true,duplicateSitePrevented:true,addedRuleInSettings:true,siteAdditionStartsTranslation:true,siteToggleExclusion:true,exclusionOverridesLanguage:true,exclusionPersists:true,requests:requests.length};
+    popupSwitch:true,floatingSwitch:true,explicitLanguageRule:true,pageActionSynchronized:true,addCurrentSite:true,duplicateSitePrevented:true,addedRuleInSettings:true,siteAdditionStartsTranslation:true,siteToggleExclusion:true,exclusionOverridesLanguage:true,exclusionPersists:true,requests:requests.length};
   await fs.writeFile(path.join(output,'report.json'),JSON.stringify(report,null,2));console.log(JSON.stringify({...report,output}));
 }catch(error){
   const pages=await Promise.all(context.pages().map(async page=>({url:page.url(),state:await page.evaluate(()=>({
     visible:document.visibilityState,text:document.querySelector('main')?.textContent?.slice(0,220),
-    floating:!!document.querySelector('#wupage-floating-ball')
+    floating:!!document.querySelector('#wupage-floating-ball'),
+    status:document.querySelector('#wupage-floating-menu [data-role="translation-status"]')?.textContent,
+    translations:document.querySelectorAll('.wupage-translation').length
   })).catch(()=>null)})));
   await fs.writeFile(path.join(output,'failure.json'),JSON.stringify({pages,requests,errors},null,2));
   console.error(JSON.stringify({pages,requestCount:requests.length,errors}));throw error;
-}finally{await context.close();server.closeAllConnections();await new Promise(resolve=>server.close(resolve));}
+}finally{
+  try{if(installed)await session.send('Extensions.uninstall',{id:installed.id});}
+  finally{await context.close();server.closeAllConnections();await new Promise(resolve=>server.close(resolve));}
+}

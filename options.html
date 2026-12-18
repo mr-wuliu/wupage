@@ -249,7 +249,7 @@
           <section id="autoTranslationSettings" class="settings-panel" aria-labelledby="autoTranslationSettingsTitle" hidden>
             <div class="settings-panel-heading">
               <h2 id="autoTranslationSettingsTitle" data-i18n="automaticTranslation">自动翻译</h2>
-              <p data-i18n="translatePagesAutomaticallyByLanguageOrSite">按页面语言或站点规则自动开启翻译。</p>
+              <p id="autoTranslateScope" role="status"></p>
             </div>
             <div class="auto-translation-controls">
               <div class="auto-translation-master-group">
@@ -265,7 +265,7 @@
               </div>
               <label id="autoTranslateNonTargetOption" class="auto-language-option" title="在本机识别页面语言，无法可靠识别时跳过；取消勾选后仅按站点列表翻译。" hidden data-i18n-title="pageLanguageIsDetectedLocallyUncertainResultsAre">
                 <input id="autoTranslateNonTarget" type="checkbox" />
-                <span data-i18n="automaticallyTranslatePagesInOtherLanguages">页面语言不是目标语言时自动翻译</span>
+                <span data-i18n="automaticallyTranslatePagesInOtherLanguages">也翻译其他网站上的非目标语言页面</span>
               </label>
             </div>
             <fieldset class="performance-group">

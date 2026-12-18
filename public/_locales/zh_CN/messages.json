@@ -436,8 +436,14 @@
   "singleChineseCharactersAndTermsOfUpTo": {
     "message": "最多 8 个纯汉字可查有道词典。没有匹配的词典或释义时，按设置的源语言和目标语言翻译。"
   },
-  "translatePagesAutomaticallyByLanguageOrSite": {
-    "message": "按页面语言或站点规则自动开启翻译。"
+  "autoTranslationOffHint": {
+    "message": "自动翻译已关闭。已勾选的站点会保留，开启后才会自动翻译。"
+  },
+  "autoTranslationSitesHint": {
+    "message": "仅自动翻译下方勾选的站点。"
+  },
+  "autoTranslationLanguageHint": {
+    "message": "当前也会按页面语言翻译列表外的网站。若只翻译勾选的站点，请取消下方的语言选项。"
   },
   "enableAutomaticTranslation": {
     "message": "启用自动翻译"
@@ -452,7 +458,7 @@
     "message": "在本机识别页面语言，无法可靠识别时跳过；取消勾选后仅按站点列表翻译。"
   },
   "automaticallyTranslatePagesInOtherLanguages": {
-    "message": "页面语言不是目标语言时自动翻译"
+    "message": "也翻译其他网站上的非目标语言页面"
   },
   "sitesToTranslateAutomatically": {
     "message": "自动翻译站点"
@@ -4362,13 +4368,13 @@
     }
   },
   "automaticTranslationIsOnEnableASiteOr": {
-    "message": "自动翻译已开启，请在设置中启用站点或语言规则。"
+    "message": "请添加当前网站，或在设置中选择自动翻译规则。"
   },
   "translatePagesInOtherLanguagesAutomaticallyLimitSites": {
-    "message": "自动翻译非目标语言页面；可在设置中限定站点"
+    "message": "自动翻译勾选的站点和其他网站上的非目标语言页面"
   },
   "translateAutomaticallyUsingConfiguredSiteRules": {
-    "message": "按已配置的站点规则自动翻译"
+    "message": "仅自动翻译勾选的站点"
   },
   "addedToAutomaticTranslation": {
     "message": "已将 $ARG1$ 加入自动翻译列表。",

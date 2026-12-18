@@ -13,7 +13,7 @@ import { sendRuntimeRequest } from "./runtime";
 import { refreshPageContextState } from "./page-context";
 import { localProviderNotice, renderLocalModelNotice } from "../shared/local-notice";
 import { enhanceProviderSelect } from "../shared/provider-picker";
-import { addAutoTranslationWebsite, currentWebsitePattern, excludeAutoTranslationWebsite, hasAutoTranslationWebsite, normalizeAutoTranslation, setAutoTranslationEnabled } from "../shared/auto-translation";
+import { addAutoTranslationWebsite, currentWebsitePattern, excludeAutoTranslationWebsite, hasAutoTranslationRules, hasAutoTranslationWebsite, normalizeAutoTranslation, setAutoTranslationEnabled } from "../shared/auto-translation";
 import { normalizeSelectionTranslation } from "../shared/dictionary";
 import { setImageTranslationToggle, setupOcrControl } from "../shared/ocr-control-core";
 import { doubaoProviderNotice, isDoubaoProviderUnavailable, syncDoubaoTargetControls } from "../shared/doubao-ui";
@@ -751,7 +751,11 @@ function applyMenuSettings(menu: HTMLElement | null, settings: ExtensionSettings
   applyFloatingBallVisibility();
   if (!menu) return;
   const automatic = menu.querySelector<HTMLButtonElement>("[data-action='auto-translation']");
-  if (automatic) automatic.setAttribute("aria-pressed", String(settings.autoTranslation?.enabled === true));
+  if (automatic) {
+    automatic.setAttribute("aria-pressed", String(settings.autoTranslation?.enabled === true));
+    automatic.title = settings.autoTranslation?.nonTargetLanguage ? t("translatePagesInOtherLanguagesAutomaticallyLimitSites") : t("translateAutomaticallyUsingConfiguredSiteRules");
+  }
+  menu.toggleAttribute("data-auto-needs-rule", !!settings.autoTranslation?.enabled && !hasAutoTranslationRules(settings.autoTranslation));
   menu.dataset.doubaoProvider = String(settings.providers.find((provider) => provider.id === settings.activeProviderId)?.type === "doubao-web");
   updateAutoTranslationSiteButton(menu, settings.autoTranslation);
   const contextMenu = menu.querySelector<HTMLButtonElement>("[data-action='context-menu-translation']");
@@ -1079,7 +1083,8 @@ export function refreshTranslationState(): void {
   }
   const status = menu.querySelector<HTMLElement>("[data-role='translation-status']");
   if (status) {
-    status.toggleAttribute("data-idle", !menuError && !busy && !state.error && !state.failed && !state.translated && !translationEnabled && retrySeconds === 0);
+    const needsRule = menu.hasAttribute("data-auto-needs-rule");
+    status.toggleAttribute("data-idle", !needsRule && !menuError && !busy && !state.error && !state.failed && !state.translated && !translationEnabled && retrySeconds === 0);
     status.dataset.tone = menuError || state.error || state.failed > 0 ? "error" : "normal";
     let message = menuError
       ?? (busy
@@ -1092,7 +1097,7 @@ export function refreshTranslationState(): void {
               ? t("translationShownClickTheFloatingButtonToRestore")
               : state.active
                 ? t("noTextToTranslateInThisAreaScroll")
-                : t("floatingIdleHint"));
+                : needsRule ? t("automaticTranslationIsOnEnableASiteOr") : t("floatingIdleHint"));
     if (retrySeconds > 0) message += t("waitAboutSecondsBeforeTryingAgain", retrySeconds);
     if (status.textContent !== message) status.textContent = message;
   }
@@ -1487,9 +1492,9 @@ async function toggleAutoTranslation(menu: HTMLElement): Promise<void> {
   button.disabled = true; button.setAttribute("aria-busy", "true");
   menu.querySelector<HTMLButtonElement>("[data-action='add-auto-site']")!.disabled = true;
   try {
-    const settings = await getSettings();
-    const rules = normalizeAutoTranslation(settings.autoTranslation);
-    await updateFloatingSettings(menu, { autoTranslation: setAutoTranslationEnabled(rules, !rules.enabled) });
+    await updateFloatingSettings(menu, latest => ({
+      autoTranslation: setAutoTranslationEnabled(latest.autoTranslation, !latest.autoTranslation?.enabled)
+    }));
   } finally {
     button.disabled = false; button.setAttribute("aria-busy", "false");
     await getSettings().then(settings => applyMenuSettings(menu, settings)).catch(() => {});

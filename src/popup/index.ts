@@ -11,7 +11,7 @@ import { setImageTranslationToggle, setupOcrControl } from "../shared/ocr-contro
 import { getExtensionDetailsUrl, getPdfTabSource, isLikelyPdfUrl, openPdfWorkspaceInNewTab } from "../pdf/launch";
 import { localProviderNotice, renderLocalModelNotice } from "../shared/local-notice";
 import { enhanceProviderSelect } from "../shared/provider-picker";
-import { addAutoTranslationWebsite, currentWebsitePattern, excludeAutoTranslationWebsite, hasAutoTranslationWebsite, normalizeAutoTranslation, setAutoTranslationEnabled } from "../shared/auto-translation";
+import { addAutoTranslationWebsite, currentWebsitePattern, excludeAutoTranslationWebsite, hasAutoTranslationRules, hasAutoTranslationWebsite, normalizeAutoTranslation, setAutoTranslationEnabled } from "../shared/auto-translation";
 import { normalizeSelectionTranslation } from "../shared/dictionary";
 import { SETTINGS_KEY } from "../shared/defaults";
 import { doubaoProviderNotice, isDoubaoProviderUnavailable, syncDoubaoTargetControls } from "../shared/doubao-ui";
@@ -557,10 +557,10 @@ async function toggleAutoTranslation(): Promise<void> {
   setButtonBusy(autoTranslationButton, true);
   updateAutoTranslationSiteButton();
   try {
-    await updatePopupSettings(latest => ({ autoTranslation: setAutoTranslationEnabled(normalizeAutoTranslation(latest.autoTranslation), enabled) }));
+    await updatePopupSettings(latest => ({ autoTranslation: setAutoTranslationEnabled(latest.autoTranslation, enabled) }));
     updateAutoTranslationButton();
     const rules = settings.autoTranslation!;
-    if (enabled && !rules.nonTargetLanguage && !rules.presetSites.length && !rules.customSites.some(site => site.enabled)) {
+    if (enabled && !hasAutoTranslationRules(rules)) {
       autoTranslationNotice = t("automaticTranslationIsOnEnableASiteOr");
       setStatus(autoTranslationNotice);
     }

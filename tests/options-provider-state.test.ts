@@ -329,28 +329,28 @@ describe("options provider model and test state", () => {
     await vi.waitFor(() => expect(stored.providers.find(entry => entry.id === "http-template")).toMatchObject({ headers: { "x-session": "http" } }));
   });
 
-  it("reveals the default language checkbox with the master switch and preserves an unchecked choice", async () => {
+  it.each(["site", "master"])("keeps a new allowlist site-only when selecting the %s first", async first => {
     await mount();
     const enabled = query<HTMLInputElement>("#autoTranslateEnabled");
     const foreign = query<HTMLInputElement>("#autoTranslateNonTarget");
     const option = query<HTMLElement>("#autoTranslateNonTargetOption");
-    const siteInput = query<HTMLInputElement>(".auto-site-pattern");
+    const site = query<HTMLInputElement>("#autoTranslateSites input[data-preset='github.com']");
     expect(option.hidden).toBe(true);
     expect(foreign.disabled).toBe(true);
+    if (first === "site") site.click();
     enabled.click();
+    if (first === "master") site.click();
     expect(option.hidden).toBe(false);
-    expect(foreign.type).toBe("checkbox");
     expect(foreign.disabled).toBe(false);
-    expect(foreign.checked).toBe(true);
-    foreign.click();
+    expect(foreign.checked).toBe(false);
     enabled.click();
     expect(option.hidden).toBe(true);
     expect(foreign.disabled).toBe(true);
     enabled.click();
     expect(foreign.checked).toBe(false);
-    expect(query<HTMLInputElement>(".auto-site-pattern")).toBe(siteInput);
+    expect(site.checked).toBe(true);
     query<HTMLButtonElement>("#save").click();
-    await vi.waitFor(() => expect(stored.autoTranslation).toMatchObject({ enabled: true, nonTargetLanguage: false }));
+    await vi.waitFor(() => expect(stored.autoTranslation).toMatchObject({ enabled: true, nonTargetLanguage: false, presetSites: ["github.com"] }));
     expect(option.hidden).toBe(false);
     expect(foreign.checked).toBe(false);
   });
