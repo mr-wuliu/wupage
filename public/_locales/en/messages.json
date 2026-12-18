@@ -436,8 +436,14 @@
   "singleChineseCharactersAndTermsOfUpTo": {
     "message": "Youdao supports up to eight Chinese characters. If no dictionary or definition matches, the translation service uses your selected source and target languages."
   },
-  "translatePagesAutomaticallyByLanguageOrSite": {
-    "message": "Translate pages automatically by language or site."
+  "autoTranslationOffHint": {
+    "message": "Automatic translation is off. Your site selections are saved and will apply when you turn it on."
+  },
+  "autoTranslationSitesHint": {
+    "message": "Only the sites selected below are translated automatically."
+  },
+  "autoTranslationLanguageHint": {
+    "message": "Language matching also applies to other sites. Clear the language option below to translate only selected sites."
   },
   "enableAutomaticTranslation": {
     "message": "Enable automatic translation"
@@ -452,7 +458,7 @@
     "message": "Page language is detected locally. Uncertain results are skipped. Clear this option to translate only listed sites."
   },
   "automaticallyTranslatePagesInOtherLanguages": {
-    "message": "Automatically translate pages in other languages"
+    "message": "Also translate pages in other languages on unselected sites"
   },
   "sitesToTranslateAutomatically": {
     "message": "Sites to translate automatically"
@@ -4362,13 +4368,13 @@
     }
   },
   "automaticTranslationIsOnEnableASiteOr": {
-    "message": "Automatic translation is on. Enable a site or language rule in settings."
+    "message": "Add the current site or choose automatic translation rules in settings."
   },
   "translatePagesInOtherLanguagesAutomaticallyLimitSites": {
-    "message": "Translate pages in other languages automatically. Limit sites in settings."
+    "message": "Automatically translate selected sites and pages in other languages on other sites"
   },
   "translateAutomaticallyUsingConfiguredSiteRules": {
-    "message": "Translate automatically using configured site rules"
+    "message": "Automatically translate selected sites only"
   },
   "addedToAutomaticTranslation": {
     "message": "Added $ARG1$ to automatic translation.",

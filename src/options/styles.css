@@ -396,8 +396,8 @@ label {
   .provider-usage-details { grid-template-columns: minmax(0, 1fr); gap: 8px; }
 }
 
-.auto-translation-controls { display: flex; align-items: center; gap: 20px; min-width: 0; padding: 8px 10px; border: 1px solid var(--wp-border, #d7dedb); border-radius: 6px; background: var(--wp-soft, #f7faf8); }
-.auto-translation-master-group { display: flex; align-items: center; flex: 0 0 auto; gap: 8px; }
+.auto-translation-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 20px; min-width: 0; padding: 8px 10px; border: 1px solid var(--wp-border, #d7dedb); border-radius: 6px; background: var(--wp-soft, #f7faf8); }
+.auto-translation-master-group { display: flex; align-items: center; flex: 1 1 auto; min-width: 0; gap: 8px; }
 .auto-translation-master-group > label[for] { color: var(--wp-foreground, #172026); cursor: pointer; }
 .auto-translation-help { display: flex; align-items: center; }
 button.auto-translation-help-trigger { display: inline-flex; align-items: center; justify-content: center; width: 22px; height: 22px; min-height: 22px; padding: 0; border: 1px solid var(--wp-border, #a7b6b8); border-radius: 50%; background: transparent; color: var(--wp-muted, #526068); font: 600 13px/1 system-ui, sans-serif; cursor: help; }
@@ -412,7 +412,7 @@ button.auto-translation-help-trigger:focus-visible { outline: 2px solid var(--wp
 .auto-excluded-list span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .auto-excluded-list button { flex: 0 0 22px; width: 22px; min-height: 22px; padding: 0; background: transparent; color: var(--wp-muted, #526068); font-size: 18px; line-height: 1; }
 .auto-translation-controls .auto-translation-master { flex: 0 0 auto; gap: 12px; min-height: 26px; padding: 0; border: 0; border-radius: 0; background: transparent; }
-.auto-language-option { display: flex; align-items: center; gap: 7px; min-width: 0; margin-left: auto; color: var(--wp-foreground, #172026); line-height: 1.4; cursor: pointer; }
+.auto-language-option { display: flex; align-items: center; gap: 7px; min-width: 0; color: var(--wp-foreground, #172026); line-height: 1.4; cursor: pointer; }
 .auto-language-option[hidden] { display: none; }
 .auto-language-option input { flex: 0 0 auto; width: 16px; height: 16px; min-height: 0; margin: 0; padding: 0; accent-color: var(--wp-accent, #116466); cursor: pointer; }
 .auto-site-list { min-width: 0; margin: 0; padding: 0; list-style: none; border: 1px solid var(--wp-border, #d7dedb); border-radius: 6px; overflow: hidden; }

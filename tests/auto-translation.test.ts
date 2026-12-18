@@ -47,6 +47,23 @@ describe("automatic page translation", () => {
     await settle(); expect(start).not.toHaveBeenCalled();
   });
 
+  it("limits translation to selected sites until language matching is explicitly enabled", async () => {
+    const rules = { enabled: true, nonTargetLanguage: false, presetSites: ["github.com"], customSites: [] };
+    mount(rules);
+    await settle();
+    expect(start).not.toHaveBeenCalled();
+    expect(detect).not.toHaveBeenCalled();
+    storage({ "wupage.settings": { newValue: { ...settings, autoTranslation: { ...rules, nonTargetLanguage: true } } } }, "local");
+    await settle();
+    expect(detect).toHaveBeenCalledOnce();
+    expect(start).toHaveBeenCalledOnce();
+    storage({ "wupage.settings": { newValue: { ...settings, autoTranslation: rules } } }, "local");
+    await settle();
+    expect(stop).toHaveBeenCalledOnce();
+    expect(detect).toHaveBeenCalledOnce();
+    expect(start).toHaveBeenCalledOnce();
+  });
+
   it("starts once for a matching site and honors manual restoration", async () => {
     mount({ customSites: [{ id: "site", pattern: "example.com/docs/*", enabled: true }] });
     await settle(); expect(start).toHaveBeenCalledTimes(1); expect(detect).not.toHaveBeenCalled();

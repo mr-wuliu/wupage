@@ -442,15 +442,17 @@ describe("popup translation interactions", () => {
     await vi.waitFor(() => expect(toggle.getAttribute("aria-pressed")).toBe("false"));
   });
 
-  it("enables automatic translation directly and preserves its default language rule when disabled", async () => {
+  it("enables automatic translation without adding a language rule and prompts for a site", async () => {
     const toggle = document.querySelector<HTMLButtonElement>("#autoTranslation")!;
     const changes = observeOtherControls(toggle, [document.querySelector<HTMLButtonElement>("#addAutoTranslationSite")!]);
     toggle.click();
     await vi.waitFor(() => expect(toggle.getAttribute("aria-pressed")).toBe("true"));
-    expect(stored.autoTranslation).toEqual({ enabled: true, nonTargetLanguage: true, presetSites: [], customSites: [] });
+    expect(stored.autoTranslation).toEqual({ enabled: true, nonTargetLanguage: false, presetSites: [], customSites: [] });
+    expect(document.querySelector("#status")?.textContent).toContain("添加当前网站");
     toggle.click();
     await vi.waitFor(() => expect(toggle.getAttribute("aria-pressed")).toBe("false"));
-    expect(stored.autoTranslation?.nonTargetLanguage).toBe(true);
+    expect(stored.autoTranslation?.nonTargetLanguage).toBe(false);
+    expect(document.querySelector("#status")?.textContent).toBe("");
     expect(changes.records).toEqual([]);
     changes.disconnect();
   });
