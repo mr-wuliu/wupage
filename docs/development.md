@@ -46,6 +46,24 @@ flowchart LR
 
 主要入口是 `src/background/index.ts`、`src/content/index.ts`，以及根目录的 `popup.html`、`options.html`、`pdf.html`、`vocabulary.html`。消息协议在 `src/shared/types.ts`，默认配置与旧设置兼容分别由 `defaults.ts`、`settings.ts` 管理。
 
+### 模块边界
+
+入口负责挂载界面、注册浏览器事件和连接各功能。其他模块通过函数、类型和回调协作，避免导入会执行初始化的入口。扩展页面和内容脚本通过消息调用后台。`shared/` 只依赖通用代码，跨页面使用的 PDF 启动逻辑位于 `shared/pdf-launch.ts`，需要语言模型目录的状态提示位于 `local/notice.ts`。
+
+| 修改目标 | 负责模块 |
+| --- | --- |
+| 后台消息与设置 | `background/messages.ts` 分派请求并检查发送方。`settings-requests.ts` 在读取与保存设置时核对 OCR 配置和模型状态。 |
+| 翻译请求 | `background/translation.ts` 处理术语、缓存命中和结果顺序。`translation-cache.ts` 管理缓存键、读写及失效。`translation-batches.ts` 负责分批和拆批重试，`translation-scheduler.ts` 管理并发、优先级、排队取消及调试记录，`provider-input.ts` 处理上下文和受保护文本。 |
+| 网页原文 | `content/text-eligibility.ts` 判定可翻译内容，`text-blocks.ts` 判断布局边界，`text-grouping.ts` 分组，`readable-block.ts` 提取正文并保护公式、引用和换行。`paragraph-target.ts` 定位用户点选的段落。 |
+| 网页译文 | `content/dom.ts` 维护原文、译文与段落的绑定，负责失效检查和恢复。`translation-placement.ts` 决定插入位置，`translation-appearance.ts` 管理配色与换行，`translation-placeholders.ts` 管理等待占位。 |
+| 悬浮球 | `content/floating.ts` 管理交互和状态。`floating-menu.ts` 创建菜单，`floating-position.ts` 管理定位与吸附，`debug-panel.ts` 独立处理调试面板。 |
+| 服务设置 | `options/provider-fields.ts` 根据服务配置生成表单，`provider-draft.ts` 读取表单草稿并创建自定义服务。保存、切换和测试由 `options/index.ts` 协调。 |
+| PDF 阅读器 | `pdf/page-extraction.ts` 解析页面并报告进度，`page-view.ts` 创建页面与原文层，`translation-layer.ts` 绘制译文并通知编辑变化。文档切换、翻译会话和下载由 `pdf/index.ts` 协调。 |
+
+`tests/module-boundaries.test.ts` 检查静态运行时依赖，防止共享层依赖具体功能、前端直接引用后台实现、业务模块导入应用入口，以及模块循环初始化。Vitest 只扫描 `tests/`，单元测试不会触发扩展资源打包。浏览器验证前需单独构建。
+
+### 功能与数据流
+
 单词本数据模型和规范化位于 `src/shared/vocabulary.ts`，由 `src/background/vocabulary.ts` 统一校验并串行读写 `chrome.storage.local` 中的独立数据项；收藏按规范化词条去重，不记录语言元数据。不要将收藏写入扩展设置、翻译缓存或统计。单词本页面通过后台消息读取和修改数据，设置备份及清缓存不会触碰单词本。Chrome / Edge 与 Firefox 构建都包含 `vocabulary.html` 页面入口。
 
 翻译区域的预置规则位于 `src/shared/element-exclusions.ts`，通过网站和 CSS 选择器复用内容排除逻辑。X 默认保留左侧导航、右侧新闻、趋势、推荐关注和页脚的原文，包含卡片内的关注按钮和更多入口；选择器使用 `data-testid` 或固定链接地址，不依赖界面语言或生成的类名。`elementExclusionDefaultsVersion` 标记新预置规则的迁移，按引入版本补充新增规则，保留同 ID 的修改与关闭状态、显式空列表及此前版本中删除的规则。配置备份保留此标记。`tests/element-exclusions*.test.ts` 和 `npm run test:element-exclusions`（Edge 加 `-- --edge`）验证配置、动态内容与实际扩展行为。
@@ -62,7 +80,7 @@ PDF 的参考文献边界由 `src/pdf/document.ts` 按标题所属栏及上下�
 
 文本翻译先经过后台的缓存与批次调度，再进入服务适配层；返回值通过格式与受保护内容校验后交还调用方。网页 DOM 操作留在内容脚本，服务协议处理留在后台，公共配置和类型放入共享层。
 
-`src/background/providers.ts` 是服务工厂；`providers/` 按在线翻译服务、LLM 和 HTTP 模板组织适配器，`provider-transport.ts` 统一管理超时、重试与响应读取。网页渐进扫描的分块、让出主线程及变更补扫位于 `src/content/progressive-scan.ts`，内容判断与渲染仍由 `dom.ts` 处理。正文采集测试使用与产品相同的渐进扫描入口。
+`src/background/providers.ts` 是服务工厂。`providers/` 按在线翻译服务、LLM 和 HTTP 模板组织适配器，`provider-transport.ts` 统一管理超时、重试与响应读取。网页渐进扫描的分块、让出主线程及变更补扫位于 `src/content/progressive-scan.ts`，被遮挡内容的重扫队列位于 `hidden-scan-roots.ts`。正文采集测试使用与产品相同的渐进扫描入口。
 
 Google 免费翻译由 `google-web-transport.ts` 管理两个批量协议，优先 `translateHtml`，必要时切换到 `clients5.google.com/translate_a/t`。前端请求信息仅从固定 Google 来源读取并短暂缓存在内存中，不执行下载脚本；`google-context.ts` 负责转义原文和严格校验 HTML 段落对应，无法对应时使用备用协议按段翻译。备用 GET 请求保留本地换行并限制编码后的 URL 长度；两条协议共用单次操作期限，取消后不再切换，限流时保留 `Retry-After`。`tests/google-web-transport.test.ts` 与 `tests/google-context.test.ts` 覆盖协议、响应校验和生命周期。
 

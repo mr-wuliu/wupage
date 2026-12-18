@@ -1,6 +1,7 @@
 import { initializeInterfaceLanguage, localizeDocument, t, htmlMessage } from "../shared/i18n";
 import { sendRuntimeMessage, sendTabMessage } from "../shared/messaging";
-import { SOURCE_LANGUAGES, TARGET_LANGUAGES } from "../shared/languages";
+import { query, escapeHtml } from "../shared/html";
+import { renderLanguageOptions, SOURCE_LANGUAGES, TARGET_LANGUAGES } from "../shared/languages";
 import { TRANSLATION_DISPLAY_MODES } from "../shared/display-modes";
 import type { ExtensionSettings } from "../shared/types";
 import type { DocumentTranslationState } from "../shared/frame-session";
@@ -8,8 +9,8 @@ import "./styles.css";
 import "../shared/appearance.css";
 import { setupAppearance } from "../shared/appearance-runtime";
 import { setImageTranslationToggle, setupOcrControl } from "../shared/ocr-control";
-import { getExtensionDetailsUrl, getPdfTabSource, isLikelyPdfUrl, openPdfWorkspaceInNewTab } from "../pdf/launch";
-import { localProviderNotice, renderLocalModelNotice } from "../shared/local-notice";
+import { getExtensionDetailsUrl, getPdfTabSource, isLikelyPdfUrl, openPdfWorkspaceInNewTab } from "../shared/pdf-launch";
+import { localProviderNotice, renderLocalModelNotice } from "../local/notice";
 import { enhanceProviderSelect } from "../shared/provider-picker";
 import { addAutoTranslationWebsite, currentWebsitePattern, excludeAutoTranslationWebsite, hasAutoTranslationRules, hasAutoTranslationWebsite, normalizeAutoTranslation, setAutoTranslationEnabled } from "../shared/auto-translation";
 import { normalizeSelectionTranslation } from "../shared/dictionary";
@@ -112,8 +113,8 @@ async function init(): Promise<void> {
   });
   settings = await settingsSnapshot.read();
   setupAppearance(settings.appearance);
-  renderLanguageOptions(sourceLang, settings.sourceLang, SOURCE_LANGUAGES);
-  renderLanguageOptions(targetLang, settings.targetLang, TARGET_LANGUAGES);
+  renderPopupLanguage(sourceLang, settings.sourceLang, SOURCE_LANGUAGES);
+  renderPopupLanguage(targetLang, settings.targetLang, TARGET_LANGUAGES);
   provider.innerHTML = settings.providers
     .filter((entry) => entry.enabled !== false)
     .map((entry) => `<option value="${escapeHtml(entry.id)}" ${isDoubaoProviderUnavailable(entry) ? `disabled title="${htmlMessage("doubaoTranslationIsUnavailableInThisBrowser")}"` : ""}>${escapeHtml(entry.label)}</option>`)
@@ -283,8 +284,8 @@ function settingsChanged(changes: Record<string, chrome.storage.StorageChange>, 
 function applyPopupSettings(incoming: ExtensionSettings): void {
   settings = incoming;
   refreshMenuLayout();
-  if (sourceLang.value !== settings.sourceLang) renderLanguageOptions(sourceLang, settings.sourceLang, SOURCE_LANGUAGES);
-  if (targetLang.value !== settings.targetLang) renderLanguageOptions(targetLang, settings.targetLang, TARGET_LANGUAGES);
+  if (sourceLang.value !== settings.sourceLang) renderPopupLanguage(sourceLang, settings.sourceLang, SOURCE_LANGUAGES);
+  if (targetLang.value !== settings.targetLang) renderPopupLanguage(targetLang, settings.targetLang, TARGET_LANGUAGES);
   const providers = settings.providers.filter(entry => entry.enabled !== false);
   const signature = JSON.stringify(providers.map(({ id, label, type }) => [id, label, type]));
   if (provider.dataset.options !== signature || provider.value !== settings.activeProviderId) {
@@ -347,18 +348,8 @@ function updateLocalNotice(): void {
   }
 }
 
-function renderLanguageOptions(
-  select: HTMLSelectElement,
-  value: string,
-  languages: ReadonlyArray<{ code: string; label: string }>
-): void {
-  const options = languages.some((entry) => entry.code === value)
-    ? languages
-    : [{ code: value, label: value }, ...languages];
-  select.innerHTML = options
-    .map((entry) => `<option value="${escapeHtml(entry.code)}">${escapeHtml(entry.label)}</option>`)
-    .join("");
-  select.value = value;
+function renderPopupLanguage(select: HTMLSelectElement, value: string, languages: typeof SOURCE_LANGUAGES): void {
+  renderLanguageOptions(select, value, languages);
   syncLanguageValue(select);
 }
 
@@ -472,25 +463,6 @@ function showPageTranslationStatus(result: Partial<DocumentTranslationState>): v
         : result.pending ? t("translatingThisAreaNewContentWillBeTranslated") : success,
     Boolean(result.pending)
   );
-}
-
-function query<T extends Element>(selector: string): T {
-  const element = document.querySelector<T>(selector);
-  if (!element) throw new Error(`Missing element: ${selector}`);
-  return element;
-}
-
-function escapeHtml(value: string): string {
-  return value.replace(/[&<>"']/g, (char) => {
-    const entities: Record<string, string> = {
-      "&": "&amp;",
-      "<": "&lt;",
-      ">": "&gt;",
-      '"': "&quot;",
-      "'": "&#039;"
-    };
-    return entities[char];
-  });
 }
 
 async function loadParagraphMode(): Promise<void> {

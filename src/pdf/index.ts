@@ -2,19 +2,13 @@ import { initializeInterfaceLanguage, localizeDocument, t } from "../shared/i18n
 import { anySignal } from "../shared/abort";
 // The worker computes PDF fingerprints in its own realm. Both bundles need
 // PDF.js's compatibility helpers on browsers without Uint8Array.toHex().
-import {
-  GlobalWorkerOptions,
-  OPS,
-  TextLayer,
-  getDocument,
-  type PDFDocumentProxy,
-  type PDFPageProxy
-} from "pdfjs-dist/legacy/build/pdf.mjs";
+import { GlobalWorkerOptions, getDocument, type PDFDocumentProxy } from "pdfjs-dist/legacy/build/pdf.mjs";
 import pdfWorkerUrl from "pdfjs-dist/legacy/build/pdf.worker.min.mjs?url";
 import { renderUiIcons, uiIconUrl } from "../shared/ui-icons";
 import { setupAppearance } from "../shared/appearance-runtime";
 import { DEFAULT_SETTINGS } from "../shared/defaults";
-import { SOURCE_LANGUAGES, TARGET_LANGUAGES } from "../shared/languages";
+import { query } from "../shared/html";
+import { renderLanguageOptions, SOURCE_LANGUAGES, TARGET_LANGUAGES } from "../shared/languages";
 import { enhanceProviderSelect } from "../shared/provider-picker";
 import { sendRuntimeMessage } from "../shared/messaging";
 import { requestPdfTranslation } from "../shared/pdf-translation";
@@ -25,40 +19,27 @@ import { translationProviderParameters } from "../shared/translation-identity";
 import { ProviderError } from "../shared/errors";
 import { doubaoProviderNotice, isDoubaoProviderUnavailable, syncDoubaoTargetControls } from "../shared/doubao-ui";
 import type { ExtensionSettings } from "../shared/types";
-import {
-  estimateForegroundColor,
-  toCssRgb,
-  type ForegroundColorSample,
-  type RgbColor
-} from "./colors";
-import { createEditableTranslationBlock, fitTranslationBlock, readTranslationBlockEdit, restoreTranslationBlockEdit } from "./editor";
-import { validateTranslationLayout } from "./layout-quality";
+import { readTranslationBlockEdit } from "./editor";
 import { setupPdfFontControl } from "./font-control";
 import { setupPdfDownloadMenu } from "./download-menu";
 import { setupPdfFind } from "./find-bar";
 import {
-  buildRasterPdf,
-  collectPdfExportScene,
-  canvasToJpegBytes,
-  composeTranslatedPageCanvas,
-  downloadPdfBytes,
-  translatedPdfFileName,
-  type PdfExportLayout,
-  type RasterPdfPage
+  buildRasterPdf, collectPdfExportScene, canvasToJpegBytes, composeTranslatedPageCanvas, downloadPdfBytes,
+  translatedPdfFileName, type PdfExportLayout, type RasterPdfPage
 } from "./export";
-import { findAvailableHorizontalLeft, findAvailableHorizontalRight, findAvailableVerticalBottom, getTranslatedBlockLayout } from "./layout";
-import { getExtensionDetailsUrl, getPdfLaunchOptions, openPdfWorkspaceInNewTab } from "./launch";
-import { extractTextBlocks, isRotatedPdfText, normalizePdfTextItems, type PdfTextBlock } from "./model";
+import { getExtensionDetailsUrl, getPdfLaunchOptions, openPdfWorkspaceInNewTab } from "../shared/pdf-launch";
+import { isRotatedPdfText, normalizePdfTextItems } from "./model";
 import { renderPageWithoutText, renderRotatedPdfText } from "./rendering";
-import { filterVisiblePdfText, type PdfGlyphPosition } from "./visibility";
-import { readPdfPageGeometry } from "./math-structure";
 import { validatePdfMathTranslation } from "./math";
 import { preparePdfDocument, pdfPageTranslationContext, type PdfDocumentContext } from "./document";
-import { preparePdfDocumentTranslations, type PdfDocumentParagraphInput, type PdfPageParagraphPlan } from "./paragraph-flow";
-import { createFormulaImages, getFormulaViewportRect } from "./math-rendering";
+import { preparePdfDocumentTranslations, type PdfPageParagraphPlan } from "./paragraph-flow";
 import { findReadingPage, selectPdfTranslationPages } from "./scheduling";
 import { pdfSelectionContext } from "./selection";
-import { PdfTranslationQueue, type PdfQueuePage, type PdfQueuePageStatus } from "./translation-queue";
+import { PdfTranslationQueue, type PdfQueuePage } from "./translation-queue";
+import { type PdfPageState, createPageState, renderOriginalTextLayer } from "./page-view";
+import { preparePdfPages } from "./page-extraction";
+import { paintTranslatedPage } from "./translation-layer";
+
 import "./styles.css";
 
 await initializeInterfaceLanguage();
@@ -73,37 +54,6 @@ const PDF_OPEN_TIMEOUT_MS = 45_000;
 const TRANSLATION_SCROLL_DELAY_MS = 200;
 let documentContext: PdfDocumentContext = { context: "", abbreviations: new Map() };
 let documentParagraphs: PdfPageParagraphPlan[] = [];
-
-interface PdfPageState {
-  pageNumber: number;
-  row: HTMLElement;
-  pdfWidth: number;
-  pdfHeight: number;
-  blocks: PdfTextBlock[];
-  textContent: Awaited<ReturnType<PDFPageProxy["getTextContent"]>>;
-  canvas: HTMLCanvasElement;
-  canvasShell: HTMLElement;
-  originalTextLayer: HTMLElement;
-  originalTextLayerObserver?: ResizeObserver;
-  translatedCanvas: HTMLCanvasElement;
-  translatedBaseCanvas: HTMLCanvasElement;
-  backgroundTextCanvas?: HTMLCanvasElement;
-  translatedCanvasShell: HTMLElement;
-  translationLayer: HTMLElement;
-  translationPrompt: HTMLElement;
-  translationRetryButton: HTMLButtonElement;
-  translationLayerObserver?: ResizeObserver;
-  translations?: string[];
-  translationContext?: string;
-  renderedTranslationContext?: string;
-  previewRequested?: boolean;
-  exporting?: boolean;
-  layoutEdits?: Map<string, ReturnType<typeof readTranslationBlockEdit>>;
-  translationPending?: boolean;
-  translationProgress?: PdfQueuePageStatus;
-  translationDraft?: { context: string; page: PdfQueuePage; inputs: Map<number, PdfDocumentParagraphInput> };
-  renderViewport?: ReturnType<PDFPageProxy["getViewport"]>;
-}
 
 interface PdfTranslationSession {
   controller: AbortController;
@@ -424,7 +374,10 @@ async function loadPdf(data: ArrayBuffer, name: string, autoTranslate: boolean, 
   try {
     const documentProxy = await withTimeout(task.promise, PDF_OPEN_TIMEOUT_MS, t("pdfParsing"));
     assertCurrentOpen(operation);
-    const parsedPages = await withTimeout(preparePdfPages(documentProxy, anySignal([operation.signal, parsing.signal])),
+    const parsedPages = await withTimeout(preparePdfPages(
+      documentProxy, anySignal([operation.signal, parsing.signal]),
+      count => { loadingDetail.textContent = t("parsingPageOf", count, documentProxy.numPages); }
+    ),
       Math.min(300_000, Math.max(60_000, documentProxy.numPages * 2_000)), t("pdfTextExtraction"));
     assertCurrentOpen(operation);
     const nextName = cleanFileName(name);
@@ -438,7 +391,7 @@ async function loadPdf(data: ArrayBuffer, name: string, autoTranslate: boolean, 
     const nextParagraphs = preparePdfDocumentTranslations(documentPages, nextContext.abbreviations);
     const rows = document.createDocumentFragment();
     const nextPages = parsedPages.map(({ page, blocks, textContent }, index) =>
-      createPageState(rows, page, index + 1, blocks, textContent));
+      createPageState(rows, page, index + 1, blocks, textContent, retryPage));
 
     // Commit only after the replacement can be displayed, including its text and page layout.
     const previousTask = pdfLoadingTask;
@@ -499,148 +452,14 @@ async function loadPdf(data: ArrayBuffer, name: string, autoTranslate: boolean, 
   }
 }
 
-async function preparePdfPages(documentProxy: PDFDocumentProxy, signal: AbortSignal) {
-  const optionalContent = await documentProxy.getOptionalContentConfig?.({ intent: "display" });
-  signal.throwIfAborted();
-  const parsedPages = Array<{
-    page: PDFPageProxy;
-    blocks: PdfTextBlock[];
-    textContent: Awaited<ReturnType<PDFPageProxy["getTextContent"]>>;
-  }>(documentProxy.numPages);
-  let parseCursor = 1;
-  let parsedCount = 0;
-  async function parseWorker(): Promise<void> {
-    while (parseCursor <= documentProxy.numPages) {
-      signal.throwIfAborted();
-      const pageNumber = parseCursor;
-      parseCursor += 1;
-      const page = await documentProxy.getPage(pageNumber);
-      const textContent = await page.getTextContent();
-      signal.throwIfAborted();
-      // The fallback CSS family hides the distinction between prose and math
-      // fonts. Load the real font metadata before identifying formula runs.
-      const operators = await page.getOperatorList?.();
-      signal.throwIfAborted();
-      const fonts = new Map(Object.keys(textContent.styles).flatMap((name) =>
-        page.commonObjs?.has(name) ? [[name, page.commonObjs.get(name)] as const] : []
-      ));
-      const positions = new Map<typeof textContent.items[number], PdfGlyphPosition[]>();
-      const visibleItems = filterVisiblePdfText(textContent.items, operators, OPS, optionalContent, fonts, positions);
-      const measureContext = fonts.size ? document.createElement("canvas").getContext("2d") : null;
-      const textItems = visibleItems.flatMap((item) => {
-        if (!("str" in item)) return [];
-        const fontFamily = textContent.styles[item.fontName]?.fontFamily || "Arial, sans-serif";
-        return [{
-          ...item,
-          glyphs: positions.get(item),
-          fontFamily,
-          fontName: fonts.get(item.fontName)?.name ?? item.fontName,
-          fontFace: item.fontName,
-          fontAscent: textContent.styles[item.fontName]?.ascent,
-          fontDescent: textContent.styles[item.fontName]?.descent,
-          fontWeight: /bold|black|heavy|semibold|demi|CMBX|(?:NimbusRomNo9L|TimesNewRomanPS)-Medi/iu.test(`${fonts.get(item.fontName)?.name ?? item.fontName} ${fontFamily}`)
-            ? 700
-            : 400
-        }];
-      });
-      const viewport = page.getViewport({ scale: 1 });
-      const geometry = readPdfPageGeometry(operators, OPS, viewport, optionalContent);
-      parsedPages[pageNumber - 1] = {
-        page,
-        blocks: extractTextBlocks(normalizePdfTextItems(textItems, viewport), pageNumber, measureContext ? (item, text) => {
-          measureContext.font = `${item.height || Math.abs(Number(item.transform[3])) || 10}px "${item.fontFace}"`;
-          return measureContext.measureText(text);
-        } : undefined, geometry.rules, geometry.cells, geometry.tableCells),
-        textContent: { ...textContent, items: visibleItems }
-      };
-      parsedCount += 1;
-      loadingDetail.textContent = t("parsingPageOf", parsedCount, documentProxy.numPages);
-    }
-  }
-  await Promise.all(Array.from({ length: Math.min(4, documentProxy.numPages) }, () => parseWorker()));
-  return parsedPages;
-}
-
-function createPageState(
-  rows: DocumentFragment,
-  page: PDFPageProxy,
-  pageNumber: number,
-  blocks: PdfTextBlock[],
-  textContent: Awaited<ReturnType<PDFPageProxy["getTextContent"]>>
-): PdfPageState {
-  const viewport = page.getViewport({ scale: 1 });
-  const row = document.createElement("article");
-  row.className = "page-row";
-  row.dataset.page = String(pageNumber);
-
-  const originalPanel = document.createElement("section");
-  originalPanel.className = "page-panel original-panel";
-  originalPanel.setAttribute("aria-label", t("originalPage", pageNumber));
-  const canvasShell = document.createElement("div");
-  canvasShell.className = "canvas-shell";
-  canvasShell.style.aspectRatio = `${viewport.width} / ${viewport.height}`;
-  const canvas = document.createElement("canvas");
-  canvas.setAttribute("aria-label", t("pdfPage", pageNumber));
-  const originalTextLayer = document.createElement("div");
-  originalTextLayer.className = "textLayer original-text-layer";
-  originalTextLayer.setAttribute("aria-label", t("originalTextLayerForPage", pageNumber));
-  canvasShell.append(canvas, originalTextLayer);
-  originalPanel.append(canvasShell);
-
-  const translatedPanel = document.createElement("section");
-  translatedPanel.className = "page-panel translated-panel";
-  translatedPanel.setAttribute("aria-label", t("translatedPage", pageNumber));
-  const translatedCanvasShell = document.createElement("div");
-  translatedCanvasShell.className = "canvas-shell translation-canvas-shell is-pending";
-  translatedCanvasShell.style.aspectRatio = `${viewport.width} / ${viewport.height}`;
-  const translatedCanvas = document.createElement("canvas");
-  translatedCanvas.setAttribute("aria-label", t("pdfTranslationPage", pageNumber));
-  const translatedBaseCanvas = document.createElement("canvas");
-  const translationLayer = document.createElement("div");
-  translationLayer.className = "translation-text-layer";
-  translationLayer.setAttribute("aria-label", t("editableTranslationForPage", pageNumber));
-  const translationViewport = document.createElement("div");
-  translationViewport.className = "translation-layer-viewport";
-  translationViewport.append(translationLayer);
-  const prompt = document.createElement("p");
-  prompt.className = "translation-prompt";
-  prompt.textContent = blocks.length ? t("thisPageHasNotBeenTranslatedStartTranslation") : t("noTranslatableTextFoundOnThisPage");
-  const retryButton = document.createElement("button");
-  retryButton.className = "translation-retry";
-  retryButton.textContent = t("retryUnfinishedParagraphs");
-  retryButton.setAttribute("aria-label", t("retryUnfinishedParagraphsOnPage", pageNumber));
-  retryButton.hidden = true;
-  retryButton.addEventListener("click", () => {
-    const session = translationSession;
-    if (!session || session.pauseError) return;
-    window.clearTimeout(translationScrollTimer);
-    session.scrolling = false;
-    session.readingPage = pageNumber;
-    refreshTranslationRange(session);
-    session.queue.retryPage(pageNumber);
-  });
-  translatedCanvasShell.append(translatedCanvas, translationViewport, prompt, retryButton);
-  translatedPanel.append(translatedCanvasShell);
-
-  row.append(originalPanel, translatedPanel);
-  rows.append(row);
-  return {
-    pageNumber,
-    row,
-    pdfWidth: viewport.width,
-    pdfHeight: viewport.height,
-    blocks,
-    textContent,
-    canvas,
-    canvasShell,
-    originalTextLayer,
-    translatedCanvas,
-    translatedBaseCanvas,
-    translatedCanvasShell,
-    translationLayer,
-    translationPrompt: prompt,
-    translationRetryButton: retryButton
-  };
+function retryPage(pageNumber: number): void {
+  const session = translationSession;
+  if (!session || session.pauseError) return;
+  window.clearTimeout(translationScrollTimer);
+  session.scrolling = false;
+  session.readingPage = pageNumber;
+  refreshTranslationRange(session);
+  session.queue.retryPage(pageNumber);
 }
 
 function setupRenderObserver(): void {
@@ -694,6 +513,7 @@ async function renderPdfPageOnce(pageState: PdfPageState, documentProxy: PDFDocu
   pageState.canvas.getContext("2d", { alpha: true });
   await page.render({ canvas: pageState.canvas, viewport }).promise;
   if (pdfDocument !== documentProxy) return;
+  selectionTools?.close(pageState.originalTextLayer);
   await renderOriginalTextLayer(pageState, cssViewport);
   if (pdfDocument !== documentProxy) { pageState.originalTextLayerObserver?.disconnect(); return; }
   await renderPageWithoutText(page, pageState.translatedBaseCanvas, viewport);
@@ -708,306 +528,14 @@ async function renderPdfPageOnce(pageState: PdfPageState, documentProxy: PDFDocu
   if (pageState.previewRequested) pdfFind.layersChanged();
 }
 
-async function renderOriginalTextLayer(
-  pageState: PdfPageState,
-  viewport: ReturnType<PDFPageProxy["getViewport"]>
-): Promise<void> {
-  const layer = pageState.originalTextLayer;
-  selectionTools?.close(layer);
-  layer.replaceChildren();
-  layer.style.setProperty("--total-scale-factor", String(viewport.scale));
-  layer.style.setProperty("--scale-round-x", "1px");
-  layer.style.setProperty("--scale-round-y", "1px");
-  const textLayer = new TextLayer({
-    textContentSource: pageState.textContent,
-    container: layer,
-    viewport
-  });
-  await textLayer.render();
-  syncOriginalTextLayer(pageState, viewport.width);
-  if (!pageState.originalTextLayerObserver) {
-    pageState.originalTextLayerObserver = new ResizeObserver(() => {
-      syncOriginalTextLayer(pageState, viewport.width);
-    });
-    pageState.originalTextLayerObserver.observe(pageState.canvasShell);
-  }
-}
-
-function syncOriginalTextLayer(pageState: PdfPageState, internalWidth: number): void {
-  if (!internalWidth) return;
-  const displayedWidth = pageState.canvasShell.clientWidth || internalWidth;
-  pageState.originalTextLayer.style.transform = `scale(${displayedWidth / internalWidth})`;
-}
-
 function renderTranslatedPdfPage(pageState: PdfPageState): void {
-  const renderViewport = pageState.renderViewport;
-  const translations = pageState.translations ?? pageState.translationDraft?.page.values;
-  if (!renderViewport || !translations) return;
-  const scale = renderViewport.width / pageState.pdfWidth;
-  const viewport = {
-    scale,
-    convertToViewportPoint: (x: number, y: number): number[] => [x * scale, (pageState.pdfHeight - y) * scale]
-  };
-
-  const target = pageState.translatedCanvas;
-  target.width = pageState.canvas.width;
-  target.height = pageState.canvas.height;
-  target.style.width = pageState.canvas.style.width;
-  target.style.height = pageState.canvas.style.height;
-  const context = target.getContext("2d", { alpha: false });
-  if (!context) return;
-  context.drawImage(pageState.translatedBaseCanvas, 0, 0);
-  if (pageState.backgroundTextCanvas) context.drawImage(pageState.backgroundTextCanvas, 0, 0);
-
-  const originalContext = pageState.canvas.getContext("2d", { alpha: false });
-  // PDF.js already measures the browser's enforced minimum font size. Use
-  // enlarged text coordinates and an inverse layer transform, as its original
-  // text layer does, so small PDF text remains editable at its intended size.
-  // Firefox's CJK fallback fonts quantize tiny glyph metrics even when its
-  // Latin minimum-font probe reports 1px. Keep fractional PDF text in a larger
-  // coordinate space, then scale the whole layer back to the page geometry.
-  const coordinateScale = Math.max(4, Number.parseFloat(pageState.originalTextLayer.style.getPropertyValue("--min-font-size")) || 1);
-  pageState.translationLayer.dataset.coordinateScale = String(coordinateScale);
-  pageState.translatedCanvasShell.className = "canvas-shell translation-canvas-shell is-rendered";
-  syncTranslationLayer(pageState);
-
-  const layouts = pageState.blocks.map((block) => ({
-    block,
-    cellRect: block.tableCell ? { x: block.tableCell.x * scale,
-      y: (pageState.pdfHeight - block.tableCell.y - block.tableCell.height) * scale,
-      width: block.tableCell.width * scale, height: block.tableCell.height * scale } : undefined,
-    lineRects: block.backgroundText ? [] : [
-      ...block.lines.map((line) => getViewportLineRect(line, viewport)),
-      ...(block.formulas ?? []).map((formula) => getFormulaViewportRect(formula, viewport))
-    ]
-  }));
-  const rectangleGroups = layouts.map((layout) => layout.lineRects);
-  const backgrounds = layouts.map((layout) => layout.lineRects.map((rectangle) =>
-    originalContext ? sampleBackgroundColor(originalContext, rectangle, layout.cellRect) : [255, 255, 255] as RgbColor
-  ));
-  const colors = layouts.map((layout, index) => originalContext
-    ? sampleTextColor(originalContext, layout.lineRects, backgrounds[index])
-    : "#202826"
-  );
-  const titleBackgrounds: Array<{ x: number; y: number; width: number; height: number; color: RgbColor }> = [];
-  // Fraction bars and some symbol outlines are vector paths, so suppressing
-  // fillText alone leaves them behind at the formula's old inline position.
-  for (const { block, cellRect } of layouts) for (const formula of block.formulas ?? []) {
-    const rect = getFormulaViewportRect(formula, viewport);
-    context.fillStyle = toCssRgb(originalContext ? sampleBackgroundColor(originalContext, rect, cellRect) : [255, 255, 255]);
-    context.fillRect(rect.x, rect.y, rect.width, rect.height);
-  }
-  const translationContext = pageState.translationDraft?.context ?? pageState.translationContext;
-  if (pageState.renderedTranslationContext !== translationContext) pageState.layoutEdits = undefined;
-  const previousBlocks = new Map(pageState.renderedTranslationContext === translationContext
-    ? [...pageState.translationLayer.querySelectorAll<HTMLElement>(".translation-block")].map(block => [block.dataset.blockId!, block] as const) : []);
-  pageState.renderedTranslationContext = translationContext;
-  for (const child of [...pageState.translationLayer.children]) {
-    if (!previousBlocks.has((child as HTMLElement).dataset.blockId ?? "")) child.remove();
-  }
-  layouts.forEach((layout, index) => {
-    if (!layout.block.translatable || translations[index] === undefined) {
-      // Copy original glyphs, including scripts and equation numbers. Replacing
-      // them with ordinary canvas text would lose the PDF's math typography.
-      // Italic references can paint beyond the extracted horizontal advance.
-      const glyphPadding = layout.block.role === "reference" ? layout.block.fontSize * viewport.scale * 0.15 : 0;
-      for (const rect of layout.lineRects) {
-        const x = Math.max(0, Math.floor(rect.x - glyphPadding));
-        const y = Math.max(0, Math.floor(rect.y));
-        const width = Math.min(target.width - x, Math.ceil(rect.x + rect.width + glyphPadding) - x);
-        const height = Math.min(target.height - y, Math.ceil(rect.y + rect.height) - y);
-        if (width > 0 && height > 0) context.drawImage(pageState.canvas, x, y, width, height, x, y, width, height);
-      }
-      return;
-    }
-    const text = translations[index] ?? layout.block.text;
-    const previousBlock = previousBlocks.get(layout.block.id);
-    const reuseBlock = previousBlock?.dataset.translationValue === text;
-    if (reuseBlock && layout.block.tocPart !== "title") return;
-    const edit = pageState.layoutEdits?.get(layout.block.id);
-    const { cellRect } = layout;
-    const blockLayout = getTranslatedBlockLayout(
-      context,
-      !text.trim() && edit ? layout.block.text : text,
-      layout.block,
-      layout.lineRects,
-      viewport.scale,
-      findAvailableHorizontalRight(layout.block.tocPart === "title"
-        ? rectangleGroups.map((rects, position) => layouts[position].block.tocPart === "leader" ? [] : rects)
-        : rectangleGroups, index, target.width),
-      target.width,
-      findAvailableHorizontalLeft(rectangleGroups, index),
-      cellRect
-    );
-    if (!reuseBlock) previousBlock?.remove();
-    if (!blockLayout) return;
-    if (layout.block.tocPart === "title") {
-      // A longer translated title can use the beginning of the dotted run.
-      // Clear that part after copying preserved glyphs, keeping the locator
-      // at its original right edge and preventing dots behind the title.
-      titleBackgrounds.push({ x: blockLayout.left, y: blockLayout.top, width: blockLayout.width,
-        height: blockLayout.height, color: backgrounds[index][0] ?? [255, 255, 255] });
-    }
-    if (reuseBlock) return;
-    const editableBlock = createEditableTranslationBlock(pageState.translationLayer, {
-      id: layout.block.id,
-      text,
-      color: colors[index],
-      fontFamily: blockLayout.fontFamily,
-      fontSize: blockLayout.fontSize * coordinateScale,
-      fontWeight: layout.block.fontWeight,
-      lineHeight: blockLayout.lineHeight * coordinateScale,
-      textAlign: blockLayout.textAlign,
-      hangingIndent: blockLayout.hangingIndent * coordinateScale,
-      fontSizeStep: viewport.scale * coordinateScale,
-      maximumAutoHeight: (Math.min(findAvailableVerticalBottom(rectangleGroups, index, target.height),
-        cellRect ? cellRect.y + cellRect.height - scale * 0.75 : Infinity) - blockLayout.top) * coordinateScale,
-      formulaImages: createFormulaImages(layout.block.formulas ?? [], pageState.canvas, viewport),
-      left: blockLayout.left * coordinateScale,
-      top: blockLayout.top * coordinateScale,
-      width: blockLayout.width * coordinateScale,
-      height: blockLayout.height * coordinateScale,
-      onTextChange: (value) => {
-        translations[index] = value;
-        editableBlock.dataset.translationValue = value;
-        pdfFind.translationChanged(pageState);
-        updateDownloadButtonState();
-      },
-      onDelete: () => {
-        translations[index] = "";
-        pageState.layoutEdits?.delete(layout.block.id);
-        pdfFind.translationChanged(pageState);
-        updateDownloadButtonState();
-      }
-    });
-    editableBlock.dataset.translationValue = text;
-    const nextBlock = [...pageState.translationLayer.children].find(child =>
-      layouts.findIndex(entry => entry.block.id === (child as HTMLElement).dataset.blockId) > index);
-    pageState.translationLayer.insertBefore(editableBlock, nextBlock ?? null);
-    if (edit) restoreTranslationBlockEdit(editableBlock, edit, scale * coordinateScale);
-    else fitTranslationBlock(editableBlock);
+  const rendered = paintTranslatedPage(pageState, () => {
+    pdfFind.translationChanged(pageState);
+    updateDownloadButtonState();
   });
-  for (const rect of titleBackgrounds) {
-    context.fillStyle = toCssRgb(rect.color);
-    context.fillRect(rect.x, rect.y, rect.width, rect.height);
-  }
-  validateTranslationLayout(pageState.translationLayer, true);
-  syncTranslationLayer(pageState);
-  if (!pageState.translationLayerObserver) {
-    pageState.translationLayerObserver = new ResizeObserver(() => syncTranslationLayer(pageState));
-    pageState.translationLayerObserver.observe(pageState.translatedCanvasShell);
-  }
-
-  pageState.translationPrompt.hidden = true;
-  pageState.translatedCanvasShell.className = "canvas-shell translation-canvas-shell is-rendered";
+  if (!rendered) return;
   if (!pageState.translations) updatePartialPageStatus(pageState);
   if (pageState.previewRequested) pdfFind.layersChanged();
-}
-
-function getViewportLineRect(
-  line: PdfTextBlock["lines"][number],
-  viewport: Pick<ReturnType<PDFPageProxy["getViewport"]>, "convertToViewportPoint">
-): { x: number; y: number; width: number; height: number } {
-  const start = viewport.convertToViewportPoint(
-    line.sourceBounds?.x ?? line.x,
-    line.sourceBounds?.y ?? line.baselineY - line.height * 0.24
-  );
-  const end = viewport.convertToViewportPoint(
-    line.sourceBounds ? line.sourceBounds.x + line.sourceBounds.width : line.x + line.width,
-    line.sourceBounds ? line.sourceBounds.y + line.sourceBounds.height : line.baselineY + line.height * 0.9
-  );
-  const rectangle = [start[0], start[1], end[0], end[1]];
-  const left = Math.min(rectangle[0], rectangle[2]);
-  const top = Math.min(rectangle[1], rectangle[3]);
-  return {
-    x: left,
-    y: top,
-    width: Math.max(2, Math.abs(rectangle[2] - rectangle[0])),
-    height: Math.max(2, Math.abs(rectangle[3] - rectangle[1]))
-  };
-}
-
-function sampleTextColor(
-  context: CanvasRenderingContext2D,
-  rectangles: Array<{ x: number; y: number; width: number; height: number }>,
-  backgrounds: RgbColor[]
-): string {
-  const samples: ForegroundColorSample[] = [];
-  rectangles.forEach((rectangle, rectangleIndex) => {
-    const x = Math.max(0, Math.floor(rectangle.x));
-    const y = Math.max(0, Math.floor(rectangle.y));
-    const width = Math.min(context.canvas.width - x, Math.max(1, Math.ceil(rectangle.width)));
-    const height = Math.min(context.canvas.height - y, Math.max(1, Math.ceil(rectangle.height)));
-    if (width <= 0 || height <= 0) return;
-    const pixels = context.getImageData(x, y, width, height).data;
-    const stride = Math.max(4, Math.floor((width * height) / 500) * 4);
-    const background = backgrounds[rectangleIndex] ?? [255, 255, 255];
-    for (let index = 0; index < pixels.length; index += stride) {
-      const r = pixels[index];
-      const g = pixels[index + 1];
-      const b = pixels[index + 2];
-      const alpha = pixels[index + 3];
-      if (alpha < 100) continue;
-      samples.push({ color: [r, g, b], background });
-    }
-  });
-  const foreground = estimateForegroundColor(samples);
-  return foreground ? toCssRgb(foreground) : "#202826";
-}
-
-function sampleBackgroundColor(
-  context: CanvasRenderingContext2D,
-  rectangle: { x: number; y: number; width: number; height: number },
-  cell?: { x: number; y: number; width: number; height: number }
-): RgbColor {
-  // Keep the sample off the grid lines and out of a differently shaded row.
-  const left = Math.max(0, Math.floor(rectangle.x - 3), cell ? Math.ceil(cell.x + 1) : 0);
-  const top = Math.max(0, Math.floor(rectangle.y - 3), cell ? Math.ceil(cell.y + 1) : 0);
-  const right = Math.min(context.canvas.width - 1, Math.ceil(rectangle.x + rectangle.width + 3),
-    cell ? Math.floor(cell.x + cell.width - 1) : Infinity);
-  const bottom = Math.min(context.canvas.height - 1, Math.ceil(rectangle.y + rectangle.height + 3),
-    cell ? Math.floor(cell.y + cell.height - 1) : Infinity);
-  if (right < left || bottom < top) return [255, 255, 255];
-  const counts = new Map<string, { color: RgbColor; count: number }>();
-  const regionWidth = Math.max(1, right - left + 1);
-  const regionHeight = Math.max(1, bottom - top + 1);
-  const pixels = context.getImageData(left, top, regionWidth, regionHeight).data;
-  const sample = (x: number, y: number): void => {
-    const index = ((y - top) * regionWidth + (x - left)) * 4;
-    if (pixels[index + 3] < 100) return;
-    const color: RgbColor = [pixels[index], pixels[index + 1], pixels[index + 2]];
-    const key = color.map((channel) => Math.round(channel / 16)).join("-");
-    const entry = counts.get(key);
-    if (entry) entry.count += 1;
-    else counts.set(key, { color, count: 1 });
-  };
-  const horizontalStep = Math.max(1, Math.floor((right - left) / 24));
-  const verticalStep = Math.max(1, Math.floor((bottom - top) / 12));
-  for (let x = left; x <= right; x += horizontalStep) {
-    sample(x, top);
-    sample(x, bottom);
-  }
-  for (let y = top; y <= bottom; y += verticalStep) {
-    sample(left, y);
-    sample(right, y);
-  }
-  const best = [...counts.values()].sort((a, b) => b.count - a.count)[0];
-  return best?.color ?? [255, 255, 255];
-}
-
-function syncTranslationLayer(pageState: PdfPageState): void {
-  const coordinateScale = Number(pageState.translationLayer.dataset.coordinateScale) || 1;
-  const internalWidth = pageState.translatedCanvas.width * coordinateScale;
-  const internalHeight = pageState.translatedCanvas.height * coordinateScale;
-  if (!internalWidth || !internalHeight) return;
-  const displayedWidth = pageState.translatedCanvasShell.clientWidth
-    || Number.parseFloat(pageState.translatedCanvas.style.width)
-    || internalWidth;
-  pageState.translationLayer.style.width = `${internalWidth}px`;
-  pageState.translationLayer.style.height = `${internalHeight}px`;
-  const layerScale = displayedWidth / internalWidth;
-  pageState.translationLayer.style.transform = `scale(${layerScale})`;
-  pageState.translationLayer.style.setProperty("--translation-ui-scale", String(1 / layerScale));
 }
 
 function getReadingPageNumber(): number {
@@ -1211,6 +739,7 @@ function refreshTranslationRange(session: PdfTranslationSession): void {
 }
 
 let scheduledTranslationProgress: PdfTranslationSession | undefined;
+
 function scheduleTranslationProgress(session: PdfTranslationSession): void {
   if (scheduledTranslationProgress === session) return;
   scheduledTranslationProgress = session;
@@ -1526,24 +1055,6 @@ function updateDoubaoControls(): void {
   }
 }
 
-function renderLanguageOptions(
-  select: HTMLSelectElement,
-  value: string,
-  languages: ReadonlyArray<{ code: string; label: string }>
-): void {
-  select.replaceChildren();
-  const options = languages.some((entry) => entry.code === value)
-    ? languages
-    : [{ code: value, label: value }, ...languages];
-  for (const language of options) {
-    const option = document.createElement("option");
-    option.value = language.code;
-    option.textContent = language.label;
-    select.append(option);
-  }
-  select.value = value;
-}
-
 function showLoading(title: string, detail: string): void {
   loadingTitle.textContent = title;
   loadingDetail.textContent = detail;
@@ -1612,10 +1123,4 @@ async function withTimeout<T>(promise: Promise<T>, timeoutMs: number, label: str
   } finally {
     if (timer !== undefined) window.clearTimeout(timer);
   }
-}
-
-function query<T extends Element>(selector: string): T {
-  const element = document.querySelector<T>(selector);
-  if (!element) throw new Error(`Missing element: ${selector}`);
-  return element;
 }

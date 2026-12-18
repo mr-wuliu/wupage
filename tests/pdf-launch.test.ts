@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { getExtensionDetailsUrl, getPdfLaunchOptions, isLikelyPdfUrl, openPdfWorkspaceInNewTab } from "../src/pdf/launch";
+import { getExtensionDetailsUrl, getPdfLaunchOptions, isLikelyPdfUrl, openPdfWorkspaceInNewTab } from "../src/shared/pdf-launch";
 
 describe("PDF launch options", () => {
   it.each([

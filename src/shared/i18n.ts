@@ -1,5 +1,6 @@
 import type messages from "../../public/_locales/en/messages.json";
 import { isContextInvalidatedError } from "./extension-context";
+import { escapeHtml } from "./html";
 
 export type MessageKey = keyof typeof messages;
 export type InterfaceLanguage = "browser" | "zh-CN" | "en";
@@ -149,8 +150,7 @@ export function resolveBridgeMessage(value: string): string {
 }
 
 export function htmlMessage(key: MessageKey, ...values: unknown[]): string {
-  return t(key, ...values).replaceAll("&", "&amp;").replaceAll("<", "&lt;")
-    .replaceAll(">", "&gt;").replaceAll('"', "&quot;").replaceAll("'", "&#39;");
+  return escapeHtml(t(key, ...values));
 }
 
 /** Applies only to marked, extension-owned static markup, before controls are populated. */
