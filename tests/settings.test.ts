@@ -194,6 +194,25 @@ describe("normalizeSettings", () => {
     });
   });
 
+  it.each([
+    ["gpt-4o-mini", "https://api.openai.com/v1", "gpt-6-luna"],
+    ["gpt-4o-mini", " https://api.openai.com/v1/ ", "gpt-6-luna"],
+    ["gpt-4o-mini", "http://127.0.0.1:11434/v1", "gpt-4o-mini"],
+    ["gpt-4.1-mini", "https://api.openai.com/v1", "gpt-4.1-mini"]
+  ])("normalizes saved OpenAI Compatible model %s at %s to %s", (model, baseURL, expectedModel) => {
+    const saved = normalizeSettings(undefined).providers.find((provider) => provider.type === "openai-compatible")!;
+    const settings = normalizeSettings({
+      activeProviderId: saved.id,
+      providers: [{ ...saved, model, apiKey: "saved-key", baseURL }]
+    });
+
+    expect(settings.providers.find((provider) => provider.id === saved.id)).toMatchObject({
+      model: expectedModel,
+      apiKey: "saved-key",
+      baseURL
+    });
+  });
+
   it("preserves custom providers and falls back when the active provider is disabled", () => {
     const settings = normalizeSettings({
       activeProviderId: "openai-compatible",

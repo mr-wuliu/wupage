@@ -11,7 +11,7 @@ const ZHIPU_MODEL_OPTIONS = [
   "glm-4.7-flash",
   "glm-4-flashx-250414"
 ];
-const LLM_MODEL_OPTIONS = ["gpt-4o-mini", ...ZHIPU_MODEL_OPTIONS];
+const LLM_MODEL_OPTIONS = ["gpt-6-luna", ...ZHIPU_MODEL_OPTIONS];
 const DEEPSEEK_MODEL_OPTIONS = [
   "deepseek-flash",
   "deepseek-v4-pro"
@@ -69,7 +69,7 @@ export function createCustomProvider(name: string, kind: string, llmFormat: stri
     baseURL: "https://api.openai.com/v1",
     ollamaCompatibility: true,
     apiKey: "",
-    model: "gpt-4o-mini",
+    model: "gpt-6-luna",
     systemPrompt: DEFAULT_LLM_PROMPT
   };
 }

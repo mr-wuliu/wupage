@@ -214,6 +214,11 @@ function normalizeProvider(
     && (provider.model === "deepseek-v4-flash" || provider.model === "deepseek-v4-flash-vision-exp")) {
     provider = { ...provider, model: "deepseek-flash" };
   }
+  // OpenAI shuts gpt-4o-mini down on 14 Jan 2027 and lists gpt-6-luna as its replacement.
+  if (provider.type === "openai-compatible" && provider.model === "gpt-4o-mini"
+    && /^https:\/\/api\.openai\.com(?:\/|$)/i.test(provider.baseURL.trim())) {
+    provider = { ...provider, model: "gpt-6-luna" };
+  }
   if (provider.type === "openai-compatible") {
     provider = {
       ...provider,

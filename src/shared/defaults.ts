@@ -132,7 +132,7 @@ export const DEFAULT_SETTINGS: ExtensionSettings = {
       baseURL: "https://api.openai.com/v1",
       ollamaCompatibility: true,
       apiKey: "",
-      model: "gpt-4o-mini",
+      model: "gpt-6-luna",
       systemPrompt: DEFAULT_LLM_PROMPT
     },
     {

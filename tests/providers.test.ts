@@ -550,16 +550,21 @@ describe("temperature fallback", () => {
   const ok = () => new Response(JSON.stringify({ choices: [{ message: { content: '["你好"]' } }] }));
 
   it("retries once without temperature when the service rejects it", async () => {
+    // The OpenAI Chat Completions response for gpt-6-luna at its default reasoning effort.
+    const rejected = { error: {
+      message: "Unsupported value: 'temperature' does not support 0 with this model. Only the default (1) value is supported.",
+      type: "invalid_request_error", param: "temperature", code: "unsupported_value"
+    } };
     const fetchMock = vi.fn()
-      .mockResolvedValueOnce(new Response(JSON.stringify({ error: { message: "Unsupported value: 'temperature' does not support 0" } }), { status: 400 }))
+      .mockResolvedValueOnce(new Response(JSON.stringify(rejected), { status: 400 }))
       .mockResolvedValueOnce(ok());
     vi.stubGlobal("fetch", fetchMock);
-    await expect(createProvider(openai).translateBatch(request)).resolves.toEqual(["你好"]);
+    await expect(createProvider({ ...openai, model: "gpt-6-luna" }).translateBatch(request)).resolves.toEqual(["你好"]);
     expect(fetchMock).toHaveBeenCalledTimes(2);
     expect(JSON.parse(String((fetchMock.mock.calls[0][1] as RequestInit).body))).toHaveProperty("temperature", 0);
     const retry = JSON.parse(String((fetchMock.mock.calls[1][1] as RequestInit).body));
     expect(retry).not.toHaveProperty("temperature");
-    expect(retry).toMatchObject({ model: "gpt-5" });
+    expect(retry).toMatchObject({ model: "gpt-6-luna" });
   });
 
   it("does not retry a 400 that is unrelated to temperature", async () => {
