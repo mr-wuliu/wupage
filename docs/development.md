@@ -58,7 +58,7 @@ flowchart LR
 | 网页译文 | `content/dom.ts` 维护原文、译文与段落的绑定，负责失效检查和恢复。`translation-placement.ts` 决定插入位置，`translation-appearance.ts` 管理配色与换行，`translation-placeholders.ts` 管理等待占位。 |
 | 悬浮球 | `content/floating.ts` 管理交互和状态。`floating-menu.ts` 创建菜单，`floating-position.ts` 管理定位与吸附，`debug-panel.ts` 独立处理调试面板。 |
 | 服务设置 | `options/provider-fields.ts` 根据服务配置生成表单，`provider-draft.ts` 读取表单草稿并创建自定义服务。保存、切换和测试由 `options/index.ts` 协调。 |
-| PDF 阅读器 | `pdf/page-extraction.ts` 解析页面并报告进度，`page-view.ts` 创建页面与原文层，`translation-layer.ts` 绘制译文并通知编辑变化。文档切换、翻译会话和下载由 `pdf/index.ts` 协调。 |
+| PDF 阅读器 | `pdf/page-extraction.ts` 解析页面，`page-view.ts` 创建页面与原文层，`scheduling.ts` 调度预览，`translation-layer.ts` 绘制译文，`text-fit.ts` 测量字号与溢出，`editor.ts` 处理编辑。文档切换、翻译会话和下载由 `pdf/index.ts` 协调。 |
 
 `tests/module-boundaries.test.ts` 检查静态运行时依赖，防止共享层依赖具体功能、前端直接引用后台实现、业务模块导入应用入口，以及模块循环初始化。Vitest 只扫描 `tests/`，单元测试不会触发扩展资源打包。浏览器验证前需单独构建。
 
@@ -77,6 +77,12 @@ flowchart LR
 PDF 的参考文献边界由 `src/pdf/document.ts` 按标题所属栏及上下位置识别，居中的附录标题也会结束该栏的文献保护。`src/pdf/paragraph-flow.ts` 在请求层连接相邻栏及相邻页之间的连续段落，原有物理区域仍用于排版、编辑和导出。跨页连接从前页最后一栏的正文末尾到后页第一栏的正文开头，排除页眉、页脚、图注和新章节边界，并修复断词连字符；模糊边界保留独立请求，另提供有界的相邻页原文上下文。合并时为各区域的公式、引用及格式标记重新分配独立编号；返回后先校验完整结构，再一次性恢复到各区域，避免残缺结果覆盖页面。
 
 跨页段落由起始页拥有一个共享请求，后续页登记依赖。`src/pdf/translation-queue.ts` 根据请求涉及的任一页判断阅读优先级、取消和重试；注册依赖页不扩大普通段落的翻译范围，翻页及导出复用已完成结果。独立标题、表格、参考文献及归属不明的区域不参与合并。修改此逻辑时运行 `tests/pdf-document.test.ts`、`tests/pdf-paragraph-flow.test.ts`、`tests/pdf-translation-queue.test.ts`、`tests/pdf-opening.test.ts` 和 `tests/pdf-download.test.ts`，再用真实多栏文档检查预览与导出。
+
+PDF 预览优先绘制离阅读位置最近的一页。快速滚动时暂缓启动和拆除预览，已发出的请求可继续写入草稿。停稳后只排版最新结果，折返时复用仍在范围内的页面。离开预览范围的绘制任务在 PDF.js 下次让出执行权时取消。导出直接请求所需页面和最新译文。离屏时释放译文画布和编辑节点。`src/pdf/raster-cache.ts` 仅保留已完成的复杂页原文画布和无文字底图，复用时无需复制像素。离屏缓存按最近使用顺序淘汰，按 RGBA 像素估算每个文档最多保留 40 MiB。切换文档时清空，缩放比例或像素尺寸变化时重新绘制。
+
+PDF.js 会为单词、空格和字形分别创建定位节点。密集页在 `src/pdf/page-view.ts` 中保留精确定位层供划词和查找使用，辅助功能树只暴露一份按原始顺序和换行拼接的文本。阅读文本与查找共用 `originalReadingText`，读屏内容保留原始字符，不做查找用的大小写、连字和连字符归一化。修改时运行 `tests/pdf-page-view.test.ts`、`tests/pdf-selection.test.ts` 和 `tests/pdf-search.test.ts`。在专用 Edge 环境中启用完整辅助功能，检查密集页原文在辅助功能树中只出现一次，验证鼠标拖选、查找高亮、翻译中连续滚动和折返。记录浏览器主进程响应时间及页面长任务，主进程出现阻塞时停止输入。
+
+译文层按页面缩放比例复用取色结果。多行取色共用一次画布读取，临时像素超过 16 MiB 时按区域读取。完整译文在相同尺寸下重新显示时可以复用初次字号适配结果，手动编辑优先，每次挂载仍检查碰撞和溢出。修改测量逻辑时保留同一轮候选字号的批量写入和读取，避免逐段触发布局。相关回归测试见 `tests/pdf-scheduling.test.ts`、`tests/pdf-rendering.test.ts`、`tests/pdf-raster-cache.test.ts`、`tests/pdf-editor.test.ts` 和 `tests/pdf-translation-layer.test.ts`。
 
 文本翻译先经过后台的缓存与批次调度，再进入服务适配层；返回值通过格式与受保护内容校验后交还调用方。网页 DOM 操作留在内容脚本，服务协议处理留在后台，公共配置和类型放入共享层。
 

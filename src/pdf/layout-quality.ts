@@ -1,5 +1,5 @@
 import { t } from "../shared/i18n";
-import { fitTranslationBlock, refreshTranslationBlockOverflow } from "./editor";
+import { fitTranslationBlock, refreshTranslationBlockOverflow, refreshTranslationOverflows } from "./text-fit";
 
 interface TextRegion { block: HTMLElement; bounds: DOMRect; rects: DOMRect[] }
 
@@ -50,11 +50,9 @@ export function validateTranslationLayout(layer: HTMLElement, repair = false): {
     }
     if (!changed) break;
   }
-  const collisions: string[][] = [], unsafe = new Set<HTMLElement>();
-  for (const block of blocks) {
-    delete block.dataset.layoutCollision;
-    if (refreshTranslationBlockOverflow(block)) unsafe.add(block);
-  }
+  const collisions: string[][] = [];
+  for (const block of blocks) delete block.dataset.layoutCollision;
+  const unsafe = refreshTranslationOverflows(blocks);
   for (let a = 0; a < regions.length; a++) for (let b = a + 1; b < regions.length; b++) if (overlaps(regions[a], regions[b])) {
     const pair = [regions[a].block, regions[b].block];
     collisions.push(pair.map(block => block.dataset.blockId!));

@@ -7,6 +7,16 @@ interface RenderOperatorList {
   argsArray?: unknown[][];
 }
 
+// PDF.js yields between chunks of a large display list. Stop at that
+// boundary if the user has already scrolled past the page.
+export async function finishPdfRender(task: ReturnType<PDFPageProxy["render"]>, needed?: () => boolean): Promise<void> {
+  if (needed) task.onContinue = (resume: () => void) => {
+    if (needed()) resume();
+    else task.cancel();
+  };
+  await task.promise;
+}
+
 type Matrix = number[];
 const identity = (): Matrix => [1, 0, 0, 1, 0, 0];
 function multiply(a: Matrix, b: Matrix): Matrix {
@@ -50,7 +60,8 @@ export function rotatedTextFilter(viewport: ArrayLike<number>): (operation: numb
 }
 
 export async function renderRotatedPdfText(
-  page: PDFPageProxy, canvas: HTMLCanvasElement, viewport: ReturnType<PDFPageProxy["getViewport"]>
+  page: PDFPageProxy, canvas: HTMLCanvasElement, viewport: ReturnType<PDFPageProxy["getViewport"]>,
+  needed?: () => boolean
 ): Promise<void> {
   canvas.width = Math.floor(viewport.width); canvas.height = Math.floor(viewport.height);
   const context = canvas.getContext("2d");
@@ -64,13 +75,14 @@ export async function renderRotatedPdfText(
       return filter(operators.fnArray[index], operators.argsArray?.[index] ?? []);
     }
   });
-  await task.promise;
+  await finishPdfRender(task, needed);
 }
 
 export async function renderPageWithoutText(
   page: PDFPageProxy,
   canvas: HTMLCanvasElement,
-  viewport: ReturnType<PDFPageProxy["getViewport"]>
+  viewport: ReturnType<PDFPageProxy["getViewport"]>,
+  needed?: () => boolean
 ): Promise<void> {
   canvas.width = Math.floor(viewport.width);
   canvas.height = Math.floor(viewport.height);
@@ -94,5 +106,5 @@ export async function renderPageWithoutText(
       return !textOperators.has(operators[index]);
     }
   });
-  await task.promise;
+  await finishPdfRender(task, needed);
 }

@@ -632,6 +632,9 @@ button:disabled {
   place-items: center;
   background: linear-gradient(110deg, #d7dbd8 20%, #e4e7e5 38%, #d7dbd8 56%);
   background-size: 220% 100%;
+}
+
+.canvas-shell.is-previewing:not(.is-rendered) {
   animation: paper-loading 1.5s linear infinite;
 }
 
@@ -644,6 +647,16 @@ button:disabled {
   width: 100% !important;
   height: auto !important;
   display: block;
+}
+
+.original-readable-text {
+  position: absolute;
+  inset: 0;
+  clip-path: inset(50%);
+  white-space: pre-wrap;
+  overflow: clip;
+  user-select: none;
+  pointer-events: none;
 }
 
 .original-text-layer {

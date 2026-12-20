@@ -12,6 +12,7 @@ export async function preparePdfPages(
   signal.throwIfAborted();
   const parsedPages = Array<{
     page: PDFPageProxy;
+    operatorCount: number;
     blocks: PdfTextBlock[];
     textContent: Awaited<ReturnType<PDFPageProxy["getTextContent"]>>;
   }>(documentProxy.numPages);
@@ -55,6 +56,7 @@ export async function preparePdfPages(
       const geometry = readPdfPageGeometry(operators, OPS, viewport, optionalContent);
       parsedPages[pageNumber - 1] = {
         page,
+        operatorCount: operators?.fnArray.length ?? 0,
         blocks: extractTextBlocks(normalizePdfTextItems(textItems, viewport), pageNumber, measureContext ? (item, text) => {
           measureContext.font = `${item.height || Math.abs(Number(item.transform[3])) || 10}px "${item.fontFace}"`;
           return measureContext.measureText(text);

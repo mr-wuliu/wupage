@@ -15,7 +15,6 @@ vi.mock("pdfjs-dist/legacy/build/pdf.mjs", () => ({
   GlobalWorkerOptions: {}, OPS: {}, getDocument,
   TextLayer: class { async render() {} }
 }));
-vi.mock("../src/pdf/rendering", () => ({ renderPageWithoutText: vi.fn(async () => undefined) }));
 vi.mock("../src/pdf/font-control", () => ({ setupPdfFontControl: () => ({
   prepareExport: async () => ({}), setExporting: vi.fn(), cancel: vi.fn()
 }) }));

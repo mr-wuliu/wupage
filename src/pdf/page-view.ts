@@ -4,9 +4,11 @@ import type { readTranslationBlockEdit } from "./editor";
 import type { PdfTextBlock } from "./model";
 import type { PdfDocumentParagraphInput } from "./paragraph-flow";
 import type { PdfQueuePage, PdfQueuePageStatus } from "./translation-queue";
+import { originalReadingText } from "./search";
 
 export interface PdfPageState {
   pageNumber: number;
+  operatorCount: number;
   row: HTMLElement;
   pdfWidth: number;
   pdfHeight: number;
@@ -15,6 +17,7 @@ export interface PdfPageState {
   canvas: HTMLCanvasElement;
   canvasShell: HTMLElement;
   originalTextLayer: HTMLElement;
+  readableText?: HTMLElement;
   originalTextLayerObserver?: ResizeObserver;
   translatedCanvas: HTMLCanvasElement;
   translatedBaseCanvas: HTMLCanvasElement;
@@ -31,6 +34,7 @@ export interface PdfPageState {
   exporting?: boolean;
   layoutEdits?: Map<string, ReturnType<typeof readTranslationBlockEdit>>;
   translationPending?: boolean;
+  translationPaintPending?: boolean;
   translationProgress?: PdfQueuePageStatus;
   translationDraft?: { context: string; page: PdfQueuePage; inputs: Map<number, PdfDocumentParagraphInput> };
   renderViewport?: ReturnType<PDFPageProxy["getViewport"]>;
@@ -40,6 +44,7 @@ export function createPageState(
   rows: DocumentFragment,
   page: PDFPageProxy,
   pageNumber: number,
+  operatorCount: number,
   blocks: PdfTextBlock[],
   textContent: Awaited<ReturnType<PDFPageProxy["getTextContent"]>>,
   onRetry: (pageNumber: number) => void
@@ -59,8 +64,19 @@ export function createPageState(
   canvas.setAttribute("aria-label", t("pdfPage", pageNumber));
   const originalTextLayer = document.createElement("div");
   originalTextLayer.className = "textLayer original-text-layer";
-  originalTextLayer.setAttribute("aria-label", t("originalTextLayerForPage", pageNumber));
   canvasShell.append(canvas, originalTextLayer);
+  // PDF.js can position each word, space or glyph in its own element.
+  // Keep the exact positioned layer for selections and highlights, but
+  // expose the same original text in reading order to accessibility clients.
+  const readableText = textContent.items.length >= 256 ? document.createElement("div") : undefined;
+  if (readableText) {
+    readableText.className = "original-readable-text";
+    readableText.setAttribute("role", "group");
+    readableText.dir = "auto";
+    originalTextLayer.setAttribute("aria-hidden", "true");
+    canvasShell.append(readableText);
+  }
+  (readableText ?? originalTextLayer).setAttribute("aria-label", t("originalTextLayerForPage", pageNumber));
   originalPanel.append(canvasShell);
 
   const translatedPanel = document.createElement("section");
@@ -94,6 +110,7 @@ export function createPageState(
   rows.append(row);
   return {
     pageNumber,
+    operatorCount,
     row,
     pdfWidth: viewport.width,
     pdfHeight: viewport.height,
@@ -102,6 +119,7 @@ export function createPageState(
     canvas,
     canvasShell,
     originalTextLayer,
+    readableText,
     translatedCanvas,
     translatedBaseCanvas,
     translatedCanvasShell,
@@ -126,6 +144,7 @@ export async function renderOriginalTextLayer(
     viewport
   });
   await textLayer.render();
+  if (pageState.readableText) pageState.readableText.textContent = originalReadingText(pageState.textContent);
   syncOriginalTextLayer(pageState, viewport.width);
   if (!pageState.originalTextLayerObserver) {
     pageState.originalTextLayerObserver = new ResizeObserver(() => {

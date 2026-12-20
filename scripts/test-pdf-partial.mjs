@@ -16,6 +16,8 @@ for(let number=1;number<=10;number++){
  for(let index=0;index<(number===1?8:1);index++)page.drawText(`Page ${number} paragraph ${String.fromCharCode(65+index)} contents.`,{x:40,y:820-index*85,size:11,font});
 }
 const bytes=await document.save(),calls=[],seen=new Set();let phase='partial',aborted=0;
+let resume;
+const resumeGate=new Promise(resolve=>{resume=resolve;});
 const timers=new Set();
 const server=createServer(async(request,response)=>{
  if(request.method==='GET')return response.writeHead(200,{'content-type':'application/pdf'}).end(bytes);
@@ -24,6 +26,7 @@ const server=createServer(async(request,response)=>{
   response.on('close',()=>{if(!response.writableFinished)aborted++;});
   const failing=texts.some(text=>/Page 1 paragraph [E-H]/u.test(text));
   if(phase==='jump'&&failing)return;
+  if(phase==='resume'&&failing)await resumeGate;
   const key=JSON.stringify(texts);
   if(failing&&(phase==='partial'||phase==='recover'&&texts.length>1&&!seen.has(key))){
    seen.add(key);response.writeHead(200,{'content-type':'application/json'});response.write('{"choices":[');
@@ -64,18 +67,25 @@ try{
 
  phase='jump';await open();
  await wait(`return document.querySelectorAll('article[data-page="1"] .translation-block-text').length===4;`,'partial before jump');
+ const firstPageTexts=()=>browser.evaluate(`return [...document.querySelectorAll('article[data-page="1"] .translation-block-text')].map(node=>node.textContent);`);
+ const completed=await firstPageTexts();
  const beforeJump=calls.length,abortedBefore=aborted;
  await browser.evaluate(`document.querySelector('article[data-page="10"]').scrollIntoView({block:'start'});`);
  await wait(`return document.querySelectorAll('article[data-page="10"] .translation-block-text').length===1;`,'new reading page preempts old stall');
  assert.ok(calls.slice(beforeJump).some(call=>call.texts.some(text=>text.startsWith('Page 10'))));
  assert.ok(aborted>abortedBefore);
- assert.equal(await browser.evaluate(`return document.querySelectorAll('article[data-page="1"] .translation-block-text').length;`),4);
- phase='fast';const beforeReturn=calls.length;
+ assert.deepEqual(await firstPageTexts(),[],'offscreen editors are released');
+ // Hold the missing paragraphs so the restored draft can be checked separately.
+ phase='resume';const beforeReturn=calls.length;
  await browser.evaluate(`document.querySelector('article[data-page="1"]').scrollIntoView({block:'start'});`);
+ await wait(`return document.querySelectorAll('article[data-page="1"] .translation-block-text').length===4;`,'restore partial before new results');
+ assert.deepEqual(await firstPageTexts(),completed);
+ phase='fast';resume();
  await wait(`return document.querySelectorAll('article[data-page="1"] .translation-block-text').length===8;`,'resume old partial page');
+ assert.deepEqual((await firstPageTexts()).slice(0,4),completed);
  assert.ok(calls.slice(beforeReturn).every(call=>call.texts.every(text=>/paragraph [E-H]/u.test(text))));
  const report={passed:true,browser:target.kind,partial,requests:calls.length,aborted,
   checks:['actual interrupted HTTP bodies','partial page retained','bounded recovery','manual edit and focus retained','missing-only retry','reading preemption','resume after jump']};
  await fs.writeFile(path.join(output,'report.json'),JSON.stringify(report,null,2));console.log(JSON.stringify(report));
 }catch(error){if(browser){console.error(await browser.evaluate(`return{status:document.querySelector('#statusToast')?.textContent,prompt:document.querySelector('.translation-prompt')?.textContent};`));await browser.capture('failure.png').catch(()=>{});}throw error;}
-finally{await browser?.close().catch(()=>{});for(const timer of timers)clearTimeout(timer);server.closeAllConnections();await new Promise(resolve=>server.close(resolve));}
+finally{resume();await browser?.close().catch(()=>{});for(const timer of timers)clearTimeout(timer);server.closeAllConnections();await new Promise(resolve=>server.close(resolve));}

@@ -3,7 +3,8 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { createEditableTranslationBlock, fitTranslationBlock } from "../src/pdf/editor";
+import { createEditableTranslationBlock } from "../src/pdf/editor";
+import { fitTranslationBlock, fitTranslationBlocks } from "../src/pdf/text-fit";
 
 afterEach(() => {
   document.body.replaceChildren();
@@ -11,6 +12,39 @@ afterEach(() => {
 });
 
 describe("editable PDF translation blocks", () => {
+  it("measures each search round together without sharing font sizes or changing edits", () => {
+    const layer = createLayer();
+    const blocks = [10, 15, 16].map((limit, index) => {
+      const block = createEditableTranslationBlock(layer, { id: String(index), text: "校对", color: "#222",
+        fontFamily: "Arial", fontSize: 16, fontWeight: 400, lineHeight: 20, left: 0, top: index * 30, width: 80, height: 20 });
+      layer.append(block);
+      const text = block.querySelector<HTMLElement>(".translation-block-text")!;
+      const clone = text.cloneNode.bind(text);
+      Object.defineProperties(text, { clientWidth: { value: 80 }, clientHeight: { value: 20 } });
+      vi.spyOn(text, "cloneNode").mockImplementation(() => {
+        const frame = clone(true) as HTMLElement;
+        Object.defineProperties(frame, {
+          clientWidth: { value: 80 }, clientHeight: { value: 20 }, scrollWidth: { value: 80 },
+          scrollHeight: { get: () => parseFloat(frame.style.fontSize) > limit ? 40 : 20 }
+        });
+        return frame;
+      });
+      return block;
+    });
+    blocks[2].dataset.userEdited = "true";
+    const simultaneous: number[] = [];
+    vi.spyOn(document, "createRange").mockImplementation(() => ({
+      selectNodeContents: () => simultaneous.push(layer.querySelectorAll('.translation-block-text[style*="hidden"]').length),
+      getBoundingClientRect: () => new DOMRect()
+    }) as unknown as Range);
+    fitTranslationBlocks(blocks);
+    expect(simultaneous[0]).toBe(2);
+    const texts = [...layer.querySelectorAll<HTMLElement>(".translation-block-text")];
+    expect(texts).toHaveLength(3);
+    expect(texts.map(text => text.style.fontSize)).toEqual(["10px", "15px", "16px"]);
+    expect(texts[2].cloneNode).not.toHaveBeenCalled();
+  });
+
   it("measures fresh candidate frames when the original editable frame reports stale metrics", () => {
     const layer = createLayer();
     const block = createEditableTranslationBlock(layer, { id: "stale-metrics", text: "跨浏览器排版", color: "#222", fontFamily: "Arial",

@@ -1,8 +1,91 @@
-import { describe, expect, it } from "vitest";
-import { findReadingPage, selectPdfTranslationPages, takeNearestPage } from "../src/pdf/scheduling";
+import { describe, expect, it, vi } from "vitest";
+import { createPreviewQueue, findReadingPage, selectPdfTranslationPages, takeNearestPage } from "../src/pdf/scheduling";
 
 describe("PDF translation scheduling", () => {
   const pages = Array.from({ length: 1367 }, (_, index) => ({ pageNumber: index + 1 }));
+
+  it("skips intermediate pages in a fast scroll and keeps slow scrolling responsive", async () => {
+    vi.useFakeTimers();
+    const frames: FrameRequestCallback[] = [];
+    vi.stubGlobal("requestAnimationFrame", (callback: FrameRequestCallback) => frames.push(callback));
+    vi.stubGlobal("cancelAnimationFrame", vi.fn());
+    try {
+      const render = vi.fn();
+      const release = vi.fn();
+      const queue = createPreviewQueue(() => 10, render, release);
+      queue.add(pages[1]);
+      queue.scroll(800, 1000, 100);
+      frames.shift()!(100);
+      expect(render).not.toHaveBeenCalled();
+      queue.remove(pages[1]);
+      queue.remove(pages[9]);
+      queue.add(pages[9]);
+      vi.advanceTimersByTime(80);
+      queue.scroll(1200, 1000, 180);
+      vi.advanceTimersByTime(80);
+      expect(frames).toHaveLength(0);
+      expect(queue.moving).toBe(true);
+      expect(release).not.toHaveBeenCalled();
+      vi.advanceTimersByTime(80);
+      expect(queue.moving).toBe(false);
+      expect(release).toHaveBeenCalledExactlyOnceWith(pages[1]);
+      await frames.shift()!(300);
+      expect(render).toHaveBeenCalledExactlyOnceWith(pages[9]);
+      queue.scroll(1220, 1000, 310);
+      queue.add(pages[10]);
+      await frames.shift()!(320);
+      expect(render).toHaveBeenLastCalledWith(pages[10]);
+      queue.scroll(5000, 1000, 340);
+      queue.add(pages[14]);
+      queue.remove(pages[10]);
+      queue.clear();
+      vi.runAllTimers();
+      expect(release).toHaveBeenCalledOnce();
+      expect(frames).toHaveLength(0);
+    } finally {
+      vi.useRealTimers();
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("finishes the current preview before starting another and drops obsolete pages and documents", async () => {
+    const frames = new Map<number, FrameRequestCallback>();
+    let id = 0, reading = 3;
+    vi.stubGlobal("requestAnimationFrame", (callback: FrameRequestCallback) => {
+      frames.set(++id, callback);
+      return id;
+    });
+    vi.stubGlobal("cancelAnimationFrame", (key: number) => frames.delete(key));
+    const step = () => {
+      expect(frames.size).toBe(1);
+      const [key, callback] = [...frames][0];
+      frames.delete(key);
+      return callback(0);
+    };
+    try {
+      const rendered: number[] = [];
+      const release = vi.fn();
+      const queue = createPreviewQueue(() => reading, async page => { rendered.push(page.pageNumber); }, release);
+      pages.slice(0, 4).forEach(queue.add);
+      queue.add(pages[2]);
+      const first = step();
+      expect(rendered).toEqual([3]);
+      expect(frames.size).toBe(0);
+      reading = 1;
+      queue.remove(pages[0]);
+      expect(release).toHaveBeenCalledExactlyOnceWith(pages[0]);
+      await first;
+      const second = step();
+      expect(rendered).toEqual([3, 2]);
+      queue.clear();
+      await second;
+      expect(frames.size).toBe(0);
+      queue.add(pages[5]);
+      await step();
+      expect(rendered).toEqual([3, 2, 6]);
+      expect(frames.size).toBe(0);
+    } finally { vi.unstubAllGlobals(); }
+  });
 
   it("selects only the current page and five pages on either side, bounded by document edges", () => {
     expect(selectPdfTranslationPages(pages, 800, 5).map((page) => page.pageNumber))

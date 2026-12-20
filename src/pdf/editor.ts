@@ -1,6 +1,7 @@
 import { t } from "../shared/i18n";
 import { readFormulaText, renderFormulaText, type PdfFormulaImage } from "./math-rendering";
 import { uiIconMarkup, type UiIconName } from "../shared/ui-icons";
+import { growTranslationBlock, numericStyle, refreshTranslationBlockOverflow, setTranslationFontSize } from "./text-fit";
 
 export interface TranslationBlockGeometry {
   left: number;
@@ -99,155 +100,6 @@ export function createEditableTranslationBlock(
   return block;
 }
 
-export function fitTranslationBlock(block: HTMLElement): void {
-  const text = block.querySelector<HTMLElement>(".translation-block-text");
-  if (!text || !text.clientWidth || !text.clientHeight) return;
-  const initialSize = numericStyle(text.style.fontSize);
-  const coordinateScale = Number(block.parentElement?.dataset.coordinateScale) || 1;
-  setTranslationBlockOverflow(block, false);
-  const range = document.createRange();
-  let fittedInset = 0;
-  const legacyFits = (size: number): boolean => {
-    setTranslationFontSize(block, size);
-    text.style.paddingTop = "0px";
-    const bounds = text.getBoundingClientRect();
-    const scale = bounds.width / text.clientWidth;
-    if (!scale) return true;
-    range.selectNodeContents(text);
-    const content = range.getBoundingClientRect();
-    // Tall superscripts/formulas can extend above the first CSS line box.
-    const measuredInset = Math.max(0, (bounds.top - content.top) / scale);
-    // Empty/stale range rectangles do not describe a font overhang. In
-    // particular, their zero origin must not become a page-sized top inset.
-    const inset = content.width > 0 && content.height > 0 && measuredInset <= size * 2 ? measuredInset : 0;
-    if (inset) text.style.paddingTop = `${inset}px`;
-    fittedInset = inset;
-    return text.scrollHeight <= text.clientHeight + 1 && text.scrollWidth <= text.clientWidth + 1;
-  };
-  const fits = (size: number): boolean => {
-    // Some engines defer restyling an existing editable text frame until the
-    // next paint, even when range/scroll metrics are read synchronously. A new
-    // measuring frame starts with the candidate's complete style and cannot
-    // return the preceding candidate's cached font metrics.
-    let probe = text.cloneNode(true) as HTMLElement;
-    scaleTranslationText(probe, size);
-    Object.assign(probe.style, { position: "absolute", left: "0px", top: "0px", visibility: "hidden", pointerEvents: "none",
-      width: block.style.width, height: block.style.height, paddingTop: "0px" });
-    block.append(probe);
-    if (!probe.clientWidth || !probe.clientHeight) { probe.remove(); return legacyFits(size); }
-    const bounds = probe.getBoundingClientRect(), scale = bounds.width / probe.clientWidth;
-    range.selectNodeContents(probe);
-    const content = range.getBoundingClientRect();
-    const inset = scale ? Math.max(0, (bounds.top - content.top) / scale) : 0;
-    fittedInset = content.width > 0 && content.height > 0 && inset <= size * 2 ? inset : 0;
-    if (fittedInset) {
-      const adjusted = probe.cloneNode(true) as HTMLElement;
-      adjusted.style.paddingTop = `${fittedInset}px`;
-      probe.remove(); probe = adjusted; block.append(probe);
-    }
-    const fit = probe.scrollHeight <= probe.clientHeight + 1 && probe.scrollWidth <= probe.clientWidth + 1;
-    probe.remove();
-    return fit;
-  };
-  const apply = (size: number): void => { setTranslationFontSize(block, size); text.style.paddingTop = `${fittedInset}px`; };
-  if (fits(initialSize)) { apply(initialSize); return; }
-  const maximumHeight = Number(block.dataset.maximumAutoHeight);
-  if (maximumHeight > numericStyle(block.style.height)) {
-    growTranslationBlock(block, block.parentElement!, maximumHeight);
-    if (fits(initialSize)) { apply(initialSize); return; }
-  }
-  // A single extra wrapped line does not mean the font should be halved.
-  // Find the largest size that fits, including the browser's font metrics.
-  const preferredSize = Number(block.dataset.preferredFontSize) || initialSize;
-  let low = Math.max(Math.min(coordinateScale, initialSize), Math.min(initialSize, preferredSize * 0.6));
-  let high = initialSize;
-  if (!fits(low)) {
-    // There is no valid lower bound: committing it leaves a 1px line box
-    // around a larger glyph (or bad inset) and can make all text disappear.
-    fits(initialSize);
-    apply(initialSize);
-    setTranslationBlockOverflow(block, true);
-    return;
-  }
-  for (let attempt = 0; attempt < 12 && high - low > 0.02 * coordinateScale; attempt += 1) {
-    const middle = (low + high) / 2;
-    if (fits(middle)) low = middle;
-    else high = middle;
-  }
-  fits(low);
-  apply(low);
-}
-
-export function refreshTranslationBlockOverflow(block: HTMLElement): boolean {
-  const text = block.querySelector<HTMLElement>(".translation-block-text");
-  if (!text?.clientWidth || !text.clientHeight) return Boolean(block.dataset.layoutOverflow);
-  // Firefox can retain the preceding font candidate's scroll metrics until
-  // paint. Measure a fresh frame, as fitTranslationBlock does.
-  const probe = text.cloneNode(true) as HTMLElement;
-  Object.assign(probe.style, { position: "absolute", left: "0px", top: "0px", visibility: "hidden", pointerEvents: "none",
-    width: block.style.width, height: block.style.height });
-  block.append(probe);
-  const measured = probe.clientWidth && probe.clientHeight ? probe : text;
-  const overflow = measured.scrollHeight > measured.clientHeight + 1 || measured.scrollWidth > measured.clientWidth + 1;
-  probe.remove();
-  setTranslationBlockOverflow(block, overflow);
-  return overflow;
-}
-
-function setTranslationBlockOverflow(block: HTMLElement, overflow: boolean): void {
-  const text = block.querySelector<HTMLElement>(".translation-block-text");
-  if (overflow) {
-    block.dataset.layoutOverflow = "true";
-    block.title = t("someTranslatedTextDoesNotFitAtA");
-    text?.setAttribute("aria-invalid", "true");
-  } else {
-    delete block.dataset.layoutOverflow;
-    block.removeAttribute("title");
-    text?.removeAttribute("aria-invalid");
-  }
-}
-
-export function setTranslationFontSize(block: HTMLElement, size: number): void {
-  const text = block.querySelector<HTMLElement>(".translation-block-text");
-  if (text) scaleTranslationText(text, size);
-}
-
-function scaleTranslationText(text: HTMLElement, size: number): void {
-  const current = numericStyle(text?.style.fontSize ?? "");
-  if (!current || !Number.isFinite(size) || size <= 0) return;
-  const ratio = size / current;
-  text.style.fontSize = `${size}px`;
-  text.style.lineHeight = `${numericStyle(text.style.lineHeight) * ratio}px`;
-  text.style.paddingTop = `${numericStyle(text.style.paddingTop) * ratio}px`;
-  text.style.paddingLeft = `${numericStyle(text.style.paddingLeft) * ratio}px`;
-  text.style.textIndent = `${numericStyle(text.style.textIndent) * ratio}px`;
-  for (const image of text.querySelectorAll<HTMLElement>(".pdf-inline-formula")) {
-    image.style.width = `${numericStyle(image.style.width) * ratio}px`;
-    image.style.height = `${numericStyle(image.style.height) * ratio}px`;
-    image.style.verticalAlign = `${numericStyle(image.style.verticalAlign) * ratio}px`;
-  }
-}
-
-function growTranslationBlock(block: HTMLElement, layer: HTMLElement, maximumHeight?: number): void {
-  const text = block.querySelector<HTMLElement>(".translation-block-text");
-  if (!text) return;
-  const left = numericStyle(block.style.left);
-  const right = left + numericStyle(block.style.width);
-  const top = numericStyle(block.style.top);
-  const height = numericStyle(block.style.height);
-  let bottom = numericStyle(layer.style.height) || layer.clientHeight;
-  if (maximumHeight !== undefined) bottom = Math.min(bottom, top + maximumHeight);
-  for (const other of layer.querySelectorAll<HTMLElement>(".translation-block")) {
-    if (other === block) continue;
-    const otherLeft = numericStyle(other.style.left);
-    const otherTop = numericStyle(other.style.top);
-    if (otherTop >= top + height && otherLeft < right && otherLeft + numericStyle(other.style.width) > left) {
-      bottom = Math.min(bottom, otherTop - 1);
-    }
-  }
-  block.style.height = `${Math.max(height, Math.min(text.scrollHeight, bottom - top))}px`;
-}
-
 function createControl(className: string, label: string, icon?: UiIconName): HTMLButtonElement {
   const button = document.createElement("button");
   button.type = "button";
@@ -330,11 +182,6 @@ function bindPointerGesture(
     ownerWindow.addEventListener("pointerup", onEnd);
     ownerWindow.addEventListener("pointercancel", onEnd);
   });
-}
-
-function numericStyle(value: string): number {
-  const parsed = Number.parseFloat(value);
-  return Number.isFinite(parsed) ? parsed : 0;
 }
 
 function clamp(value: number, minimum: number, maximum: number): number {

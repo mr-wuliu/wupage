@@ -1,6 +1,7 @@
 import type { PDFPageProxy } from "pdfjs-dist/legacy/build/pdf.mjs";
 import { estimateForegroundColor, toCssRgb, type ForegroundColorSample, type RgbColor } from "./colors";
-import { createEditableTranslationBlock, fitTranslationBlock, restoreTranslationBlockEdit } from "./editor";
+import { createEditableTranslationBlock, restoreTranslationBlockEdit } from "./editor";
+import { applyTranslationFit, fitTranslationBlocks, type TranslationFit } from "./text-fit";
 import { validateTranslationLayout } from "./layout-quality";
 import {
   findAvailableHorizontalLeft, findAvailableHorizontalRight, findAvailableVerticalBottom, getTranslatedBlockLayout
@@ -8,6 +9,37 @@ import {
 import type { PdfTextBlock } from "./model";
 import { createFormulaImages, getFormulaViewportRect } from "./math-rendering";
 import type { PdfPageState } from "./page-view";
+
+// Only retain the latest scale's sampled colors. Canvas pixels, formula
+// images and editable nodes must be releasable when a page leaves the view.
+interface BlockColors {
+  foreground: string;
+  titleBackground?: RgbColor;
+  formulaBackgrounds: RgbColor[];
+}
+const pageColors = new WeakMap<PdfPageState, { scale: number; colors: BlockColors[] }>();
+
+// A completed translation owns its array until the translation settings
+// change. Cache only initial fits, before collision repair. Always validate
+// the live text again, including its inline formulas, on every mount.
+const pageFits = new WeakMap<string[], { scale: number; transform: string; fits: TranslationFit[] }>();
+
+function fitInsertedBlocks(page: PdfPageState, inserted: HTMLElement[], scale: number): void {
+  if (!inserted.length) return;
+  const { translations, translationLayer } = page;
+  if (!translations || page.layoutEdits?.size || translationLayer.childElementCount !== inserted.length) {
+    fitTranslationBlocks(inserted);
+    return;
+  }
+  const transform = translationLayer.style.transform;
+  const cached = pageFits.get(translations);
+  if (cached && cached.scale === scale && cached.transform === transform && cached.fits.length === inserted.length) {
+    inserted.forEach((block, index) => applyTranslationFit(block, cached.fits[index]));
+    return;
+  }
+  const fits = fitTranslationBlocks(inserted);
+  if (fits.length === inserted.length) pageFits.set(translations, { scale, transform, fits });
+}
 
 export function paintTranslatedPage(pageState: PdfPageState, onEdit: () => void): boolean {
   const renderViewport = pageState.renderViewport;
@@ -52,21 +84,33 @@ export function paintTranslatedPage(pageState: PdfPageState, onEdit: () => void)
     ]
   }));
   const rectangleGroups = layouts.map((layout) => layout.lineRects);
-  const backgrounds = layouts.map((layout) => layout.lineRects.map((rectangle) =>
-    originalContext ? sampleBackgroundColor(originalContext, rectangle, layout.cellRect) : [255, 255, 255] as RgbColor
-  ));
-  const colors = layouts.map((layout, index) => originalContext
-    ? sampleTextColor(originalContext, layout.lineRects, backgrounds[index])
-    : "#202826"
-  );
+  const cached = pageColors.get(pageState);
+  const reuseColors = cached?.scale === scale;
+  const samples = !reuseColors && originalContext
+    ? colorSampler(originalContext, layouts.reduce((n, { block, lineRects }) => n + (block.translatable ? lineRects.length : 0), 0))
+    : undefined;
+  const colors = reuseColors ? cached.colors : layouts.map(({ block, cellRect, lineRects }) => {
+    const background = (rect: typeof lineRects[number]): RgbColor =>
+      samples ? sampleBackgroundColor(samples, rect, cellRect) : [255, 255, 255];
+    const backgrounds = block.translatable ? lineRects.map(background) : [];
+    return {
+      foreground: samples && block.translatable ? sampleTextColor(samples, lineRects, backgrounds) : "#202826",
+      titleBackground: block.tocPart === "title" ? backgrounds[0] : undefined,
+      formulaBackgrounds: (block.formulas ?? []).map((formula, index) =>
+        backgrounds[block.lines.length + index] ?? background(getFormulaViewportRect(formula, viewport)))
+    };
+  });
+  if (samples) pageColors.set(pageState, { scale, colors });
   const titleBackgrounds: Array<{ x: number; y: number; width: number; height: number; color: RgbColor }> = [];
   // Fraction bars and some symbol outlines are vector paths, so suppressing
   // fillText alone leaves them behind at the formula's old inline position.
-  for (const { block, cellRect } of layouts) for (const formula of block.formulas ?? []) {
-    const rect = getFormulaViewportRect(formula, viewport);
-    context.fillStyle = toCssRgb(originalContext ? sampleBackgroundColor(originalContext, rect, cellRect) : [255, 255, 255]);
-    context.fillRect(rect.x, rect.y, rect.width, rect.height);
-  }
+  layouts.forEach(({ block }, index) => {
+    block.formulas?.forEach((formula, position) => {
+      const rect = getFormulaViewportRect(formula, viewport);
+      context.fillStyle = toCssRgb(colors[index].formulaBackgrounds[position]);
+      context.fillRect(rect.x, rect.y, rect.width, rect.height);
+    });
+  });
   const translationContext = pageState.translationDraft?.context ?? pageState.translationContext;
   if (pageState.renderedTranslationContext !== translationContext) pageState.layoutEdits = undefined;
   const previousBlocks = new Map(pageState.renderedTranslationContext === translationContext
@@ -75,6 +119,8 @@ export function paintTranslatedPage(pageState: PdfPageState, onEdit: () => void)
   for (const child of [...pageState.translationLayer.children]) {
     if (!previousBlocks.has((child as HTMLElement).dataset.blockId ?? "")) child.remove();
   }
+  const inserted: HTMLElement[] = [];
+  const order = new Map(layouts.map(({ block }, index) => [block.id, index]));
   layouts.forEach((layout, index) => {
     if (!layout.block.translatable || translations[index] === undefined) {
       // Copy original glyphs, including scripts and equation numbers. Replacing
@@ -116,13 +162,13 @@ export function paintTranslatedPage(pageState: PdfPageState, onEdit: () => void)
       // Clear that part after copying preserved glyphs, keeping the locator
       // at its original right edge and preventing dots behind the title.
       titleBackgrounds.push({ x: blockLayout.left, y: blockLayout.top, width: blockLayout.width,
-        height: blockLayout.height, color: backgrounds[index][0] ?? [255, 255, 255] });
+        height: blockLayout.height, color: colors[index].titleBackground ?? [255, 255, 255] });
     }
     if (reuseBlock) return;
     const editableBlock = createEditableTranslationBlock(pageState.translationLayer, {
       id: layout.block.id,
       text,
-      color: colors[index],
+      color: colors[index].foreground,
       fontFamily: blockLayout.fontFamily,
       fontSize: blockLayout.fontSize * coordinateScale,
       fontWeight: layout.block.fontWeight,
@@ -138,23 +184,26 @@ export function paintTranslatedPage(pageState: PdfPageState, onEdit: () => void)
       width: blockLayout.width * coordinateScale,
       height: blockLayout.height * coordinateScale,
       onTextChange: (value) => {
+        if (pageState.translations) pageFits.delete(pageState.translations);
         translations[index] = value;
         editableBlock.dataset.translationValue = value;
         onEdit();
       },
       onDelete: () => {
+        if (pageState.translations) pageFits.delete(pageState.translations);
         translations[index] = "";
         pageState.layoutEdits?.delete(layout.block.id);
         onEdit();
       }
     });
     editableBlock.dataset.translationValue = text;
-    const nextBlock = [...pageState.translationLayer.children].find(child =>
-      layouts.findIndex(entry => entry.block.id === (child as HTMLElement).dataset.blockId) > index);
+    const nextBlock = previousBlocks.size ? [...pageState.translationLayer.children].find(child =>
+      (order.get((child as HTMLElement).dataset.blockId!) ?? -1) > index) : null;
     pageState.translationLayer.insertBefore(editableBlock, nextBlock ?? null);
     if (edit) restoreTranslationBlockEdit(editableBlock, edit, scale * coordinateScale);
-    else fitTranslationBlock(editableBlock);
+    inserted.push(editableBlock);
   });
+  fitInsertedBlocks(pageState, inserted, scale * coordinateScale);
   for (const rect of titleBackgrounds) {
     context.fillStyle = toCssRgb(rect.color);
     context.fillRect(rect.x, rect.y, rect.width, rect.height);
@@ -194,8 +243,24 @@ function getViewportLineRect(
   };
 }
 
+// Read a text-heavy page once. Bound the transient buffer to 16 MiB and
+// keep sparse pages on small region reads. Both use the same sampling grid.
+function colorSampler(context: CanvasRenderingContext2D, lines: number) {
+  const { canvas } = context;
+  const pixels = lines >= 8 && canvas.width * canvas.height <= 4 * 1024 * 1024
+    ? context.getImageData(0, 0, canvas.width, canvas.height).data : undefined;
+  return {
+    canvas,
+    region(x: number, y: number, width: number, height: number) {
+      return pixels
+        ? { pixels, offset: y * canvas.width + x, pitch: canvas.width }
+        : { pixels: context.getImageData(x, y, width, height).data, offset: 0, pitch: width };
+    }
+  };
+}
+
 function sampleTextColor(
-  context: CanvasRenderingContext2D,
+  context: ReturnType<typeof colorSampler>,
   rectangles: Array<{ x: number; y: number; width: number; height: number }>,
   backgrounds: RgbColor[]
 ): string {
@@ -206,10 +271,11 @@ function sampleTextColor(
     const width = Math.min(context.canvas.width - x, Math.max(1, Math.ceil(rectangle.width)));
     const height = Math.min(context.canvas.height - y, Math.max(1, Math.ceil(rectangle.height)));
     if (width <= 0 || height <= 0) return;
-    const pixels = context.getImageData(x, y, width, height).data;
-    const stride = Math.max(4, Math.floor((width * height) / 500) * 4);
+    const { pixels, offset, pitch } = context.region(x, y, width, height);
+    const stride = Math.max(1, Math.floor((width * height) / 500));
     const background = backgrounds[rectangleIndex] ?? [255, 255, 255];
-    for (let index = 0; index < pixels.length; index += stride) {
+    for (let i = 0; i < width * height; i += stride) {
+      const index = (offset + Math.floor(i / width) * pitch + i % width) * 4;
       const r = pixels[index];
       const g = pixels[index + 1];
       const b = pixels[index + 2];
@@ -223,7 +289,7 @@ function sampleTextColor(
 }
 
 function sampleBackgroundColor(
-  context: CanvasRenderingContext2D,
+  context: ReturnType<typeof colorSampler>,
   rectangle: { x: number; y: number; width: number; height: number },
   cell?: { x: number; y: number; width: number; height: number }
 ): RgbColor {
@@ -238,9 +304,9 @@ function sampleBackgroundColor(
   const counts = new Map<string, { color: RgbColor; count: number }>();
   const regionWidth = Math.max(1, right - left + 1);
   const regionHeight = Math.max(1, bottom - top + 1);
-  const pixels = context.getImageData(left, top, regionWidth, regionHeight).data;
+  const { pixels, offset, pitch } = context.region(left, top, regionWidth, regionHeight);
   const sample = (x: number, y: number): void => {
-    const index = ((y - top) * regionWidth + (x - left)) * 4;
+    const index = (offset + (y - top) * pitch + (x - left)) * 4;
     if (pixels[index + 3] < 100) return;
     const color: RgbColor = [pixels[index], pixels[index + 1], pixels[index + 2]];
     const key = color.map((channel) => Math.round(channel / 16)).join("-");

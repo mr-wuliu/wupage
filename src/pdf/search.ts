@@ -68,8 +68,12 @@ export function foldPdfText(raw: string, offsets?: TextOffsets): string {
   return text;
 }
 
+export function originalReadingText({ items }: PdfSearchPage["textContent"]): string {
+  return items.map(item => "str" in item ? item.str + (item.hasEOL ? "\n" : "") : "").join("");
+}
+
 export function pdfOriginalText(page: PdfSearchPage): string {
-  return foldPdfText(page.textContent.items.map(item => "str" in item ? item.str + (item.hasEOL ? "\n" : "") : "").join(""));
+  return foldPdfText(originalReadingText(page.textContent));
 }
 
 export function pdfTranslatedText(page: PdfSearchPage): Map<string, string> {
