@@ -25,6 +25,7 @@ export interface EditableTranslationBlockOptions extends TranslationBlockGeometr
   formulaImages?: PdfFormulaImage[];
   onDelete?: () => void;
   onTextChange?: (text: string) => void;
+  beginLayoutEdit?: (block: HTMLElement) => () => void;
 }
 
 export function createEditableTranslationBlock(
@@ -67,7 +68,7 @@ export function createEditableTranslationBlock(
   });
 
   const moveHandle = createControl("translation-block-move", t("moveTranslationBlock"), "cursor-move");
-  bindPointerGesture(moveHandle, block, layer, "move");
+  bindPointerGesture(moveHandle, block, layer, "move", options.beginLayoutEdit);
 
   const deleteButton = createControl("translation-block-delete", t("deleteTranslationBlock"), "trash");
   deleteButton.addEventListener("click", () => {
@@ -76,18 +77,22 @@ export function createEditableTranslationBlock(
   });
 
   const resizeHandle = createControl("translation-block-resize", t("resizeTranslationBlock"));
-  bindPointerGesture(resizeHandle, block, layer, "resize");
+  bindPointerGesture(resizeHandle, block, layer, "resize", options.beginLayoutEdit);
 
   const decreaseButton = createControl("translation-block-font-decrease", t("decreaseFontSize"), "minus");
   const increaseButton = createControl("translation-block-font-increase", t("increaseFontSize"), "plus");
   for (const [button, direction] of [[decreaseButton, -1], [increaseButton, 1]] as const) {
     button.addEventListener("click", () => {
-      block.dataset.userEdited = "true";
       const size = numericStyle(text.style.fontSize);
       const minimum = Number(layer.dataset.coordinateScale) || 1;
-      setTranslationFontSize(block, Math.max(minimum, size + direction * (options.fontSizeStep ?? 1)));
+      const next = Math.max(minimum, size + direction * (options.fontSizeStep ?? 1));
+      if (next === size) return;
+      const commit = options.beginLayoutEdit?.(block);
+      block.dataset.userEdited = "true";
+      setTranslationFontSize(block, next);
       if (direction > 0) growTranslationBlock(block, layer, options.maximumAutoHeight);
       refreshTranslationBlockOverflow(block);
+      commit?.();
     });
   }
 
@@ -137,10 +142,11 @@ function bindPointerGesture(
   handle: HTMLElement,
   block: HTMLElement,
   layer: HTMLElement,
-  mode: "move" | "resize"
+  mode: "move" | "resize",
+  beginLayoutEdit: EditableTranslationBlockOptions["beginLayoutEdit"]
 ): void {
   handle.addEventListener("pointerdown", (event) => {
-    if (event.button !== 0) return;
+    if (event.button !== 0 || block.classList.contains("is-interacting")) return;
     event.preventDefault();
     event.stopPropagation();
 
@@ -157,9 +163,10 @@ function bindPointerGesture(
     const ownerWindow = block.ownerDocument.defaultView;
     if (!ownerWindow) return;
 
+    const commit = beginLayoutEdit?.(block);
     block.classList.add("is-interacting");
     const onMove = (moveEvent: PointerEvent): void => {
-      block.dataset.userEdited = "true";
+      if (moveEvent.pointerId !== event.pointerId) return;
       const deltaX = (moveEvent.clientX - startX) / scale;
       const deltaY = (moveEvent.clientY - startY) / scale;
       if (mode === "move") {
@@ -170,12 +177,24 @@ function bindPointerGesture(
       block.style.width = `${clamp(startWidth + deltaX, 32, Math.max(32, layerWidth - startLeft))}px`;
       block.style.height = `${clamp(startHeight + deltaY, 18, Math.max(18, layerHeight - startTop))}px`;
     };
-    const onEnd = (): void => {
+    const onEnd = (end: PointerEvent): void => {
+      if (end.pointerId !== event.pointerId) return;
       block.classList.remove("is-interacting");
-      refreshTranslationBlockOverflow(block);
       ownerWindow.removeEventListener("pointermove", onMove);
       ownerWindow.removeEventListener("pointerup", onEnd);
       ownerWindow.removeEventListener("pointercancel", onEnd);
+      if (end.type === "pointercancel") {
+        setGeometry(block, { left: startLeft, top: startTop, width: startWidth, height: startHeight });
+        return;
+      }
+      if (numericStyle(block.style.left) === startLeft && numericStyle(block.style.top) === startTop
+        && numericStyle(block.style.width) === startWidth && numericStyle(block.style.height) === startHeight) return;
+      // pointerdown prevents selection, so focus can still be in the editor.
+      // A completed drag should undo the layout, not previously typed text.
+      handle.focus({ preventScroll: true });
+      block.dataset.userEdited = "true";
+      refreshTranslationBlockOverflow(block);
+      commit?.();
     };
 
     ownerWindow.addEventListener("pointermove", onMove);

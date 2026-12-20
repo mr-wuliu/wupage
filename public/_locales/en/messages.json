@@ -886,6 +886,8 @@
   "saveAndUse": {
     "message": "Save and use"
   },
+  "pdfReadingView": { "message": "Reading view" },
+  "pdfSideBySide": { "message": "Side by side" },
   "pdfFind": { "message": "Find" },
   "pdfFindShortcut": { "message": "Find in PDF (Ctrl+F / ⌘F)" },
   "pdfFindHint": { "message": "Find original or translated text" },
@@ -904,7 +906,7 @@
     "message": "Bilingual PDF reader"
   },
   "openAnotherDocument": {
-    "message": "Open another document"
+    "message": "Open PDF"
   },
   "pdfDownload": { "message": "Download" },
   "pdfBilingual": { "message": "Bilingual" },

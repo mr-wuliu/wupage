@@ -89,6 +89,34 @@ describe("PDF source opening", () => {
     return event;
   }
 
+  it("offers three keyboard-accessible reading views without requesting translation", async () => {
+    await launch("https://example.com/sample.pdf", false);
+    const toggle = document.querySelector<HTMLButtonElement>("#pdfViewToggle")!;
+    const menu = document.querySelector<HTMLElement>("#pdfViewMenu")!;
+    const pages = document.querySelector<HTMLElement>("#pages")!;
+    const press = (key: string) => document.activeElement!.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true }));
+    await vi.waitFor(() => expect(toggle.parentElement!.hidden).toBe(false));
+    expect(pages.dataset.view).toBe("both");
+    toggle.click();
+    expect(document.activeElement?.getAttribute("value")).toBe("both");
+    press("ArrowDown");
+    expect(document.activeElement?.getAttribute("value")).toBe("original");
+    (document.activeElement as HTMLButtonElement).click();
+    expect(menu.hidden).toBe(true);
+    expect(document.activeElement).toBe(toggle);
+    expect(pages.dataset.view).toBe("original");
+    expect(toggle.title).toContain("原文");
+    toggle.click();
+    press("ArrowDown");
+    (document.activeElement as HTMLButtonElement).click();
+    expect(pages.dataset.view).toBe("translation");
+    expect(menu.querySelectorAll('[aria-checked="true"]')).toHaveLength(1);
+    toggle.click();
+    press("Escape");
+    expect(toggle.getAttribute("aria-expanded")).toBe("false");
+    expect(translated()).toBe(false);
+  });
+
   it("does not let an older download replace the document opened afterward", async () => {
     let finish!: (response: Response) => void;
     let oldSignal: AbortSignal | undefined;

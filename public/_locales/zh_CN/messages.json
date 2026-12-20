@@ -886,6 +886,8 @@
   "saveAndUse": {
     "message": "保存并使用"
   },
+  "pdfReadingView": { "message": "阅读视图" },
+  "pdfSideBySide": { "message": "双页对照" },
   "pdfFind": { "message": "查找" },
   "pdfFindShortcut": { "message": "查找 PDF（Ctrl+F / ⌘F）" },
   "pdfFindHint": { "message": "查找原文或已有译文" },

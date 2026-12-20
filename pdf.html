@@ -25,6 +25,28 @@
         </div>
 
         <div class="toolbar-actions">
+          <div class="pdf-view" hidden>
+            <button id="pdfViewToggle" type="button" value="both" aria-haspopup="menu" aria-controls="pdfViewMenu" aria-expanded="false" data-i18n-aria-label="pdfReadingView">
+              <span class="pdf-book" aria-hidden="true"></span>
+            </button>
+            <div id="pdfViewMenu" class="pdf-toolbar-menu" role="menu" data-i18n-aria-label="pdfReadingView" hidden>
+              <button type="button" role="menuitemradio" value="original" aria-checked="false" tabindex="-1">
+                <span class="pdf-book" aria-hidden="true"></span>
+                <span data-i18n="original">原文</span>
+                <span data-wupage-icon="tick" aria-hidden="true"></span>
+              </button>
+              <button type="button" role="menuitemradio" value="translation" aria-checked="false" tabindex="-1">
+                <span class="pdf-book" aria-hidden="true"></span>
+                <span data-i18n="translation">译文</span>
+                <span data-wupage-icon="tick" aria-hidden="true"></span>
+              </button>
+              <button type="button" role="menuitemradio" value="both" aria-checked="true" tabindex="-1">
+                <span class="pdf-book" aria-hidden="true"></span>
+                <span data-i18n="pdfSideBySide">双页对照</span>
+                <span data-wupage-icon="tick" aria-hidden="true"></span>
+              </button>
+            </div>
+          </div>
           <label class="compact-select">
             <span class="visually-hidden" data-i18n="sourceLanguage">源语言</span>
             <select id="sourceLang" aria-label="源语言" data-i18n-aria-label="sourceLanguage"></select>
@@ -42,7 +64,7 @@
           <button id="replaceDocument" type="button" class="ghost-button" hidden data-i18n="openAnotherDocument">打开新文档</button>
           <div class="pdf-download" hidden>
             <button id="downloadDocument" type="button" class="ghost-button" disabled aria-haspopup="menu" aria-controls="pdfDownloadMenu" aria-expanded="false" data-i18n="pdfDownload">下载</button>
-            <div id="pdfDownloadMenu" role="menu" aria-labelledby="downloadDocument" hidden>
+            <div id="pdfDownloadMenu" class="pdf-toolbar-menu" role="menu" aria-labelledby="downloadDocument" hidden>
               <button id="downloadTranslated" type="button" role="menuitem" tabindex="-1" data-i18n="translationOnly">仅译文</button>
               <button id="downloadBilingual" type="button" role="menuitem" tabindex="-1">
                 <span data-i18n="pdfBilingual">双语对照</span>

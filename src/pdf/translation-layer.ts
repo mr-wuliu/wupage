@@ -1,6 +1,6 @@
 import type { PDFPageProxy } from "pdfjs-dist/legacy/build/pdf.mjs";
 import { estimateForegroundColor, toCssRgb, type ForegroundColorSample, type RgbColor } from "./colors";
-import { createEditableTranslationBlock, restoreTranslationBlockEdit } from "./editor";
+import { createEditableTranslationBlock, restoreTranslationBlockEdit, type EditableTranslationBlockOptions } from "./editor";
 import { applyTranslationFit, fitTranslationBlocks, type TranslationFit } from "./text-fit";
 import { validateTranslationLayout } from "./layout-quality";
 import {
@@ -41,7 +41,9 @@ function fitInsertedBlocks(page: PdfPageState, inserted: HTMLElement[], scale: n
   if (fits.length === inserted.length) pageFits.set(translations, { scale, transform, fits });
 }
 
-export function paintTranslatedPage(pageState: PdfPageState, onEdit: () => void): boolean {
+export function paintTranslatedPage(
+  pageState: PdfPageState, onEdit: () => void, beginLayoutEdit?: EditableTranslationBlockOptions["beginLayoutEdit"]
+): boolean {
   const renderViewport = pageState.renderViewport;
   const translations = pageState.translations ?? pageState.translationDraft?.page.values;
   if (!renderViewport || !translations) return false;
@@ -167,6 +169,7 @@ export function paintTranslatedPage(pageState: PdfPageState, onEdit: () => void)
     if (reuseBlock) return;
     const editableBlock = createEditableTranslationBlock(pageState.translationLayer, {
       id: layout.block.id,
+      beginLayoutEdit,
       text,
       color: colors[index].foreground,
       fontFamily: blockLayout.fontFamily,

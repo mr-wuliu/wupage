@@ -20,8 +20,10 @@ import { ProviderError } from "../shared/errors";
 import { doubaoProviderNotice, isDoubaoProviderUnavailable, syncDoubaoTargetControls } from "../shared/doubao-ui";
 import type { ExtensionSettings } from "../shared/types";
 import { readTranslationBlockEdit } from "./editor";
+import { layoutEditScale, setupPdfLayoutHistory } from "./layout-history";
 import { setupPdfFontControl } from "./font-control";
-import { setupPdfDownloadMenu } from "./download-menu";
+import { setupPdfToolbarMenu } from "./toolbar-menu";
+import { setupPdfReadingView } from "./reading-view";
 import { setupPdfFind } from "./find-bar";
 import {
   buildRasterPdf, collectPdfExportScene, canvasToJpegBytes, composeTranslatedPageCanvas, downloadPdfBytes,
@@ -87,7 +89,8 @@ const provider = query<HTMLSelectElement>("#provider");
 const translateButton = query<HTMLButtonElement>("#translateDocument");
 const replaceButton = query<HTMLButtonElement>("#replaceDocument");
 const downloadButton = query<HTMLButtonElement>("#downloadDocument");
-const downloadMenu = setupPdfDownloadMenu(downloadButton, downloadTranslatedDocument);
+const downloadMenu = setupPdfToolbarMenu(downloadButton, item =>
+  void downloadTranslatedDocument(item.id === "downloadBilingual" ? "bilingual" : "translated"));
 const chooseFileButton = query<HTMLButtonElement>("#chooseFile");
 const fileInput = query<HTMLInputElement>("#fileInput");
 const dropZone = query<HTMLElement>("#dropZone");
@@ -127,6 +130,11 @@ let translationScrollTimer: number | undefined;
 let opening: AbortController | undefined;
 let selectionTools: SelectionTranslationController | undefined;
 const pdfFind = setupPdfFind(getReadingPageNumber, () => renderedPages);
+const layoutHistory = setupPdfLayoutHistory();
+const readingView = setupPdfReadingView(pagesElement, () => pageStates[getReadingPageNumber() - 1]?.canvasShell, view => {
+  selectionTools?.close();
+  pdfFind.setView(view);
+});
 const previews = createPreviewQueue<PdfPageState>(getReadingPageNumber, page => {
   return renderPdfPage(page).catch(error => {
     if (pageStates[page.pageNumber - 1] === page && page.previewRequested) renderPageError(page, error);
@@ -137,6 +145,7 @@ const previews = createPreviewQueue<PdfPageState>(getReadingPageNumber, page => 
 
 function beginOpen(): AbortController {
   downloadMenu.close();
+  readingView.close();
   opening?.abort();
   hideLoading();
   opening = new AbortController();
@@ -419,6 +428,7 @@ async function loadPdf(data: ArrayBuffer, name: string, autoTranslate: boolean, 
     pdfDocument = documentProxy;
     pdfLoadingTask = task;
     pageStates = nextPages;
+    layoutHistory.setDocument(pageStates);
     pdfFind.setDocument(pageStates);
     documentContext = nextContext;
     documentParagraphs = nextParagraphs;
@@ -443,6 +453,7 @@ async function loadPdf(data: ArrayBuffer, name: string, autoTranslate: boolean, 
   welcomeView.hidden = true;
   readerView.hidden = false;
   documentSummary.hidden = false;
+  readingView.show();
   replaceButton.hidden = false;
   query<HTMLElement>(".pdf-download").hidden = false;
   query<HTMLButtonElement>("#pdfFontAction").hidden = false;
@@ -558,7 +569,7 @@ function renderTranslatedPdfPage(pageState: PdfPageState): void {
   const rendered = paintTranslatedPage(pageState, () => {
     pdfFind.translationChanged(pageState);
     updateDownloadButtonState();
-  });
+  }, block => layoutHistory.begin(pageState, block));
   if (!rendered) return;
   if (!pageState.translations) updatePartialPageStatus(pageState);
   if (pageState.previewRequested) pdfFind.layersChanged();
@@ -976,7 +987,7 @@ async function* exportPdfPages(pages: PdfPageState[], documentProxy: PDFDocument
 
 function releaseOffscreenPage(page: PdfPageState): void {
   if (page.previewRequested || page.exporting || !page.renderViewport) return;
-  const scale = (page.renderViewport.width / page.pdfWidth) * (Number(page.translationLayer.dataset.coordinateScale) || 1);
+  const scale = layoutEditScale(page);
   for (const block of page.translationLayer.querySelectorAll<HTMLElement>(".translation-block[data-user-edited]")) {
     (page.layoutEdits ??= new Map()).set(block.dataset.blockId!, readTranslationBlockEdit(block, scale));
   }

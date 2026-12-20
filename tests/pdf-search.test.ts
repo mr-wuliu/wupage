@@ -95,6 +95,27 @@ describe("PDF reader find bar", () => {
     document.body.replaceChildren();
   });
 
+  it("finds only visible text in single views and restores the previous side-by-side scope", () => {
+    const find = setupPdfFind(() => 1, () => rendered);
+    find.setDocument([page(1, "sample sample", "sample")]);
+    key("f", { ctrlKey: true });
+    const scope = document.querySelector<HTMLSelectElement>("#pdfFindScope")!;
+    scope.value = "translation";
+    type("sample");
+    expect(status()).toContain("1 / 1");
+    vi.mocked(window.scrollBy).mockClear();
+    find.setView("original");
+    expect(scope.hidden).toBe(true);
+    expect(status()).toContain("1 / 2");
+    find.setView("translation");
+    expect(status()).toContain("1 / 1");
+    find.setView("both");
+    expect(scope.hidden).toBe(false);
+    expect(scope.value).toBe("translation");
+    expect(status()).toContain("1 / 1");
+    expect(window.scrollBy).not.toHaveBeenCalled();
+  });
+
   it("finds unmounted pages in both directions, reattaches highlights after rendering and resets on replacement", () => {
     const find = setupPdfFind(() => 1, () => rendered);
     expect(key("f", { ctrlKey: true })).toBe(true);

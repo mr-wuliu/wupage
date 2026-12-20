@@ -1,4 +1,5 @@
 import { protectPdfMath, type PdfFormula, type PdfTextMeasure } from "./math";
+import { protectPdfByline } from "./byline";
 import type { PdfPageRectangle } from "./math-structure";
 import { prepareRuledTableItems, preservePdfTableRules } from "./table-rules";
 import type { PdfGlyphPosition } from "./visibility";
@@ -130,7 +131,8 @@ export function extractTextBlocks(
     } };
   });
   const tableItems = prepareRuledTableItems(preservePdfTableRules(normalized, cells), tableCells);
-  const protectedMath = protectPdfMath(splitTocTextItems(tableItems, measure), measure, rules);
+  const content = pageNumber === 1 ? protectPdfByline(tableItems) : tableItems;
+  const protectedMath = protectPdfMath(splitTocTextItems(content, measure), measure, rules);
   const lines = collectLines(protectedMath.items);
   return collectParagraphs(lines, pageNumber)
     .map((block, index) => {
