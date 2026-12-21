@@ -5,8 +5,10 @@ import type { PdfTextBlock } from "./model";
 import type { PdfDocumentParagraphInput } from "./paragraph-flow";
 import type { PdfQueuePage, PdfQueuePageStatus } from "./translation-queue";
 import { originalReadingText } from "./search";
+import type { PdfLink, PdfPageLinks } from "./links";
 
 export interface PdfPageState {
+  links: PdfPageLinks;
   pageNumber: number;
   operatorCount: number;
   row: HTMLElement;
@@ -31,6 +33,7 @@ export interface PdfPageState {
   translationContext?: string;
   renderedTranslationContext?: string;
   previewRequested?: boolean;
+  openingScale?: number;
   exporting?: boolean;
   layoutEdits?: Map<string, ReturnType<typeof readTranslationBlockEdit>>;
   translationPending?: boolean;
@@ -47,7 +50,8 @@ export function createPageState(
   operatorCount: number,
   blocks: PdfTextBlock[],
   textContent: Awaited<ReturnType<PDFPageProxy["getTextContent"]>>,
-  onRetry: (pageNumber: number) => void
+  onRetry: (pageNumber: number) => void,
+  links: PdfLink[] = []
 ): PdfPageState {
   const viewport = page.getViewport({ scale: 1 });
   const row = document.createElement("article");
@@ -108,7 +112,10 @@ export function createPageState(
 
   row.append(originalPanel, translatedPanel);
   rows.append(row);
+  // Links on illustrations and preserved source lines keep their PDF rectangles.
+  const inline = new Set(blocks.flatMap(block => block.translatable ? block.links?.map(span => span.link) ?? [] : []));
   return {
+    links: { original: links, translated: links.filter(link => !inline.has(link)) },
     pageNumber,
     operatorCount,
     row,

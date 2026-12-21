@@ -17,6 +17,25 @@ export async function finishPdfRender(task: ReturnType<PDFPageProxy["render"]>, 
   await task.promise;
 }
 
+export function originalPageView(page: PDFPageProxy, shellWidth: number) {
+  const cssWidth = Math.max(320, Math.min(900, shellWidth || 720));
+  const outputScale = Math.min(window.devicePixelRatio || 1, 2);
+  const cssViewport = page.getViewport({ scale: cssWidth / page.getViewport({ scale: 1 }).width });
+  const viewport = page.getViewport({ scale: cssViewport.scale * outputScale });
+  return { cssViewport, viewport, outputScale };
+}
+
+export async function paintOriginalPage(
+  page: PDFPageProxy, canvas: HTMLCanvasElement, viewport: ReturnType<PDFPageProxy["getViewport"]>, needed: () => boolean
+): Promise<void> {
+  canvas.width = Math.floor(viewport.width);
+  canvas.height = Math.floor(viewport.height);
+  // Match the transparent rotated-glyph layer's grayscale antialiasing. An
+  // opaque source canvas uses LCD color fringes in Chromium on Windows.
+  canvas.getContext("2d", { alpha: true });
+  await finishPdfRender(page.render({ canvas, viewport }), needed);
+}
+
 type Matrix = number[];
 const identity = (): Matrix => [1, 0, 0, 1, 0, 0];
 function multiply(a: Matrix, b: Matrix): Matrix {

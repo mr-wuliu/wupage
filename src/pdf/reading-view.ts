@@ -39,5 +39,5 @@ export function setupPdfReadingView(
     if (Math.abs(delta) >= 1) window.scrollBy({ top: delta, behavior: "instant" });
     onChange(value);
   });
-  return { close: menu.close, show() { container.hidden = false; } };
+  return { close: menu.close, show() { container.hidden = false; }, hide() { container.hidden = true; } };
 }

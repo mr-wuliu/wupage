@@ -2,7 +2,7 @@ import { initializeInterfaceLanguage, localizeDocument, t } from "../shared/i18n
 import { anySignal } from "../shared/abort";
 // The worker computes PDF fingerprints in its own realm. Both bundles need
 // PDF.js's compatibility helpers on browsers without Uint8Array.toHex().
-import { GlobalWorkerOptions, getDocument, type PDFDocumentProxy } from "pdfjs-dist/legacy/build/pdf.mjs";
+import { GlobalWorkerOptions, getDocument, type PDFDocumentProxy, type PDFPageProxy } from "pdfjs-dist/legacy/build/pdf.mjs";
 import pdfWorkerUrl from "pdfjs-dist/legacy/build/pdf.worker.min.mjs?url";
 import { renderUiIcons, uiIconUrl } from "../shared/ui-icons";
 import { setupAppearance } from "../shared/appearance-runtime";
@@ -21,6 +21,7 @@ import { doubaoProviderNotice, isDoubaoProviderUnavailable, syncDoubaoTargetCont
 import type { ExtensionSettings } from "../shared/types";
 import { readTranslationBlockEdit } from "./editor";
 import { layoutEditScale, setupPdfLayoutHistory } from "./layout-history";
+import { bindPdfLinks, collectPdfLinks, mountPdfLinks, unmountPdfLinks } from "./link-view";
 import { setupPdfFontControl } from "./font-control";
 import { setupPdfToolbarMenu } from "./toolbar-menu";
 import { setupPdfReadingView } from "./reading-view";
@@ -30,8 +31,7 @@ import {
   translatedPdfFileName, type PdfExportLayout, type RasterPdfPage
 } from "./export";
 import { getExtensionDetailsUrl, getPdfLaunchOptions, openPdfWorkspaceInNewTab } from "../shared/pdf-launch";
-import { isRotatedPdfText, normalizePdfTextItems } from "./model";
-import { finishPdfRender, renderPageWithoutText, renderRotatedPdfText } from "./rendering";
+import { originalPageView, paintOriginalPage, renderPageWithoutText, renderRotatedPdfText } from "./rendering";
 import { PdfRasterCache } from "./raster-cache";
 import { validatePdfMathTranslation } from "./math";
 import { preparePdfDocument, pdfPageTranslationContext, type PdfDocumentContext } from "./document";
@@ -41,6 +41,7 @@ import { pdfSelectionContext } from "./selection";
 import { PdfTranslationQueue, type PdfQueuePage } from "./translation-queue";
 import { type PdfPageState, createPageState, renderOriginalTextLayer } from "./page-view";
 import { preparePdfPages } from "./page-extraction";
+import { showOpeningPreview } from "./opening-preview";
 import { paintTranslatedPage } from "./translation-layer";
 
 import "./styles.css";
@@ -128,9 +129,11 @@ let pendingSource: { url: string; autoTranslate: boolean } | undefined;
 let translationSession: PdfTranslationSession | undefined;
 let translationScrollTimer: number | undefined;
 let opening: AbortController | undefined;
+let openingPreview: ReturnType<typeof showOpeningPreview> | undefined;
 let selectionTools: SelectionTranslationController | undefined;
 const pdfFind = setupPdfFind(getReadingPageNumber, () => renderedPages);
 const layoutHistory = setupPdfLayoutHistory();
+bindPdfLinks(pagesElement, number => pageStates[number - 1]);
 const readingView = setupPdfReadingView(pagesElement, () => pageStates[getReadingPageNumber() - 1]?.canvasShell, view => {
   selectionTools?.close();
   pdfFind.setView(view);
@@ -283,6 +286,12 @@ function bindDocumentDrops(): void {
 
 function onReaderSettingsChange(): void {
   if (downloadButton.classList.contains("is-loading")) return;
+  if (openingPreview) {
+    cancelTranslationSession();
+    translateButton.classList.remove("is-loading");
+    void saveReaderSettings();
+    return;
+  }
   selectionTools?.close();
   for (const page of pageStates) page.translationRetryButton.hidden = true;
   // A different language or service requires an explicit start with that config.
@@ -379,6 +388,56 @@ async function openPdfUrl(value: string, autoTranslate: boolean, operation: Abor
   }
 }
 
+function previewDocument(pdf: PDFDocumentProxy, first: PDFPageProxy, name: string): void {
+  selectionTools?.close();
+  renderObserver?.disconnect();
+  previews.clear();
+  window.clearTimeout(translationScrollTimer);
+  if (translationSession) {
+    translationSession.scrolling = true;
+    translationSession.queue.suspend();
+  } else {
+    // Invalidate an older request still waiting for its settings to be saved.
+    translationRun++;
+    translateButton.classList.remove("is-loading");
+  }
+  pdfFind.setDocument([]);
+  readingView.hide();
+  translateButton.disabled = downloadButton.disabled = true;
+  statusToast.hidden = true;
+  progressBar.style.width = "0%";
+  documentName.textContent = name;
+  documentMeta.textContent = t("parsingPageOf", 0, pdf.numPages);
+  documentSummary.hidden = readerView.hidden = false;
+  welcomeView.hidden = true;
+  openingPreview = showOpeningPreview(pagesElement, pdf, first.getViewport({ scale: 1 }));
+  hideLoading();
+}
+
+function restorePreviousDocument(): void {
+  if (!openingPreview) return;
+  openingPreview.cancel();
+  openingPreview = undefined;
+  progressBar.style.width = "0%";
+  documentName.textContent = currentDocumentName;
+  documentMeta.textContent = "";
+  welcomeView.hidden = Boolean(pdfDocument);
+  documentSummary.hidden = readerView.hidden = !pdfDocument;
+  if (!pdfDocument) return;
+  readingView.show();
+  pdfFind.setDocument(pageStates);
+  for (const page of pageStates) renderObserver?.observe(page.row);
+  updateTranslationScopeControl();
+  translateButton.disabled = translateButton.classList.contains("is-loading")
+    || !pageStates.some(page => page.blocks.some(block => block.translatable));
+  updateDownloadButtonState();
+  if (translationSession) {
+    translationSession.scrolling = false;
+    refreshTranslationRange(translationSession);
+    pumpTranslationQueue(translationSession);
+  }
+}
+
 async function loadPdf(data: ArrayBuffer, name: string, autoTranslate: boolean, operation: AbortController, websiteUrl?: string): Promise<void> {
   assertCurrentOpen(operation);
   fileAccessNotice.hidden = true;
@@ -387,31 +446,43 @@ async function loadPdf(data: ArrayBuffer, name: string, autoTranslate: boolean, 
   const parsing = new AbortController();
   let destroyed: Promise<void> | undefined;
   const discard = () => destroyed ??= Promise.resolve().then(() => task.destroy()).catch(() => {});
-  const onAbort = () => { void discard(); };
+  const onAbort = () => { restorePreviousDocument(); void discard(); };
   operation.signal.addEventListener("abort", onAbort, { once: true });
   try {
     const documentProxy = await withTimeout(task.promise, PDF_OPEN_TIMEOUT_MS, t("pdfParsing"));
     assertCurrentOpen(operation);
+    const nextName = cleanFileName(name);
+    if (documentProxy.numPages > 1) {
+      const first = await withTimeout(documentProxy.getPage(1), PDF_OPEN_TIMEOUT_MS, t("pdfParsing"));
+      assertCurrentOpen(operation);
+      previewDocument(documentProxy, first, nextName);
+    }
     const parsedPages = await withTimeout(preparePdfPages(
       documentProxy, anySignal([operation.signal, parsing.signal]),
-      count => { loadingDetail.textContent = t("parsingPageOf", count, documentProxy.numPages); }
+      (count, number, viewport) => {
+        if (!openingPreview) return;
+        openingPreview.size(number, viewport);
+        documentMeta.textContent = t("parsingPageOf", count, documentProxy.numPages);
+        progressBar.style.width = `${Math.round(count * 100 / documentProxy.numPages)}%`;
+      }
     ),
       Math.min(300_000, Math.max(60_000, documentProxy.numPages * 2_000)), t("pdfTextExtraction"));
     assertCurrentOpen(operation);
-    const nextName = cleanFileName(name);
-    const documentPages = parsedPages.map(({ page, blocks, textContent }) => {
-      const viewport = page.getViewport({ scale: 1 });
-      return { blocks, width: viewport.width, height: viewport.height,
-        sourceText: normalizePdfTextItems(textContent.items.flatMap(item => "str" in item ? [item] : []), viewport)
-          .filter(item => !isRotatedPdfText(item.transform)).map(item => item.str).join(" ") };
-    });
-    const nextContext = preparePdfDocument(documentPages, nextName);
-    const nextParagraphs = preparePdfDocumentTranslations(documentPages, nextContext.abbreviations);
+    const nextContext = preparePdfDocument(parsedPages, nextName);
+    const nextParagraphs = preparePdfDocumentTranslations(parsedPages, nextContext.abbreviations);
     const rows = document.createDocumentFragment();
-    const nextPages = parsedPages.map(({ page, operatorCount, blocks, textContent }, index) =>
-      createPageState(rows, page, index + 1, operatorCount, blocks, textContent, retryPage));
+    const nextPages: PdfPageState[] = [];
+    let lastYield = performance.now();
+    for (const { page, operatorCount, blocks, textContent, links } of parsedPages) {
+      nextPages.push(createPageState(rows, page, nextPages.length + 1, operatorCount, blocks, textContent, retryPage, links));
+      if (performance.now() - lastYield >= 16) {
+        await new Promise<void>(resolve => setTimeout(resolve, 0));
+        assertCurrentOpen(operation);
+        lastYield = performance.now();
+      }
+    }
 
-    // Commit only after the replacement can be displayed, including its text and page layout.
+    // Keep the previous document and edits alive until the new layout is ready.
     const previousTask = pdfLoadingTask;
     selectionTools?.close();
     cancelTranslationSession();
@@ -437,13 +508,21 @@ async function loadPdf(data: ArrayBuffer, name: string, autoTranslate: boolean, 
     renderedPages = new Set();
     pageRenderTasks = new Map();
     documentName.textContent = nextName;
-    pagesElement.replaceChildren(rows);
+    if (openingPreview) {
+      openingPreview.commit(pageStates, rows);
+      openingPreview = undefined;
+    } else {
+      pagesElement.replaceChildren(rows);
+      window.scrollTo({ top: 0, behavior: "instant" });
+    }
+    progressBar.style.width = "0%";
     updateTranslationScopeControl();
     setupRenderObserver();
     for (const page of pageStates) renderObserver?.observe(page.row);
     if (previousTask) void Promise.resolve().then(() => previousTask.destroy()).catch(() => {});
   } catch (error) {
     parsing.abort();
+    if (!operation.signal.aborted) restorePreviousDocument();
     await discard();
     throw error;
   } finally {
@@ -461,7 +540,6 @@ async function loadPdf(data: ArrayBuffer, name: string, autoTranslate: boolean, 
   translateButton.disabled = !hasTranslatableText;
   updateDownloadButtonState();
   hideLoading();
-  window.scrollTo({ top: 0, behavior: "instant" });
   if (hasTranslatableText && autoTranslate) {
     await translateDocument();
   } else {
@@ -486,6 +564,7 @@ function retryPage(pageNumber: number): void {
 
 function setupRenderObserver(): void {
   renderObserver = new IntersectionObserver((entries) => {
+    if (openingPreview) return;
     for (const entry of entries) {
       const pageState = pageStates[Number((entry.target as HTMLElement).dataset.page) - 1];
       if (!pageState || pageState.row !== entry.target) continue;
@@ -520,24 +599,14 @@ async function renderPdfPageOnce(pageState: PdfPageState, documentProxy: PDFDocu
   const needed = () => pdfDocument === documentProxy && Boolean(pageState.previewRequested || pageState.exporting);
   const page = await documentProxy.getPage(pageState.pageNumber);
   if (!needed()) return;
-  const baseViewport = page.getViewport({ scale: 1 });
-  const cssWidth = Math.max(320, Math.min(900, pageState.canvasShell.clientWidth || 720));
-  const outputScale = Math.min(window.devicePixelRatio || 1, 2);
-  const cssViewport = page.getViewport({ scale: cssWidth / baseViewport.width });
-  const viewport = page.getViewport({ scale: cssViewport.scale * outputScale });
+  const { cssViewport, viewport, outputScale } = originalPageView(page, pageState.canvasShell.clientWidth);
   pageState.renderViewport = viewport;
   pageState.canvas.style.width = `${Math.floor(viewport.width / outputScale)}px`;
   pageState.canvas.style.height = `${Math.floor(viewport.height / outputScale)}px`;
   const restored = rasterCache.take(pageState);
-  if (!restored) {
-    pageState.canvas.width = Math.floor(viewport.width);
-    pageState.canvas.height = Math.floor(viewport.height);
-    // Match the transparent rotated-glyph layer's grayscale antialiasing. An
-    // opaque source canvas uses LCD color fringes in Chromium on Windows, so
-    // otherwise unchanged chart labels differ when composed into the translation.
-    pageState.canvas.getContext("2d", { alpha: true });
-    await finishPdfRender(page.render({ canvas: pageState.canvas, viewport }), needed);
-  }
+  const previewed = pageState.openingScale !== undefined && pageState.openingScale === viewport.scale;
+  pageState.openingScale = undefined;
+  if (!restored && !previewed) await paintOriginalPage(page, pageState.canvas, viewport, needed);
   if (!needed()) return;
   selectionTools?.close(pageState.originalTextLayer);
   await renderOriginalTextLayer(pageState, cssViewport);
@@ -552,6 +621,7 @@ async function renderPdfPageOnce(pageState: PdfPageState, documentProxy: PDFDocu
   }
   if (!needed()) return;
   renderedPages.add(pageState.pageNumber);
+  mountPdfLinks(pageState);
   pageState.canvasShell.classList.add("is-rendered");
   if (pageState.translations || pageState.translationDraft?.page.values.some((value, index) => pageState.blocks[index].translatable && value !== undefined)) renderTranslatedPdfPage(pageState);
   if (pageState.previewRequested) pdfFind.layersChanged();
@@ -587,7 +657,7 @@ function updateTranslationScopeControl(): void {
   translateButton.title = radius === null ? t("translateEntirePdf") : radius === 0
     ? t("translateThisPageAndContinueAsYouScroll")
     : t("translateThisPageAndPagesOnEachSide", radius);
-  if (pdfDocument) documentMeta.textContent = t("documentPageCount", pdfDocument.numPages, radius === null ? t("entireDocument") : t("pagesOnEachSide", radius));
+  if (pdfDocument && !openingPreview) documentMeta.textContent = t("documentPageCount", pdfDocument.numPages, radius === null ? t("entireDocument") : t("pagesOnEachSide", radius));
 }
 
 function cancelTranslationSession(): void {
@@ -599,7 +669,7 @@ function cancelTranslationSession(): void {
 }
 
 async function translateDocument(forDownload = false): Promise<PdfTranslationSession | undefined> {
-  if (!pdfDocument || !pageStates.length || translateButton.classList.contains("is-loading")
+  if (openingPreview || !pdfDocument || !pageStates.length || translateButton.classList.contains("is-loading")
     || (!forDownload && downloadButton.classList.contains("is-loading"))) return;
   const startingPage = getReadingPageNumber();
   const runId = ++translationRun;
@@ -714,6 +784,7 @@ async function translateDocument(forDownload = false): Promise<PdfTranslationSes
 }
 
 function scheduleReadingTranslation(event: Event): void {
+  if (openingPreview) return;
   if (event.type === "scroll") {
     previews.scroll(window.scrollY, window.innerHeight, performance.now());
     if (pdfFind.consumeScroll()) return;
@@ -797,7 +868,7 @@ function scheduleTranslationProgress(session: PdfTranslationSession): void {
 }
 
 function pumpTranslationQueue(session: PdfTranslationSession): void {
-  if (translationSession !== session || session.runId !== translationRun || session.scrolling
+  if (openingPreview || translationSession !== session || session.runId !== translationRun || session.scrolling
     || (downloadButton.classList.contains("is-loading") && !session.forDownload)) return;
   if (session.queue.busy && !session.busy) {
     session.busy = true;
@@ -823,6 +894,7 @@ function pumpTranslationQueue(session: PdfTranslationSession): void {
 }
 
 function finishTranslationBatch(session: PdfTranslationSession): void {
+  if (openingPreview) return;
   session.busy = false;
   translateButton.disabled = downloadButton.classList.contains("is-loading");
   translateButton.classList.remove("is-loading");
@@ -835,11 +907,10 @@ function finishTranslationBatch(session: PdfTranslationSession): void {
     const remaining = session.total - session.completed;
     showStatus(t("translationFinishedSuccessfulParagraphsFailedAcrossPagesCompleted", session.translated, remaining, session.failedPages), "error");
   } else {
-    const detail = session.radius === null || !session.followReading ? "" : t("scrollToTranslateNearbyPagesAutomatically");
-    showStatus(t("translationCompleteParagraphsCacheHits", session.translated, session.cached, detail), "success");
+    showStatus(t("translationCompleteParagraphsCacheHits", session.translated, session.cached), "success");
   }
   window.setTimeout(() => {
-    if (translationSession === session && !session.busy) progressBar.style.width = "0%";
+    if (!openingPreview && translationSession === session && !session.busy) progressBar.style.width = "0%";
   }, 1200);
 }
 
@@ -963,7 +1034,7 @@ async function* exportPdfPages(pages: PdfPageState[], documentProxy: PDFDocument
     try {
       const transform = searchable ? Array.from((await documentProxy.getPage(page.pageNumber)).getViewport({ scale: 1 }).transform ?? []) : [];
       if (canCopyUnchanged && unchanged) {
-        yield { ...geometry, loadImage: loadOriginal, scene: { text: [], images: [], transform, unchanged } };
+        yield { ...geometry, links: page.links, loadImage: loadOriginal, scene: { text: [], images: [], transform, unchanged } };
         continue;
       }
       await renderPdfPage(page);
@@ -971,7 +1042,7 @@ async function* exportPdfPages(pages: PdfPageState[], documentProxy: PDFDocument
       const scene = searchable ? await collectPdfExportScene(page.canvas, page.translationLayer, page.blocks, page.pdfWidth, page.pdfHeight,
         transform, page.backgroundTextCanvas) : undefined;
       signal.throwIfAborted();
-      yield { ...geometry, scene, loadImage: async () => {
+      yield { ...geometry, scene, links: collectPdfLinks(page), loadImage: async () => {
         signal.throwIfAborted();
         if (!page.translations) return canvasToJpegBytes(page.canvas);
         const canvas = composeTranslatedPageCanvas(page.translatedCanvas, page.translationLayer);
@@ -1000,9 +1071,11 @@ function releaseOffscreenPage(page: PdfPageState): void {
     if (canvas) canvas.width = canvas.height = 0;
   }
   page.backgroundTextCanvas = page.renderViewport = undefined;
+  page.openingScale = undefined;
   page.translationPaintPending = false;
   selectionTools?.close(page.originalTextLayer);
   page.originalTextLayer.replaceChildren();
+  unmountPdfLinks(page);
   page.readableText?.replaceChildren();
   page.translationLayer.replaceChildren();
   pdfFind.layersChanged();

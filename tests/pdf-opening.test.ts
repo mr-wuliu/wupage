@@ -157,7 +157,79 @@ describe("PDF source opening", () => {
     expect(getDocument).toHaveBeenCalledOnce();
   });
 
-  it.each(["parser", "text extraction"])("keeps the current editable reader when a replacement fails during %s", async stage => {
+  async function delayExtraction(count: number) {
+    const sample = await (await getDocument.getMockImplementation()!().promise).getPage(1);
+    let finish!: () => void, fail!: (error: Error) => void;
+    const gate = new Promise<void>((resolve, reject) => { finish = resolve; fail = reject; });
+    const render = vi.fn(() => ({ promise: Promise.resolve() }));
+    const destroy = vi.fn(async () => {});
+    getDocument.mockReturnValueOnce({ destroy, promise: Promise.resolve({
+      numPages: count,
+      getPage: async (number: number) => ({
+        ...sample, render,
+        getViewport: ({ scale }: { scale: number }) => ({ width: 612 * scale, height: 792 * scale, scale }),
+        getTextContent: async () => {
+          await gate;
+          const content = await sample.getTextContent();
+          content.items[0].str = `Page ${number} contents.`;
+          return content;
+        }
+      })
+    }) });
+    return { finish, fail, render, destroy };
+  }
+
+  it("paints a jumped-to page before text extraction and starts translation there without resetting scroll", async () => {
+    const pending = await delayExtraction(80);
+    let notify!: (entries: Partial<IntersectionObserverEntry>[]) => void;
+    vi.stubGlobal("IntersectionObserver", class {
+      constructor(callback: typeof notify) { notify = callback; }
+      observe() {}
+      disconnect() {}
+    });
+    vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(null);
+    vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
+      const number = Number(this.closest<HTMLElement>("article[data-page]")?.dataset.page);
+      const top = number ? (number - 65) * 1000 : 0;
+      return { top, bottom: number ? top + 980 : 75, left: 0, right: 600, width: 600, height: 980, x: 0, y: top, toJSON() {} };
+    });
+    await launch(fileUrl);
+    const row = '#pages article[data-page="65"]';
+    await vi.waitFor(() => expect(document.querySelector(row)).toBeTruthy());
+    expect(document.querySelector<HTMLElement>("#loadingOverlay")!.hidden).toBe(true);
+    expect(document.querySelector<HTMLElement>("#readerView")!.hidden).toBe(false);
+    expect(document.querySelector<HTMLButtonElement>("#translateDocument")!.disabled).toBe(true);
+    expect(document.querySelector("#documentMeta")?.textContent).toContain("/ 80");
+    notify([{ target: document.querySelector(row)!, isIntersecting: true }]);
+    await vi.waitFor(() => expect(document.querySelector(row + " .is-rendered canvas")).toBeTruthy());
+    const canvas = document.querySelector(row + " canvas");
+    expect(pending.render).toHaveBeenCalledOnce();
+    expect(document.querySelectorAll("#pages canvas")).toHaveLength(1);
+    expect(translated()).toBe(false);
+    vi.mocked(window.scrollTo).mockClear();
+    pending.finish();
+    await vi.waitFor(() => expect(translated()).toBe(true));
+    expect(document.querySelector(row + " .original-panel canvas")).toBe(canvas);
+    expect(window.scrollTo).not.toHaveBeenCalled();
+    expect(sendMessage.mock.calls.find(([r]) => r.type === "TRANSLATE_BATCH")?.[0])
+      .toMatchObject({ texts: ["Page 65 contents."] });
+  });
+
+  it("discards an interrupted preview without letting late extraction change the new reader", async () => {
+    const pending = await delayExtraction(15);
+    await launch("https://example.com/slow.pdf", false);
+    await vi.waitFor(() => expect(document.querySelectorAll("#pages .page-row")).toHaveLength(15));
+    submitUrl("https://example.com/latest.pdf");
+    await vi.waitFor(() => expect(document.querySelector("#documentName")?.textContent).toBe("latest.pdf"));
+    pending.finish();
+    await new Promise(resolve => setTimeout(resolve, 20));
+    expect(pending.destroy).toHaveBeenCalledOnce();
+    expect(document.querySelectorAll("#pages .page-row")).toHaveLength(1);
+    expect(document.querySelector("#documentMeta")?.textContent).not.toContain("/ 15");
+    expect(document.querySelector<HTMLButtonElement>("#translateDocument")!.disabled).toBe(false);
+  });
+
+  it.each(["parser", "text extraction", "preview"])("keeps the current editable reader when a replacement fails during %s", async stage => {
     const current = getDocument.getMockImplementation()!();
     await launch("https://example.com/current.pdf", false);
     await vi.waitFor(() => expect(document.querySelector("#documentName")?.textContent).toBe("current.pdf"));
@@ -166,13 +238,19 @@ describe("PDF source opening", () => {
     editor.contentEditable = "true";
     editor.textContent = "Unsaved edit";
     row.querySelector(".translation-text-layer")!.append(editor);
-    const discard = vi.fn(async () => {});
-    getDocument.mockImplementationOnce(() => ({
+    const pending = stage === "preview" ? await delayExtraction(12) : undefined;
+    const discard = pending?.destroy ?? vi.fn(async () => {});
+    if (!pending) getDocument.mockImplementationOnce(() => ({
       promise: stage === "parser" ? Promise.reject(new Error("Invalid replacement"))
         : Promise.resolve({ numPages: 1, getPage: async () => ({ getTextContent: async () => { throw new Error("Invalid replacement"); } }) }),
       destroy: discard
     }));
     submitUrl("https://example.com/broken.pdf");
+    if (pending) {
+      await vi.waitFor(() => expect(document.querySelectorAll("#pages .page-row")).toHaveLength(12));
+      expect(document.querySelector<HTMLButtonElement>("#downloadDocument")!.disabled).toBe(true);
+      pending.fail(new Error("Invalid replacement"));
+    }
     await vi.waitFor(() => expect(document.querySelector("#statusToast")?.textContent).toContain("Invalid replacement"));
     expect(discard).toHaveBeenCalledOnce();
     expect(current.destroy).not.toHaveBeenCalled();
@@ -365,7 +443,7 @@ describe("PDF source opening", () => {
     expect(requests()[0]).toBe(15);
     expect([...requests()].sort((a, b) => a - b)).toEqual(Array.from({ length: 11 }, (_, index) => index + 10));
     expect(document.querySelector('article[data-page="9"] .translation-canvas-shell')?.classList.contains("is-pending")).toBe(true);
-    expect(document.querySelector("#statusToast")?.textContent).toContain("滚动后自动补译");
+    expect(document.querySelector("#statusToast")?.textContent).toBe("翻译完成：11 段译文，缓存命中 0 段。");
     window.dispatchEvent(new Event("scroll"));
     await new Promise((resolve) => window.setTimeout(resolve, 250));
     expect(requests()).toHaveLength(11);

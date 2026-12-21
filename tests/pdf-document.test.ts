@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { preparePdfDocument, preparePdfTranslation, pdfPageTranslationContext, type PdfDocumentPage } from "../src/pdf/document";
 import { extractTextBlocks, type PdfTextBlock } from "../src/pdf/model";
+import { preparePdfDocumentTranslations } from "../src/pdf/paragraph-flow";
 
 function block(text: string, x: number, y: number, bold = false): PdfTextBlock {
   return { id: `${x}-${y}`, text, translatable: true, fontFamily: "serif", fontWeight: bold ? 700 : 400, fontSize: 10,
@@ -166,6 +167,72 @@ describe("academic PDF document boundaries", () => {
       block("3 Experimental design", 40, 610)]);
     preparePdfDocument([contents], "contents.pdf");
     expect(contents.blocks.every(b => b.translatable)).toBe(true);
+  });
+
+  it("separates a right-column list from a spanning note, preceding sections and floating captions", () => {
+    const note = block("Note. This note spans a table above both columns, not the right column alone.", 85, 670);
+    note.lines[0].width = 416;
+    note.lines.push({ ...note.lines[0], baselineY: 658 });
+    const discussion = block("Our contributions to the study are described here.", 45, 535);
+    const thanks = block("Acknowledgments", 40, 320, true);
+    const data = block("The supporting data are available.", 45, 90);
+    const first = block("Ng, H. (2022). Rare findings. ABC=Accidental Bibliography Context.", 310, 530);
+    const journal = block("Proceedings of a conference, 12(2), 34–56.", 320, 515);
+    const caption = block("Fig. B.1. Estimates of performance.", 40, 560);
+    const next = block("García, A. (2023). A second article.", 40, 520);
+    const last = block("Cho, B. (2024). A third article.", 310, 520);
+    // PDF object order interleaves the columns.
+    const pages = [page([note, block("References", 310, 555, true), discussion, first, thanks, journal, data]),
+      page([last, caption, next])];
+    const context = preparePdfDocument(pages, "columns.pdf");
+    const plans = preparePdfDocumentTranslations(pages, context.abbreviations);
+    const sent = plans.flatMap(plan => [...plan.inputs.values()].map(input => input.text));
+    for (const entry of [first, journal, next, last]) {
+      expect(entry).toMatchObject({ translatable: false, preserveOriginal: true, role: "reference" });
+      expect(sent).not.toContain(entry.text);
+    }
+    for (const prose of [note, discussion, thanks, data, caption]) expect(sent).toContain(prose.text);
+    expect(context.abbreviations.has("ABC")).toBe(false);
+    expect(pdfPageTranslationContext(context, pages[0].blocks, pages[1].blocks)).not.toContain("Rare findings");
+  });
+
+  it.each(["8. R E F E R E N C E S", "Works Cited:", "Bibliographie", "参考文献：", "引用文献", "참고 문헌"])(
+    "keeps %s separate from adjacent lines in the same font", heading => {
+      const blocks = extractTextBlocks(["Concluding remarks.", heading, "王明. 数据分析方法[J]. 科学学报, 2022, 8(3): 17–20."].map((str, i) =>
+        ({ str, transform: [10, 0, 0, 10, 40, 500 - 12 * i], width: 230, height: 10 })), 2);
+      preparePdfDocument([page(blocks)], "study.pdf");
+      expect(blocks.map(b => b.translatable)).toEqual([true, true, false]);
+    });
+
+  it("recognizes a cluster of entries without a heading and stops at a new typographic section", () => {
+    const entries = ["[7] Li, A. Study. 2019.", "[8] Dubois, B. Report. 2020.", "[9] Garcia, C. Book. 2021."];
+    const blocks = [block("Smith (2020) found a different result [1].", 40, 720),
+      ...entries.map((text, i) => block(text, 40, 640 - i * 25)),
+      { ...block("A Additional experiments", 40, 430, true), fontSize: 13 },
+      block("Details of the follow-up study.", 40, 390)];
+    preparePdfDocument([page(blocks)], "study.pdf");
+    expect(blocks.map(b => b.translatable)).toEqual([true, false, false, false, true, true]);
+  });
+
+  it("does not infer a bibliography from dates, decimals, narrative citations or a lone DOI", () => {
+    const blocks = [
+      "22 August 2012", "30 August 2012", "5 September 2012",
+      "4. LOS >6, PCCL ≤ 2092.89", "5. LOS >7, PCCL ≤ 2092.89", "6. LOS >8, PCCL ≤ 2092.89",
+      "Smith (2019) identified a gap.", "Jones (2020) supported it.", "Brown (2021) disagreed.",
+      "We started in 2021. Our protocol is available at https://doi.org/10.1234/abc."
+    ].map((text, i) => block(text, 40, 700 - 14 * i));
+    preparePdfDocument([page(blocks)], "study.pdf");
+    expect(blocks.every(b => b.translatable)).toBe(true);
+  });
+
+  it("carries a section title across a page break but releases a titled appendix on the same page", () => {
+    const pages = [page([block("References", 40, 45, true)]), page([
+      block("1. Albert J. Some work. 2022.", 40, 720), block("Journal name and page range.", 52, 702),
+      block("Appendix A. Supplementary Tables", 40, 530, true), block("Table entries follow.", 40, 500)
+    ]), page([block("The appendix continues.", 40, 650)])];
+    preparePdfDocument(pages, "study.pdf");
+    expect(pages[1].blocks.map(b => b.translatable)).toEqual([false, false, true, true]);
+    expect(pages[2].blocks[0].translatable).toBe(true);
   });
 
   it("uses document-defined acronyms in table cells and shared page context", () => {

@@ -3941,7 +3941,7 @@
     "message": "PDF 解析"
   },
   "parsingPageOf": {
-    "message": "正在解析第 $ARG1$ / $ARG2$ 页",
+    "message": "已解析 $ARG1$ / $ARG2$ 页",
     "placeholders": {
       "arg1": {
         "content": "$1"
@@ -4119,20 +4119,14 @@
       }
     }
   },
-  "scrollToTranslateNearbyPagesAutomatically": {
-    "message": "滚动后自动补译附近尚未翻译的页面。"
-  },
   "translationCompleteParagraphsCacheHits": {
-    "message": "翻译完成：$ARG1$ 段译文，缓存命中 $ARG2$ 段。$ARG3$",
+    "message": "翻译完成：$ARG1$ 段译文，缓存命中 $ARG2$ 段。",
     "placeholders": {
       "arg1": {
         "content": "$1"
       },
       "arg2": {
         "content": "$2"
-      },
-      "arg3": {
-        "content": "$3"
       }
     }
   },

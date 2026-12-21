@@ -4,6 +4,8 @@ import { PDFDocument, PDFName, PDFRawStream, PDFContentStream, PDFDict, PDFArray
   setTextRenderingMode, TextRenderingMode, setFillingRgbColor, setStrokingRgbColor,
   setLineWidth, pushGraphicsState, popGraphicsState, type PDFPage, type PDFFont } from "pdf-lib";
 import { removePdfText } from "./content-stream";
+import { PdfLinkWriter } from "./link-export";
+import { pdfLinkRect, safePdfUrl, type PdfLink, type PdfPageLinks } from "./links";
 import { pdfExportFontkit } from "./export-font";
 import { addExportPage, drawRasterPdfPage, type RasterPdfPage } from "./export";
 import { t } from "../shared/i18n";
@@ -50,25 +52,28 @@ export async function buildSearchablePdf(pages: Iterable<RasterPdfPage> | AsyncI
   const graphicsCopier = graphics && PDFObjectCopier.for(graphics.context, output.context);
   const optionalLayers = graphics?.catalog.has(PDFName.of("OCProperties"));
   const rewritten = new Map<PDFRawStream, PDFRef>();
+  const links = new PdfLinkWriter();
   for await (const source of pages) {
     const index = output.getPageCount(), scene = source.scene;
-    if (scene?.unchanged && original && !source.original) {
+    if (scene?.unchanged && original && !source.original && !source.links) {
       const [page] = await output.copyPages(original, [index]);
       output.addPage(page);
+      links.add(undefined, 0);
       continue;
     }
     const { page, translationX } = addExportPage(output, source);
     const originalPage = original?.getPage(index);
-    if (originalPage && scene) copyExternalLinks(originalPage, page, scene.transform, source.width, translationX);
-    if (source.original) {
+    links.add(source.links ?? (originalPage && scene
+      ? externalLinks(originalPage, scene.transform, source.width, source.height) : undefined), translationX);
+    if (source.original || scene?.unchanged) {
       const embedded = originalPage && originalCopier && scene && !optionalLayers
         ? await embedPanel(output, originalPage, originalCopier, scene.transform, source.height) : undefined;
       if (embedded) {
         page.drawPage(embedded, { x: 0, y: 0 });
-        if (scene?.unchanged) page.drawPage(embedded, { x: translationX, y: 0 });
+        if (source.original && scene?.unchanged) page.drawPage(embedded, { x: translationX, y: 0 });
       } else {
         const image = await drawRasterPdfPage(page, source, 0, source.original);
-        if (scene?.unchanged) page.drawImage(image, { x: translationX, y: 0, width: source.width, height: source.height });
+        if (source.original && scene?.unchanged) page.drawImage(image, { x: translationX, y: 0, width: source.width, height: source.height });
       }
       if (scene?.unchanged) continue;
     }
@@ -116,6 +121,7 @@ export async function buildSearchablePdf(pages: Iterable<RasterPdfPage> | AsyncI
     page.pushOperators(endText(), popGraphicsState());
   }
   if (!output.getPageCount()) throw new Error(t("noPdfPagesToExport"));
+  links.write(output);
   const bytes = await output.save({ useObjectStreams: true });
   onFontFallback?.(fontFallbackPages);
   return bytes;
@@ -139,12 +145,12 @@ async function embedPanel(output: PDFDocument, source: PDFPage, copier: PDFObjec
   } catch { return undefined; }
 }
 
-function copyExternalLinks(source: PDFPage, target: PDFPage, transform: number[], width: number, translationX: number): void {
+// Callers without a reader scene's link metadata can still supply the source PDF.
+function externalLinks(source: PDFPage, transform: number[], width: number, height: number): PdfPageLinks | undefined {
   if (transform.length !== 6 || !transform.every(Number.isFinite)) return;
   const annotations = source.node.lookup(PDFName.of("Annots"));
   if (!(annotations instanceof PDFArray)) return;
-  const [a, b, c, d, e, f] = transform;
-  const height = target.getHeight();
+  const links: PdfLink[] = [];
   for (let i = 0; i < annotations.size(); i++) {
     const entry = annotations.lookup(i);
     if (!(entry instanceof PDFDict) || entry.get(PDFName.of("Subtype")) !== PDFName.of("Link")) continue;
@@ -153,29 +159,14 @@ function copyExternalLinks(source: PDFPage, target: PDFPage, transform: number[]
       || !(rect instanceof PDFArray) || rect.size() !== 4) continue;
     const value = action.lookup(PDFName.of("URI"));
     if (!(value instanceof PDFString || value instanceof PDFHexString)) continue;
-    let address: URL;
-    try { address = new URL(value.decodeText()); } catch { continue; }
-    if (address.protocol !== "http:" && address.protocol !== "https:") continue;
+    const url = safePdfUrl(value.decodeText());
+    if (!url) continue;
     const coords = [0, 1, 2, 3].map(index => rect.lookup(index));
     if (!coords.every(coord => coord instanceof PDFNumber)) continue;
-    const values = coords.map(coord => coord.asNumber());
-    if (!values.every(Number.isFinite)) continue;
-    const [left, bottom, right, top] = values;
-    const corners = [[left, bottom], [left, top], [right, bottom], [right, top]]
-      .map(([x, y]) => [a * x + c * y + e, height - (b * x + d * y + f)]);
-    const xs = corners.map(([x]) => x), ys = corners.map(([, y]) => y);
-    const bounds = [Math.max(0, Math.min(...xs)), Math.max(0, Math.min(...ys)),
-      Math.min(width, Math.max(...xs)), Math.min(height, Math.max(...ys))];
-    if (bounds[0] >= bounds[2] || bounds[1] >= bounds[3]) continue;
-    const context = target.doc.context;
-    // URI actions use URL bytes. A UTF-16 text string is not a usable URI in PDF readers.
-    const uri = PDFHexString.of(Array.from(new TextEncoder().encode(address.href),
-      byte => byte.toString(16).padStart(2, "0")).join(""));
-    for (const x of translationX ? [0, translationX] : [0]) target.node.addAnnot(context.register(context.obj({
-      Type: "Annot", Subtype: "Link", Rect: [bounds[0] + x, bounds[1], bounds[2] + x, bounds[3]], Border: [0, 0, 0],
-      A: { Type: "Action", S: "URI", URI: uri }
-    })));
+    const link = pdfLinkRect({ transform, width, height }, coords.map(coord => coord.asNumber()), { url });
+    if (link) links.push(link);
   }
+  return { original: links, translated: links };
 }
 
 function stripPageText(page: PDFPage, rewritten: Map<PDFRawStream, PDFRef>): boolean {

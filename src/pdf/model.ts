@@ -1,5 +1,7 @@
 import { protectPdfMath, type PdfFormula, type PdfTextMeasure } from "./math";
 import { protectPdfByline } from "./byline";
+import { linkSpans, mergeLinkSpans, type PdfLink, type PdfLinkSpan } from "./links";
+import { isReferenceHeading, endsReferenceSection } from "./section-headings";
 import type { PdfPageRectangle } from "./math-structure";
 import { prepareRuledTableItems, preservePdfTableRules } from "./table-rules";
 import type { PdfGlyphPosition } from "./visibility";
@@ -51,10 +53,12 @@ export interface PdfTextBlock {
   tocPart?: "title" | "leader";
   role?: "reference" | "identifier" | "figure-label";
   paragraphId?: string;
+  links?: PdfLinkSpan[];
 }
 
 interface TextLine {
   text: string;
+  links?: PdfLinkSpan[];
   x: number;
   y: number;
   right: number;
@@ -104,7 +108,8 @@ export function extractTextBlocks(
   measure?: PdfTextMeasure,
   rules: readonly PdfPageRectangle[] = [],
   cells: readonly PdfPageRectangle[] = [],
-  tableCells: readonly PdfPageRectangle[] = []
+  tableCells: readonly PdfPageRectangle[] = [],
+  links: readonly PdfLink[] = []
 ): PdfTextBlock[] {
   const repaired = repairSplitWords(deduplicateTextItems(items));
   const normalized = repaired.map((item, index) => {
@@ -133,7 +138,7 @@ export function extractTextBlocks(
   const tableItems = prepareRuledTableItems(preservePdfTableRules(normalized, cells), tableCells);
   const content = pageNumber === 1 ? protectPdfByline(tableItems) : tableItems;
   const protectedMath = protectPdfMath(splitTocTextItems(content, measure), measure, rules);
-  const lines = collectLines(protectedMath.items);
+  const lines = collectLines(protectedMath.items, links);
   return collectParagraphs(lines, pageNumber)
     .map((block, index) => {
       const formulas = protectedMath.formulas.filter((formula) => block.text.includes(formula.placeholder));
@@ -260,7 +265,7 @@ function preserveRotatedText(item: PdfTextItemLike): PdfTextItemLike {
   };
 }
 
-function collectLines(items: ReadonlyArray<PdfTextItemLike>): TextLine[] {
+function collectLines(items: ReadonlyArray<PdfTextItemLike>, links: readonly PdfLink[]): TextLine[] {
   const lines: TextLine[] = [];
   let current: TextLine | undefined;
   let previousX = Number.NEGATIVE_INFINITY;
@@ -329,6 +334,10 @@ function collectLines(items: ReadonlyArray<PdfTextItemLike>): TextLine[] {
       current.fontWeight = [...current.weights].sort((a, b) => b[1] - a[1])[0][0];
     }
 
+    if (links.length && !current.preserveOriginal) {
+      const spans = linkSpans(item, text, current.text.length - text.length, links);
+      if (spans.length) (current.links ??= []).push(...spans);
+    }
     previousX = x + width;
     explicitSpace = false;
   }
@@ -388,13 +397,27 @@ function collectParagraphs(lines: TextLine[], pageNumber: number): Omit<PdfTextB
         height: line.height,
         ...(line.sourceBounds ? { sourceBounds: line.sourceBounds } : {})
       }));
+      let text = "";
+      const spans: PdfLinkSpan[] = [];
+      for (const [index, line] of normalizedLines.entries()) {
+        text = joinPdfLines(text, line.text);
+        const offset = text.length - line.text.length;
+        // Joining a hyphenated word may have removed the previous line's last character.
+        const last = spans.at(-1);
+        if (last && last.end > offset) last.end = offset;
+        for (const span of region[index].links ?? []) {
+          spans.push({ link: span.link, start: offset + span.start, end: offset + span.end });
+        }
+      }
+      const boldPrefix = regionIndex === 0 && fontWeight < 600 ? region[0].boldPrefix : undefined;
       blocks.push({
-        text: normalizedLines.reduce((text, line) => joinPdfLines(text, line.text), ""),
+        text,
+        ...(spans.length ? { links: mergeLinkSpans(text, spans, boldPrefix?.length) } : {}),
         lines: normalizedLines,
         fontFamily: region[0].fontFamily,
         fontWeight,
         fontSize: Math.max(...region.map((line) => line.height)),
-        ...(regionIndex === 0 && fontWeight < 600 && region[0].boldPrefix ? { boldPrefix: region[0].boldPrefix } : {}),
+        ...(boldPrefix ? { boldPrefix } : {}),
         ...(region.some((line) => line.preserveOriginal) ? { preserveOriginal: true } : {}),
         ...(region.some((line) => line.backgroundText) ? { backgroundText: true } : {}),
         ...(region[0].tocPart ? { tocPart: region[0].tocPart } : {}),
@@ -441,6 +464,9 @@ function splitParagraphRegions(lines: TextLine[]): TextLine[][] {
 
 function canJoinParagraph(previous: TextLine, next: TextLine, paragraph: TextLine[]): boolean {
   if (previous.preserveOriginal || next.preserveOriginal || previous.tocPart || next.tocPart || previous.tableCell !== next.tableCell) return false;
+  // A heading and the entries immediately below it can share a font and
+  // leading. Keep the label editable without translating the first entry.
+  if (isReferenceHeading(previous.text) || isReferenceHeading(next.text) || endsReferenceSection(next.text)) return false;
   const verticalGap = Math.abs(previous.y - next.y);
   const averageHeight = (previous.height + next.height) / 2;
   const sameColumn = Math.abs(previous.x - next.x) <= Math.max(18, averageHeight * 1.7);

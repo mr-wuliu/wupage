@@ -169,6 +169,7 @@ export function paintTranslatedPage(
     if (reuseBlock) return;
     const editableBlock = createEditableTranslationBlock(pageState.translationLayer, {
       id: layout.block.id,
+      links: layout.block.links,
       beginLayoutEdit,
       text,
       color: colors[index].foreground,

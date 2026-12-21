@@ -3941,7 +3941,7 @@
     "message": "PDF parsing"
   },
   "parsingPageOf": {
-    "message": "Parsing page $ARG1$ of $ARG2$",
+    "message": "Parsed $ARG1$ of $ARG2$ pages",
     "placeholders": {
       "arg1": {
         "content": "$1"
@@ -4119,20 +4119,14 @@
       }
     }
   },
-  "scrollToTranslateNearbyPagesAutomatically": {
-    "message": "Scroll to translate nearby pages automatically."
-  },
   "translationCompleteParagraphsCacheHits": {
-    "message": "Translation complete. Paragraphs: $ARG1$. Cache hits: $ARG2$. $ARG3$",
+    "message": "Translation complete. Paragraphs: $ARG1$. Cache hits: $ARG2$.",
     "placeholders": {
       "arg1": {
         "content": "$1"
       },
       "arg2": {
         "content": "$2"
-      },
-      "arg3": {
-        "content": "$3"
       }
     }
   },

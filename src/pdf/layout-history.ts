@@ -58,6 +58,7 @@ export function setupPdfLayoutHistory() {
   }
 
   function keydown(event: KeyboardEvent): void {
+    if (!pages[0]?.translationLayer.isConnected) return;
     if (event.defaultPrevented || event.isComposing || event.altKey || !(event.ctrlKey || event.metaKey)) return;
     const key = event.key.toLowerCase();
     if (key !== "z" && !(key === "y" && !event.shiftKey)) return;

@@ -1,4 +1,5 @@
 import { t } from "../shared/i18n";
+import type { PdfLinkSpan } from "./links";
 import { readFormulaText, renderFormulaText, type PdfFormulaImage } from "./math-rendering";
 import { uiIconMarkup, type UiIconName } from "../shared/ui-icons";
 import { growTranslationBlock, numericStyle, refreshTranslationBlockOverflow, setTranslationFontSize } from "./text-fit";
@@ -23,6 +24,7 @@ export interface EditableTranslationBlockOptions extends TranslationBlockGeometr
   fontSizeStep?: number;
   maximumAutoHeight?: number;
   formulaImages?: PdfFormulaImage[];
+  links?: readonly PdfLinkSpan[];
   onDelete?: () => void;
   onTextChange?: (text: string) => void;
   beginLayoutEdit?: (block: HTMLElement) => () => void;
@@ -58,7 +60,7 @@ export function createEditableTranslationBlock(
     text.style.textIndent = `${-options.hangingIndent}px`;
   }
   if (options.formulaImages?.length || /⟪WUPAGEOPEN\d+⟫/u.test(options.text)) {
-    renderFormulaText(text, options.text, options.formulaImages ?? [], options.fontSize);
+    renderFormulaText(text, options.text, options.formulaImages ?? [], options.fontSize, options.links);
   }
   else text.textContent = options.text;
   text.addEventListener("input", () => {

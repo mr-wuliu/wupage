@@ -4,7 +4,7 @@ import path from "node:path";
 import assert from "node:assert/strict";
 import { createServer } from "node:http";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { PDFDocument, StandardFonts } from "pdf-lib";
+import { PDFDocument, PDFName, PDFString, StandardFonts } from "pdf-lib";
 
 const root = path.resolve(fileURLToPath(new URL("..", import.meta.url)));
 const output = path.join(root, ".npm-cache/pdf-scope");
@@ -13,6 +13,15 @@ const fixture = await PDFDocument.create();
 const font = await fixture.embedFont(StandardFonts.Helvetica);
 for (let number = 1; number <= 40; number++) {
   fixture.addPage([595, 842]).drawText(`Scope page ${number}.`, { x: 60, y: 740, size: 12, font });
+}
+const webAddress = "https://example.invalid/paper";
+for (const [index, action] of [
+  { Dest: [fixture.getPage(1).ref, "XYZ", 60, 740, null] },
+  { A: { S: "URI", URI: PDFString.of(webAddress) } }
+].entries()) {
+  fixture.getPage(index).node.addAnnot(fixture.context.register(fixture.context.obj({
+    Type: "Annot", Subtype: "Link", Rect: [60, 737, 140, 751], ...action
+  })));
 }
 const file = path.join(output, "scope.pdf");
 await fs.writeFile(file, await fixture.save());
@@ -35,7 +44,7 @@ const server = createServer(async (request, response) => {
     if (holdFirstTwo && gates.length < 2) await new Promise(resolve => gates.push(resolve));
     response.setHeader("content-type", "application/json");
     response.end(JSON.stringify({ choices: [{ message: {
-      content: JSON.stringify(texts.map(text => `第 ${/Scope page\s*(\d+)/u.exec(text)[1]} 页译文`))
+      content: JSON.stringify(texts.map(text => text.replace(/Scope page\s*(\d+)\./u, "第 $1 页译文")))
     } }] }));
   } catch (error) { response.writeHead(500).end(String(error)); }
 });
@@ -235,7 +244,11 @@ try {
     const downloaded = await downloadEvent;
     const pdf = path.join(output, name);
     await downloaded.saveAs(pdf);
-    assert.equal((await PDFDocument.load(await fs.readFile(pdf))).getPageCount(), 40);
+    const document = await PDFDocument.load(await fs.readFile(pdf));
+    assert.equal(document.getPageCount(), 40);
+    const firstLink = index => document.getPage(index).node.Annots().lookup(0);
+    assert.equal(firstLink(0).lookup(PDFName.of("Dest")).get(0), document.getPage(1).ref);
+    assert.equal(firstLink(1).lookup(PDFName.of("A")).lookup(PDFName.of("URI")).decodeText(), webAddress);
     await reader.waitForFunction(() => !document.querySelector("#downloadDocument").disabled);
   };
   await exportDocument("full-translated.pdf");
@@ -349,12 +362,34 @@ try {
   assert.equal(await reader.locator("#documentName").textContent(), "second.pdf");
   assert.deepEqual(calls.slice(6).sort((a, b) => a - b), [1, 2, 3, 4, 5, 6]);
   await reader.screenshot({ path: path.join(output, "opened-auto-translated.png") });
+  await reader.evaluate(() => {
+    window.open = (url, target, features) => { window.openedLink = { url, target, features }; };
+  });
+  for (const panel of [".original-panel", ".translated-panel"]) {
+    await scrollTo(1);
+    const citation = reader.locator('article[data-page="1"] ' + panel + ' a.pdf-link');
+    if (panel === ".translated-panel") {
+      assert.equal(await citation.textContent(), "第 1 页译文");
+      await citation.click({ modifiers: ["Alt"] });
+      assert.ok(await reader.evaluate(() => document.activeElement.isContentEditable));
+    }
+    await citation.click();
+    await reader.waitForFunction(() => {
+      const rect = document.querySelector('article[data-page="2"] .canvas-shell').getBoundingClientRect();
+      const top = document.querySelector(".topbar").getBoundingClientRect().bottom;
+      return Math.abs(rect.top + rect.height * (1 - 740 / 842) - top - 12) < 2;
+    });
+    await reader.evaluate(() => { window.openedLink = null; });
+    await reader.locator('article[data-page="2"] ' + panel + ' a.pdf-link').click();
+    assert.deepEqual(await reader.evaluate(() => window.openedLink),
+      { url: webAddress, target: "_blank", features: "noopener,noreferrer" });
+  }
   assert.deepEqual(errors, []);
   const report = { samplePages: 40, defaultPages: 11, afterOverlap: 16, afterJump: 26,
     afterCurrentOnly: 28, afterFullExport: 40, afterUnlimited: 40, activeJumpCalls,
     fullExportPages: 40, directExportPages: 40, preservedEdit: true, repeatedExportReused: true,
     readingViews: ["original", "translation", "both"], preservedFindScope: true, exportFromOriginal: true,
-    layoutUndoRedo: true, nativeTextUndo: true,
+    layoutUndoRedo: true, nativeTextUndo: true, linksOnBothSides: true, exportedLinks: true,
     automaticSources, automaticPages: 6, replacementDropAutoTranslated: true };
   await fs.writeFile(path.join(output, "report.json"), JSON.stringify(report, null, 2));
   console.log(JSON.stringify(report));
