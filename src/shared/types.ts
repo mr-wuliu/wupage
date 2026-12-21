@@ -222,6 +222,7 @@ export interface ExtensionSettings {
   glossaryGroups?: import("./glossary").GlossaryGroup[];
   elementExclusions?: import("./element-exclusions").ElementRule[];
   elementExclusionDefaultsVersion?: number;
+  openaiModelMigrationVersion?: number;
   elementInclusions?: import("./element-exclusions").ElementRule[];
   frameTranslation?: import("./frame-session").FrameTranslationSettings;
   videoTranslation?: VideoTranslationSettings;

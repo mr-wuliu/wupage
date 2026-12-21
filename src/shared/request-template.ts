@@ -1,5 +1,6 @@
 import { t } from "./i18n";
 import { geminiReasoningEffort } from "./gemini";
+import { openaiReasoningEffort } from "./openai";
 import type { LlmRequestTemplate, ProviderConfig, TranslateBatchRequest } from "./types";
 
 export type LlmTemplateProvider = Extract<ProviderConfig, { systemPrompt: string }>;
@@ -55,7 +56,8 @@ export function requestTemplateContext(
 /** Keep the editable defaults and the generated text request in sync. Never embed credentials. */
 export function defaultLlmRequestTemplate(config: LlmTemplateProvider): Pick<LlmRequestTemplate, "headers" | "body"> {
   const anthropic = config.type === "anthropic-compatible";
-  const reasoningEffort = config.type === "gemini" ? geminiReasoningEffort(config) : undefined;
+  const reasoningEffort = config.type === "gemini" ? geminiReasoningEffort(config)
+    : config.type === "openai-compatible" ? openaiReasoningEffort(config) : undefined;
   const headers: Record<string, string> = { "Content-Type": "application/json" };
   if (anthropic) {
     headers["anthropic-version"] = "2023-06-01";

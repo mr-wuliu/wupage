@@ -197,6 +197,8 @@ describe("normalizeSettings", () => {
   it.each([
     ["gpt-4o-mini", "https://api.openai.com/v1", "gpt-6-luna"],
     ["gpt-4o-mini", " https://api.openai.com/v1/ ", "gpt-6-luna"],
+    ["gpt-4o-mini", "https://API.openai.com:443/v1", "gpt-6-luna"],
+    ["gpt-4o-mini", "https://api.openai.com.example.com/v1", "gpt-4o-mini"],
     ["gpt-4o-mini", "http://127.0.0.1:11434/v1", "gpt-4o-mini"],
     ["gpt-4.1-mini", "https://api.openai.com/v1", "gpt-4.1-mini"]
   ])("normalizes saved OpenAI Compatible model %s at %s to %s", (model, baseURL, expectedModel) => {
@@ -211,6 +213,19 @@ describe("normalizeSettings", () => {
       apiKey: "saved-key",
       baseURL
     });
+  });
+
+  it("moves gpt-4o-mini to gpt-6-luna once and keeps a later manual choice", () => {
+    const saved = normalizeSettings(undefined).providers.find((provider) => provider.type === "openai-compatible")!;
+    const openai = (settings: ReturnType<typeof normalizeSettings>) =>
+      settings.providers.find((provider) => provider.id === saved.id)!;
+    const migrated = normalizeSettings({ activeProviderId: saved.id, providers: [{ ...saved, model: "gpt-4o-mini" }] });
+    expect(migrated.openaiModelMigrationVersion).toBe(1);
+    expect(openai(migrated)).toMatchObject({ model: "gpt-6-luna" });
+
+    const chosen = normalizeSettings({ ...migrated, providers: [{ ...openai(migrated), model: "gpt-4o-mini" }] });
+    expect(openai(chosen)).toMatchObject({ model: "gpt-4o-mini" });
+    expect(openai(normalizeSettings(chosen))).toMatchObject({ model: "gpt-4o-mini" });
   });
 
   it("preserves custom providers and falls back when the active provider is disabled", () => {

@@ -15,6 +15,7 @@ import { TRANSLATION_DISPLAY_MODE_VALUES, type ExtensionSettings, type ProviderC
 import { normalizeFrameTranslation } from "./frame-session";
 import { normalizeGlossaryGroups } from "./glossary";
 import { ELEMENT_EXCLUSION_DEFAULTS_VERSION, migrateElementExclusionDefaults, normalizeElementInclusions } from "./element-exclusions";
+import { isOfficialOpenAIEndpoint, OPENAI_MODEL_MIGRATION_VERSION } from "./openai";
 
 export async function getSettings(): Promise<ExtensionSettings> {
   const result = await chrome.storage.local.get(SETTINGS_KEY);
@@ -46,6 +47,7 @@ export function normalizeSettings(value: unknown): ExtensionSettings {
   const concurrency = clampNumber(input.concurrency, 1, 8, DEFAULT_SETTINGS.concurrency);
   const storedProviders = Array.isArray(input.providers)
     ? input.providers.filter(isProviderConfig)
+      .map((provider) => migrateOpenAIModel(provider, input.openaiModelMigrationVersion))
     : [];
   const requestedId = migrateTranslationApis(storedProviders, readString(input.activeProviderId, DEFAULT_SETTINGS.activeProviderId));
   const providers = mergeProviders(storedProviders, chunkSize, concurrency);
@@ -67,6 +69,7 @@ export function normalizeSettings(value: unknown): ExtensionSettings {
     elementExclusions: migrateElementExclusionDefaults(input.elementExclusions, input.elementExclusionDefaultsVersion),
     elementInclusions: normalizeElementInclusions(input.elementInclusions),
     elementExclusionDefaultsVersion: ELEMENT_EXCLUSION_DEFAULTS_VERSION,
+    openaiModelMigrationVersion: OPENAI_MODEL_MIGRATION_VERSION,
     shortcuts: normalizeShortcuts(input.shortcuts),
     localShortcuts: normalizeLocalShortcuts(input.localShortcuts),
     shortcutEnabled: normalizeShortcutEnabled(input.shortcutEnabled, input.shortcuts, input.localShortcuts),
@@ -143,6 +146,14 @@ function migrateTranslationApis(providers: ProviderConfig[], activeId: string): 
   return activeId;
 }
 
+/** OpenAI shuts gpt-4o-mini down on 14 Jan 2027 and lists gpt-6-luna as its replacement.
+ * Run once, so a model chosen afterwards is kept. */
+function migrateOpenAIModel(provider: ProviderConfig, version: unknown): ProviderConfig {
+  if (typeof version === "number" && version >= OPENAI_MODEL_MIGRATION_VERSION) return provider;
+  return provider.type === "openai-compatible" && provider.model === "gpt-4o-mini"
+    && isOfficialOpenAIEndpoint(provider.baseURL) ? { ...provider, model: "gpt-6-luna" } : provider;
+}
+
 function isTranslationDisplayMode(value: unknown): value is ExtensionSettings["translationDisplayMode"] {
   return TRANSLATION_DISPLAY_MODE_VALUES.some(mode => mode === value);
 }
@@ -213,11 +224,6 @@ function normalizeProvider(
   if (provider.type === "deepseek"
     && (provider.model === "deepseek-v4-flash" || provider.model === "deepseek-v4-flash-vision-exp")) {
     provider = { ...provider, model: "deepseek-flash" };
-  }
-  // OpenAI shuts gpt-4o-mini down on 14 Jan 2027 and lists gpt-6-luna as its replacement.
-  if (provider.type === "openai-compatible" && provider.model === "gpt-4o-mini"
-    && /^https:\/\/api\.openai\.com(?:\/|$)/i.test(provider.baseURL.trim())) {
-    provider = { ...provider, model: "gpt-6-luna" };
   }
   if (provider.type === "openai-compatible") {
     provider = {

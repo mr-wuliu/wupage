@@ -7,6 +7,7 @@ import { DEFAULT_SHORTCUTS, DEFAULT_SHORTCUT_ENABLED } from "./shortcuts";
 import { DEFAULT_LOCAL_SHORTCUTS } from "./local-shortcuts";
 import { ELEMENT_EXCLUSION_DEFAULTS_VERSION, normalizeElementExclusions } from "./element-exclusions";
 import { GEMINI_MODELS } from "./gemini";
+import { OPENAI_MODEL_MIGRATION_VERSION } from "./openai";
 
 export const DEFAULT_LLM_PROMPT =
   "You are a translation engine. Translate each input item into {{targetLang}}. Preserve meaning, numbers, links, code-like tokens, placeholders like ⟪WUPAGE0⟫, and formatting. Return only a JSON array of strings in the same order.";
@@ -16,6 +17,7 @@ export const DEFAULT_SETTINGS: ExtensionSettings = {
   elementExclusions: normalizeElementExclusions(undefined),
   elementInclusions: [],
   elementExclusionDefaultsVersion: ELEMENT_EXCLUSION_DEFAULTS_VERSION,
+  openaiModelMigrationVersion: OPENAI_MODEL_MIGRATION_VERSION,
   shortcuts: { ...DEFAULT_SHORTCUTS },
   localShortcuts: { ...DEFAULT_LOCAL_SHORTCUTS },
   shortcutEnabled: { ...DEFAULT_SHORTCUT_ENABLED },

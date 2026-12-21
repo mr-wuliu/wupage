@@ -549,8 +549,25 @@ describe("temperature fallback", () => {
   const request = { texts: ["hello"], sourceLang: "en", targetLang: "zh-CN" };
   const ok = () => new Response(JSON.stringify({ choices: [{ message: { content: '["你好"]' } }] }));
 
+  it.each([
+    ["gpt-6-luna", "https://api.openai.com/v1", "none"],
+    ["gpt-6-luna", "https://api.openai.com:443/v1/", "none"],
+    ["gpt-6-luna", "https://proxy.example.com/v1", undefined],
+    ["gpt-5", "https://api.openai.com/v1", undefined]
+  ])("sends %s at %s with reasoning effort %s and temperature 0", async (model, baseURL, effort) => {
+    const fetchMock = vi.fn().mockResolvedValue(ok());
+    vi.stubGlobal("fetch", fetchMock);
+    await expect(createProvider({ ...openai, model, baseURL }).translateBatch(request)).resolves.toEqual(["你好"]);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    const body = JSON.parse(String((fetchMock.mock.calls[0][1] as RequestInit).body));
+    expect(body).toHaveProperty("temperature", 0);
+    expect(body).not.toHaveProperty("max_tokens");
+    if (effort === undefined) expect(body).not.toHaveProperty("reasoning_effort");
+    else expect(body.reasoning_effort).toBe(effort);
+  });
+
   it("retries once without temperature when the service rejects it", async () => {
-    // The OpenAI Chat Completions response for gpt-6-luna at its default reasoning effort.
+    // The OpenAI Chat Completions response for gpt-6-luna without reasoning_effort, as a proxy would pass it on.
     const rejected = { error: {
       message: "Unsupported value: 'temperature' does not support 0 with this model. Only the default (1) value is supported.",
       type: "invalid_request_error", param: "temperature", code: "unsupported_value"
@@ -559,7 +576,8 @@ describe("temperature fallback", () => {
       .mockResolvedValueOnce(new Response(JSON.stringify(rejected), { status: 400 }))
       .mockResolvedValueOnce(ok());
     vi.stubGlobal("fetch", fetchMock);
-    await expect(createProvider({ ...openai, model: "gpt-6-luna" }).translateBatch(request)).resolves.toEqual(["你好"]);
+    const proxy = { ...openai, model: "gpt-6-luna", baseURL: "https://proxy.example.com/v1" };
+    await expect(createProvider(proxy).translateBatch(request)).resolves.toEqual(["你好"]);
     expect(fetchMock).toHaveBeenCalledTimes(2);
     expect(JSON.parse(String((fetchMock.mock.calls[0][1] as RequestInit).body))).toHaveProperty("temperature", 0);
     const retry = JSON.parse(String((fetchMock.mock.calls[1][1] as RequestInit).body));
