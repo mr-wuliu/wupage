@@ -30,7 +30,8 @@ import {
   buildRasterPdf, collectPdfExportScene, canvasToJpegBytes, composeTranslatedPageCanvas, downloadPdfBytes,
   translatedPdfFileName, type PdfExportLayout, type RasterPdfPage
 } from "./export";
-import { getExtensionDetailsUrl, getPdfLaunchOptions, openPdfWorkspaceInNewTab } from "../shared/pdf-launch";
+import { getPdfLaunchOptions, openPdfWorkspaceInNewTab } from "../shared/pdf-launch";
+import { getExtensionDetailsUrl, hasFileAccess } from "../shared/file-access";
 import { originalPageView, paintOriginalPage, renderPageWithoutText, renderRotatedPdfText } from "./rendering";
 import { PdfRasterCache } from "./raster-cache";
 import { validatePdfMathTranslation } from "./math";
@@ -351,8 +352,7 @@ async function openPdfUrl(value: string, autoTranslate: boolean, operation: Abor
 
   fileAccessNotice.hidden = true;
   try {
-    const fileAccess = !local || hasExtensionRuntime()
-      && (!chrome.extension.isAllowedFileSchemeAccess || await chrome.extension.isAllowedFileSchemeAccess());
+    const fileAccess = !local || hasExtensionRuntime() && await hasFileAccess();
     assertCurrentOpen(operation);
     if (!fileAccess) {
       fileAccessNotice.hidden = false;

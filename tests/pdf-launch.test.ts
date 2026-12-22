@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { getExtensionDetailsUrl, getPdfLaunchOptions, isLikelyPdfUrl, openPdfWorkspaceInNewTab } from "../src/shared/pdf-launch";
+import { getPdfLaunchOptions, isLikelyPdfUrl, openPdfWorkspaceInNewTab } from "../src/shared/pdf-launch";
 
 describe("PDF launch options", () => {
   it.each([
@@ -28,15 +28,6 @@ describe("PDF launch options", () => {
     const source = "file:///C:/Reports/Annual%20report.pdf#page=2";
     expect(getPdfLaunchOptions(`chrome-extension://extension/pdf.html?url=${encodeURIComponent(source)}&translate=1`))
       .toEqual({ url: source, autoTranslate: true });
-  });
-
-  it("opens extension details in the user's browser", () => {
-    expect(getExtensionDetailsUrl("extension-id", "Chrome/130 Edg/130"))
-      .toBe("edge://extensions/?id=extension-id");
-    expect(getExtensionDetailsUrl("extension-id", "Chrome/130"))
-      .toBe("chrome://extensions/?id=extension-id");
-    expect(getExtensionDetailsUrl("wupage@example", "Firefox/158"))
-      .toBe("about:addons");
   });
 
   it("recognizes popup-initiated automatic translation", () => {

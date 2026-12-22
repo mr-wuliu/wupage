@@ -37,12 +37,6 @@ export async function getPdfTabSource(tabId: number | undefined, url: string): P
   return url;
 }
 
-export function getExtensionDetailsUrl(extensionId: string, userAgent: string): string {
-  if (/Firefox\//.test(userAgent)) return "about:addons";
-  const scheme = /Edg\//.test(userAgent) ? "edge" : "chrome";
-  return `${scheme}://extensions/?id=${encodeURIComponent(extensionId)}`;
-}
-
 export function getPdfLaunchOptions(href: string): PdfLaunchOptions {
   const parameters = new URL(href).searchParams;
   return {

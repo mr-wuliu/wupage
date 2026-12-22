@@ -299,7 +299,10 @@
     "message": "所有网页生效；按住 Ctrl 点击段落翻译，再次点击恢复原文。"
   },
   "enableAllowAccessToFileUrlsInThe": {
-    "message": "在扩展详情中开启「允许访问文件网址」或「允许访问文件 URL」，然后回到 PDF 重新打开 WuPage。"
+    "message": "在扩展详情中开启「允许访问文件网址」或「允许访问文件 URL」，然后刷新页面。"
+  },
+  "allowLocalFilesFirefox": {
+    "message": "在 WuPage 的「权限」中允许访问计算机上的本地文件，然后刷新页面。"
   },
   "openExtensionSettings": {
     "message": "打开扩展设置"
@@ -4298,7 +4301,10 @@
     "message": "此页面不支持翻译，请切换到网页或 PDF。"
   },
   "couldNotReadTheCurrentPageAddressFor": {
-    "message": "无法读取当前页面地址。若为本地 PDF，请开启扩展的文件访问权限，或点击“打开 PDF”选择文件。"
+    "message": "无法读取当前页面地址。若为本地 HTML 或 PDF，请开启文件访问权限。PDF 也可通过“打开 PDF”选择。"
+  },
+  "localHtmlNeedsFileAccess": {
+    "message": "翻译本地 HTML 需要文件访问权限。"
   },
   "pdfsOpenInASeparateSideBySide": {
     "message": "PDF 使用独立的双栏翻译页面。"

@@ -7,6 +7,7 @@ import { setupAppearance } from "../src/shared/appearance-runtime";
 import { initSelectionTranslation } from "../src/content/selection-translation";
 import { initKeyboardShortcuts } from "../src/content/keyboard-shortcuts";
 import { initVideoDiscovery } from "../src/content/video-bootstrap";
+import { initAutoTranslation } from "../src/content/auto-translation";
 
 const { updateSettings, getPageState, hasTranslations } = vi.hoisted(() => ({
   updateSettings: vi.fn(), getPageState: vi.fn(), hasTranslations: vi.fn()
@@ -45,6 +46,29 @@ describe("saved page settings updates", () => {
     expect(chrome.storage.onChanged.addListener).toHaveBeenCalledOnce();
     expect(warning).toHaveBeenCalledOnce();
     warning.mockRestore();
+  });
+
+  it.each([
+    ["file:///book.html", "text/html", true],
+    ["file:///book.xhtml", "application/xhtml+xml", true],
+    ["file:///directory/", "text/html", false],
+    ["file:///file.txt", "text/plain", false],
+    ["file:///photo.html", "image/png", false],
+    ["file:///book.pdf", "application/pdf", false]
+  ] as const)("limits local documents to manual HTML translation: %s (%s)", async (url, contentType, supported) => {
+    const doc = document.implementation.createHTMLDocument("");
+    Object.defineProperties(doc, { URL: { value: url }, contentType: { value: contentType } });
+    vi.stubGlobal("location", new URL(url));
+    vi.stubGlobal("document", doc);
+    vi.stubGlobal("chrome", { storage: { onChanged: { addListener: vi.fn() } } });
+    const { addRuntimeMessageListener } = await import("../src/content/runtime");
+    await import("../src/content/index");
+    for (const feature of [initFloatingBall, initSelectionTranslation, initKeyboardShortcuts, addRuntimeMessageListener]) {
+      expect(feature).toHaveBeenCalledTimes(supported ? 1 : 0);
+    }
+    expect(initAutoTranslation).not.toHaveBeenCalled();
+    expect(initImageTranslation).not.toHaveBeenCalled();
+    expect(initVideoDiscovery).not.toHaveBeenCalled();
   });
 
   it.each(["image/svg+xml", "application/xml"] as const)("does not initialize page UI or settings observers in %s", async contentType => {

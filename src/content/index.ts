@@ -34,19 +34,20 @@ import { supportsHtmlContent } from "../shared/html";
 import { startTouchParagraph } from "./touch-paragraph";
 
 let pageActionVersion = 0;
-const supported = supportsHtmlContent();
-const languageReady = supported ? initializeInterfaceLanguage() : undefined;
-
-if (languageReady) void languageReady.then(initializeContent);
-
-connectPageMessages(async request => {
-  if (!languageReady) {
+const localFile = location.protocol === "file:";
+if (supportsHtmlContent()) {
+  const languageReady = initializeInterfaceLanguage();
+  void languageReady.then(initializeContent);
+  connectPageMessages(async request => {
+    await languageReady;
+    return handleMessage(request);
+  });
+} else if (!localFile) {
+  connectPageMessages(async () => {
     await initializeInterfaceLanguage();
     throw new Error(t("switchToARegularWebPageToTranslate"));
-  }
-  await languageReady;
-  return handleMessage(request);
-});
+  });
+}
 
 function initializeContent(): void {
   initializeFeature("styles", injectContentStyles);
@@ -66,11 +67,13 @@ function initializeContent(): void {
     if (!appearanceRevision) { appearance?.update(settings.appearance); updatePageTranslationSettings(settings); }
   }).catch(() => undefined);
   initializeFeature("floating controls", initFloatingBall);
-  initializeFeature("image translation", initImageTranslation);
-  initializeFeature("automatic translation", initAutoTranslation);
   initializeFeature("selection translation", initSelectionTranslation);
   initializeFeature("shortcuts", () => initKeyboardShortcuts(executeTranslationShortcut));
-  initializeFeature("video subtitles", initVideoDiscovery);
+  if (!localFile) {
+    initializeFeature("image translation", initImageTranslation);
+    initializeFeature("automatic translation", initAutoTranslation);
+    initializeFeature("video subtitles", initVideoDiscovery);
+  }
 
   // One listener for the saved settings: the appearance revision and the page
   // translation settings must observe the same change, in the same order.
@@ -95,14 +98,14 @@ async function handleMessage(request: RuntimeRequest): Promise<unknown> {
     return { started: true };
   }
   if (request.type === "OPEN_VIDEO_SUBTITLES") {
-    return openVideoSubtitles();
+    return localFile ? { opened: false } : openVideoSubtitles();
   }
   if (request.type === "EXECUTE_TRANSLATION_SHORTCUT") {
     await executeTranslationShortcut(request.command);
     return { handled: true };
   }
   if (request.type === "TRANSLATE_CONTEXT_IMAGE") {
-    return translateContextImage(request.srcUrl);
+    return localFile ? { started: false } : translateContextImage(request.srcUrl);
   }
   if (request.type === "CLEAR_TRANSLATION") {
     pageActionVersion += 1;

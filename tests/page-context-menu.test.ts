@@ -12,20 +12,21 @@ let focused: () => void;
 let stored: ExtensionSettings;
 let translated: boolean;
 let activeTab: number;
+let activeUrl: string | undefined;
 const info = { menuItemId: PAGE_MENU_ID, frameId: 3, editable: false };
 const tab = { id: 42, active: true } as chrome.tabs.Tab;
 const title = () => vi.mocked(chrome.contextMenus.update).mock.calls.at(-1)?.[1].title;
 
 beforeEach(() => {
   stored = { ...structuredClone(DEFAULT_SETTINGS), contextMenuTranslationEnabled: true };
-  translated = false; activeTab = 42;
+  translated = false; activeTab = 42; activeUrl = undefined;
   vi.mocked(getSettings).mockImplementation(async () => stored);
   vi.stubGlobal("chrome", {
     runtime: { getURL: (path: string) => `chrome-extension://test/${path}` },
     storage: { onChanged: { addListener: (listener: typeof changed) => { changed = listener; } } },
     windows: { onFocusChanged: { addListener: (listener: typeof focused) => { focused = listener; } } },
     tabs: {
-      query: vi.fn(async () => [{ id: activeTab }]), create: vi.fn(),
+      query: vi.fn(async () => [{ id: activeTab, url: activeUrl }]), create: vi.fn(),
       sendMessage: vi.fn(async (_id, request) => request.type === "GET_TRANSLATION_STATE"
         ? { ok: true, data: { translated } } : { ok: true, data: { handled: true } }),
       onActivated: { addListener: (listener: typeof activated) => { activated = listener; } },
@@ -101,6 +102,26 @@ describe("single page context menu", () => {
     await refreshPageContextMenu({ tab, frameId: 0 });
     expect(title()).toBe("恢复原文");
     expect(chrome.tabs.sendMessage).toHaveBeenLastCalledWith(43, { type: "GET_TRANSLATION_STATE" }, { frameId: 0 });
+  });
+
+  it("offers local translation only for a connected HTML document", async () => {
+    activeUrl = "file:///C:/book.html";
+    await initialize();
+    const patterns = () => vi.mocked(chrome.contextMenus.update).mock.calls.at(-1)?.[1].documentUrlPatterns;
+    expect(patterns()).toContain("file:///*");
+    await handlePageMenuClick(info, { ...tab, url: activeUrl });
+    expect(chrome.tabs.sendMessage).toHaveBeenLastCalledWith(42,
+      { type: "EXECUTE_TRANSLATION_SHORTCUT", command: "toggle-page-translation" }, { frameId: 0 });
+
+    vi.mocked(chrome.tabs.sendMessage).mockRejectedValueOnce(new Error("No receiver"));
+    await refreshPageContextMenu();
+    expect(patterns()).not.toContain("file:///*");
+    activeUrl = "file:///C:/";
+    await refreshPageContextMenu();
+    expect(patterns()).not.toContain("file:///*");
+    vi.mocked(chrome.tabs.sendMessage).mockClear();
+    await handlePageMenuClick(info, { ...tab, url: activeUrl });
+    expect(chrome.tabs.sendMessage).not.toHaveBeenCalled();
   });
 
   it("ignores a late state response from the previously active tab", async () => {

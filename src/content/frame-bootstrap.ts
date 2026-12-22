@@ -10,7 +10,7 @@ import { SETTINGS_KEY } from "../shared/defaults";
 import type { ExtensionSettings } from "../shared/types";
 import { initVideoDiscovery } from "./video-bootstrap";
 import { observeParagraphMode } from "../shared/paragraph-mode";
-import { supportsHtmlContent } from "../shared/html";
+import { isHtmlDocument, supportsHtmlContent } from "../shared/html";
 import { configureElementRules } from "./element-exclusions";
 import { captureSelectionSource, inputTranslationEditor } from "./selection-source";
 import { initInputTranslation } from "./input-translation";
@@ -18,14 +18,15 @@ import { installPageStartup } from "./page-startup";
 
 const scope = globalThis as typeof globalThis & { __wupageFrameBootstrap?: boolean };
 const html = supportsHtmlContent();
+const localFile = location.protocol === "file:";
 const visibility = html ? installFrameVisibilityBridge() : { ready: Promise.resolve() };
 if (window === window.top && html) {
-  if (/^https?:$/u.test(location.protocol)) installPageStartup();
+  if (localFile || /^https?:$/u.test(location.protocol)) installPageStartup();
   initInputTranslation();
 }
 if (window !== window.top && html && !scope.__wupageFrameBootstrap) {
   scope.__wupageFrameBootstrap = true;
-  initVideoDiscovery();
+  if (!localFile) initVideoDiscovery();
   const documentKey = createDocumentKey();
   let identify: () => FrameDocumentIdentity = () => ({ documentKey });
   let current: FrameSessionSnapshot | undefined;
@@ -45,7 +46,6 @@ if (window !== window.top && html && !scope.__wupageFrameBootstrap) {
     runtime.paragraph(paragraphMode && !!current && allowed(current));
     return runtime;
   }).catch(error => { worker = undefined; throw error; });
-  const supported = () => ["text/html", "application/xhtml+xml"].includes(document.contentType);
   const allowed = (snapshot: FrameSessionSnapshot) => frameId !== undefined
     ? snapshot.frames.find(frame => frame.frameId === frameId)?.status !== "excluded"
     : !frameExclusion(snapshot.settings, snapshot.frames.find(frame => frame.frameId === 0)?.url ?? "", location.href, 1);
@@ -53,7 +53,7 @@ if (window !== window.top && html && !scope.__wupageFrameBootstrap) {
     inputPolicy = { rules: JSON.stringify(normalizeFrameTranslation(snapshot.settings.frameTranslation).excludeMatches), allowed: permitted };
   };
   const syncParagraphMode = async () => {
-    if (!current || !supported() || !worker && (!paragraphMode || !allowed(current))) return;
+    if (!current || !isHtmlDocument() || !worker && (!paragraphMode || !allowed(current))) return;
     const runtime = await activate();
     runtime.paragraph(paragraphMode && !!current && allowed(current));
   };
@@ -69,13 +69,14 @@ if (window !== window.top && html && !scope.__wupageFrameBootstrap) {
     frameId = value.selfFrameId;
     updateInputPolicy(value, allowed(value));
     configureCandidates();
-    if (supported() && allowed(value) && value.active) await (await activate()).apply(value);
+    if (isHtmlDocument() && allowed(value) && value.active) await (await activate()).apply(value);
     await syncParagraphMode();
   };
-  // Automatic language detection must also notice an initially empty SPA frame.
-  // This bounded local sample runs only when the user enabled automatic translation.
+  // Only web pages use language detection. Local documents wait for a manual action.
+  const canSample = () => !localFile && isHtmlDocument();
+  const watchCandidates = () => canSample() && current?.settings.autoTranslation?.enabled && !current.active;
   const scheduleCandidate = () => {
-    if (candidateTimer || !current?.settings.autoTranslation?.enabled || current.active) return;
+    if (candidateTimer || !watchCandidates()) return;
     candidateTimer = setTimeout(() => {
       candidateTimer = undefined;
       const sample = sampleDocumentText();
@@ -84,7 +85,7 @@ if (window !== window.top && html && !scope.__wupageFrameBootstrap) {
     }, 350);
   };
   const configureCandidates = () => {
-    if (current?.settings.autoTranslation?.enabled && !current.active && document.body && supported()) {
+    if (watchCandidates() && document.body) {
       stopObservingCandidates ??= observeDocumentSample(new MutationObserver(scheduleCandidate));
     } else {
       stopObservingCandidates?.(); stopObservingCandidates = undefined;
@@ -103,14 +104,14 @@ if (window !== window.top && html && !scope.__wupageFrameBootstrap) {
     // waiting for its initial registration with the recovering background.
     if (request.type === "FRAME_IDENTIFY") { respond({ ok: true, data: identify() }); return; }
     if (request.type === "FRAME_SAMPLE") {
-      void visibility.ready.then(() => respond({ ok: true, data: supported() ? sampleDocumentText() : "" })); return true;
+      void visibility.ready.then(() => respond({ ok: true, data: canSample() ? sampleDocumentText() : "" })); return true;
     }
     if (request.type !== "FRAME_APPLY" || request.documentKey !== documentKey) return;
     current = request.snapshot;
     updateInputPolicy(request.snapshot, request.allowed);
     if (!worker) configureElementRules(current.settings);
     configureCandidates();
-    if (!supported()) {
+    if (!isHtmlDocument()) {
       void initializeInterfaceLanguage().then(() => respond({ ok: false, error: t("thisDocumentUsesADedicatedViewer") }));
       return true;
     }
@@ -125,12 +126,12 @@ if (window !== window.top && html && !scope.__wupageFrameBootstrap) {
     return true;
   });
   initKeyboardShortcuts(async command => {
-    if (!supported()) return;
+    if (!isHtmlDocument()) return;
     if (command === "translate-selection") { if (!current || allowed(current)) await (await activate()).selection(); }
     else await sendRuntimeRequest({ type: "FRAME_FORWARD_SHORTCUT", command });
   });
   const activateSelection = () => {
-    if (!supported() || worker || current?.settings.selectionTranslation?.enabled === false || current && !allowed(current)
+    if (!isHtmlDocument() || worker || current?.settings.selectionTranslation?.enabled === false || current && !allowed(current)
       || !captureSelectionSource()?.text.trim()) return;
     void activate().then(() => document.dispatchEvent(new Event("selectionchange"))).catch(() => {});
   };
@@ -138,7 +139,7 @@ if (window !== window.top && html && !scope.__wupageFrameBootstrap) {
   document.addEventListener("select", activateSelection, true);
   let inputInitialized = false;
   const activateInputTranslation = () => {
-    if ((inputInitialized && worker) || !supported() || !inputTranslationEditor()) return;
+    if ((inputInitialized && worker) || !isHtmlDocument() || !inputTranslationEditor()) return;
     if (!inputInitialized) {
       inputInitialized = true;
       // Listen before the frame runtime waits on document readiness or visibility.
