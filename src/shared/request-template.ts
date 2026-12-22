@@ -96,6 +96,12 @@ export function defaultLlmRequest(
   };
 }
 
+export function prepareLlmRequest(config: LlmTemplateProvider, request: TranslateBatchRequest, systemPrompt: string) {
+  const context = requestTemplateContext(config, request, systemPrompt);
+  const defaults = defaultLlmRequest(config, context);
+  return applyRequestTemplate(config.requestTemplate, defaults.headers, defaults.body, context, config);
+}
+
 /** Parse before substitution so quotes, newlines and input text cannot become JSON syntax. */
 function renderObject(template: string, context: RequestTemplateContext, field: "headers" | "body"): JsonObject {
   const label = field === "headers" ? t("requestHeadersTemplate") : t("requestBodyParametersTemplate");
@@ -145,7 +151,8 @@ export function applyRequestTemplate(
   template: LlmRequestTemplate | undefined,
   defaultHeaders: Record<string, string>,
   defaultBody: JsonObject,
-  context: RequestTemplateContext
+  context: RequestTemplateContext,
+  provider?: LlmTemplateProvider
 ): { headers: Record<string, string>; body: JsonObject } {
   if (!template?.enabled) return { headers: defaultHeaders, body: defaultBody };
   const headerPatch = renderObject(template.headers, context, "headers");
@@ -161,7 +168,13 @@ export function applyRequestTemplate(
       throw new RequestTemplateError("headers", t("invalidHeaderNameOrContentCheckForLine"));
     }
   }
-  const body = mergePatch(defaultBody, renderObject(template.body, context, "body"));
+  const bodyPatch = renderObject(template.body, context, "body");
+  // A model override changes the default effort. An explicit value or null always wins.
+  if (provider?.type === "openai-compatible" && Object.hasOwn(bodyPatch, "model")
+    && !Object.hasOwn(bodyPatch, "reasoning_effort")) {
+    bodyPatch.reasoning_effort = openaiReasoningEffort(provider, bodyPatch.model) ?? null;
+  }
+  const body = mergePatch(defaultBody, bodyPatch);
   if (body.stream !== undefined && body.stream !== false) {
     throw new RequestTemplateError("body", t("onlyNonStreamingResponsesAreSupportedSetStream"));
   }

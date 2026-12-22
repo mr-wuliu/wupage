@@ -231,6 +231,30 @@ describe("options provider model and test state", () => {
     expect(JSON.parse(query<HTMLTextAreaElement>("[data-field='requestBodyTemplate']").value).thinking.type).toBe("enabled");
   });
 
+  it("uses the draft OpenAI endpoint when previewing and loading the default request", async () => {
+    stored.activeProviderId = "openai-compatible";
+    await mount();
+    const url = query<HTMLInputElement>("[data-field='baseURL']");
+    const body = query<HTMLTextAreaElement>("[data-field='requestBodyTemplate']");
+    expect(JSON.parse(body.value).reasoning_effort).toBe("none");
+
+    url.value = "https://proxy.example.com/v1";
+    url.dispatchEvent(new Event("input", { bubbles: true }));
+    expect(JSON.parse(body.value)).not.toHaveProperty("reasoning_effort");
+    url.value = "https://api.openai.com:443/v1/";
+    url.dispatchEvent(new Event("change", { bubbles: true }));
+    expect(JSON.parse(body.value).reasoning_effort).toBe("none");
+
+    url.value = "https://proxy.example.com/v1";
+    url.dispatchEvent(new Event("change", { bubbles: true }));
+    query<HTMLButtonElement>("#providerAdvancedTab").click();
+    query<HTMLButtonElement>("[data-action='load-default-request-template']").click();
+    expect(JSON.parse(body.value)).not.toHaveProperty("reasoning_effort");
+    query<HTMLButtonElement>("#save").click();
+    await vi.waitFor(() => expect(stored.providers.find(p => p.id === "openai-compatible"))
+      .toMatchObject({ baseURL: url.value, requestTemplate: { enabled: true, body: body.value } }));
+  });
+
   it("updates default authentication placeholders with the draft key without overwriting custom headers", async () => {
     await mount();
     const key = query<HTMLInputElement>("[data-field='apiKey']");

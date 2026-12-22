@@ -566,6 +566,23 @@ describe("temperature fallback", () => {
     else expect(body.reasoning_effort).toBe(effort);
   });
 
+  it.each([
+    ["gpt-6-luna", { model: "gpt-4.1-mini" }, "gpt-4.1-mini", undefined],
+    ["gpt-5", { model: "gpt-6-luna" }, "gpt-6-luna", "none"],
+    ["gpt-6-luna", { model: "{{model}}" }, "gpt-6-luna", "none"],
+    ["gpt-6-luna", { model: "gpt-5", reasoning_effort: "low" }, "gpt-5", "low"],
+    ["gpt-5", { model: "gpt-6-luna", reasoning_effort: null }, "gpt-6-luna", undefined]
+  ] as const)("resolves effort for %s with template %j", async (model, patch, expectedModel, effort) => {
+    const fetchMock = vi.fn().mockResolvedValue(ok());
+    vi.stubGlobal("fetch", fetchMock);
+    const requestTemplate = { enabled: true, headers: "{}", body: JSON.stringify(patch) };
+    await createProvider({ ...openai, model, requestTemplate }).translateBatch(request);
+    const body = JSON.parse(String((fetchMock.mock.calls[0][1] as RequestInit).body));
+    expect(body.model).toBe(expectedModel);
+    if (effort === undefined) expect(body).not.toHaveProperty("reasoning_effort");
+    else expect(body.reasoning_effort).toBe(effort);
+  });
+
   it("retries once without temperature when the service rejects it", async () => {
     // The OpenAI Chat Completions response for gpt-6-luna without reasoning_effort, as a proxy would pass it on.
     const rejected = { error: {
@@ -576,12 +593,14 @@ describe("temperature fallback", () => {
       .mockResolvedValueOnce(new Response(JSON.stringify(rejected), { status: 400 }))
       .mockResolvedValueOnce(ok());
     vi.stubGlobal("fetch", fetchMock);
-    const proxy = { ...openai, model: "gpt-6-luna", baseURL: "https://proxy.example.com/v1" };
+    const proxy = { ...openai, baseURL: "https://proxy.example.com/v1",
+      requestTemplate: { enabled: true, headers: "{}", body: '{"model":"gpt-6-luna"}' } };
     await expect(createProvider(proxy).translateBatch(request)).resolves.toEqual(["你好"]);
     expect(fetchMock).toHaveBeenCalledTimes(2);
     expect(JSON.parse(String((fetchMock.mock.calls[0][1] as RequestInit).body))).toHaveProperty("temperature", 0);
     const retry = JSON.parse(String((fetchMock.mock.calls[1][1] as RequestInit).body));
     expect(retry).not.toHaveProperty("temperature");
+    expect(retry).not.toHaveProperty("reasoning_effort");
     expect(retry).toMatchObject({ model: "gpt-6-luna" });
   });
 

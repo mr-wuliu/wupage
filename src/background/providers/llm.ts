@@ -4,7 +4,7 @@ import type { AnthropicCompatibleConfig, DeepSeekConfig, GeminiConfig, IndexTran
 import { renderTemplate } from "../template";
 import { chatCompletionsEndpoint, usesOllamaCompatibility } from "../ollama-compatibility";
 import { TranslationResponseError } from "../translation-response";
-import { applyRequestTemplate, defaultLlmRequest, requestTemplateContext, validateRequestTemplate } from "../../shared/request-template";
+import { prepareLlmRequest, validateRequestTemplate } from "../../shared/request-template";
 import { ProviderError } from "../../shared/errors";
 import { fetchWithTemperatureFallback, httpResponseError, readErrorBody, readJsonResponse, looksLikeHtmlDocument } from "../provider-transport";
 
@@ -43,9 +43,7 @@ export class OpenAICompatibleProvider implements TranslatorProvider {
     const endpoint = chatCompletionsEndpoint(this.baseURL, ollama);
     const systemPrompt = llmSystemPrompt(this.config.systemPrompt, request);
 
-    const context = requestTemplateContext(this.config, request, systemPrompt);
-    const defaults = defaultLlmRequest(this.config, context);
-    const prepared = applyRequestTemplate(this.config.requestTemplate, defaults.headers, defaults.body, context);
+    const prepared = prepareLlmRequest(this.config, request, systemPrompt);
     const init: RequestInit = {
       method: "POST",
       signal,
@@ -111,9 +109,7 @@ export class AnthropicCompatibleProvider implements TranslatorProvider {
 
     const endpoint = `${this.config.baseURL.replace(/\/$/, "")}/messages`;
     const systemPrompt = llmSystemPrompt(this.config.systemPrompt, request);
-    const context = requestTemplateContext(this.config, request, systemPrompt);
-    const defaults = defaultLlmRequest(this.config, context);
-    const prepared = applyRequestTemplate(this.config.requestTemplate, defaults.headers, defaults.body, context);
+    const prepared = prepareLlmRequest(this.config, request, systemPrompt);
     const response = await fetchWithTemperatureFallback(endpoint, {
       method: "POST",
       signal,

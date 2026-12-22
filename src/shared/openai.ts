@@ -14,6 +14,6 @@ export function isOfficialOpenAIEndpoint(baseURL: string): boolean {
 }
 
 /** gpt-6-luna rejects temperature 0 at its default reasoning effort and accepts it with "none". */
-export function openaiReasoningEffort(config: OpenAICompatibleConfig): "none" | undefined {
-  if (config.model.trim() === "gpt-6-luna" && isOfficialOpenAIEndpoint(config.baseURL)) return "none";
+export function openaiReasoningEffort(config: OpenAICompatibleConfig, model: unknown = config.model): "none" | undefined {
+  if (typeof model === "string" && model.trim() === "gpt-6-luna" && isOfficialOpenAIEndpoint(config.baseURL)) return "none";
 }
