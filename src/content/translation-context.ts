@@ -25,6 +25,8 @@ const MAX_CONTEXT_CHARS = 2400;
 const GLOBAL_EXCERPT_CHARS = 1700;
 
 export function buildTranslationContext(focusElements: Element[] = []): string | undefined {
+  // Local titles can contain file paths. Keep manual requests scoped to the requested text.
+  if (location.protocol === "file:") return undefined;
   const root = findReadableRoot(focusElements) ?? document.body;
   if (!root) return undefined;
 

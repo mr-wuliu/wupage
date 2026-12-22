@@ -1,14 +1,22 @@
 // @vitest-environment jsdom
 
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { buildTranslationContext } from "../src/content/translation-context";
 
 afterEach(() => {
+  vi.unstubAllGlobals();
   document.body.innerHTML = "";
   document.title = "";
 });
 
 describe("translation context", () => {
+  it("omits file titles and surrounding excerpts from local translation requests", () => {
+    vi.stubGlobal("location", new URL("file:///C:/private/report.html"));
+    document.title = location.href;
+    document.body.innerHTML = "<main><p>Selected text.</p><p>Unrelated notes.</p></main>";
+    expect(buildTranslationContext([document.querySelector("p")!])).toBeUndefined();
+  });
+
   it("does not send opted-out text, SVG labels or editor comments as context", () => {
     document.body.innerHTML = `<main><p>Visible article.</p><p translate="no">Private account name.</p>
       <p class="notranslate">Private product name.</p><svg><text>Diagram label</text></svg>

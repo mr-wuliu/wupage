@@ -299,7 +299,10 @@
     "message": "On any page, hold Ctrl and click a paragraph to translate it. Click again to restore the original."
   },
   "enableAllowAccessToFileUrlsInThe": {
-    "message": "Enable “Allow access to file URLs” in the extension details, then reopen WuPage from the PDF."
+    "message": "In the extension details, enable “Allow access to file URLs”, then reload the page."
+  },
+  "allowLocalFilesFirefox": {
+    "message": "In WuPage’s permissions, enable “Access local files on your computer”, then reload the page."
   },
   "openExtensionSettings": {
     "message": "Open extension settings"
@@ -4298,7 +4301,10 @@
     "message": "Switch to a web page or PDF to translate."
   },
   "couldNotReadTheCurrentPageAddressFor": {
-    "message": "Could not read the current page address. For a local PDF, allow file access or choose Open PDF to select the file."
+    "message": "Could not read the current page address. For a local HTML or PDF file, allow file access. You can also choose Open PDF to select a PDF."
+  },
+  "localHtmlNeedsFileAccess": {
+    "message": "Allow file access to translate local HTML files."
   },
   "pdfsOpenInASeparateSideBySide": {
     "message": "PDFs open in a separate side-by-side translation view."
