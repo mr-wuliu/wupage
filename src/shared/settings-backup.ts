@@ -275,6 +275,7 @@ const settingsShape = {
   glossaryGroups: optional(array(object({ id: glossaryId, name: string, enabled: boolean,
     entries: array(object({ id: glossaryId, site: glossarySite, source: string, target: string }), MAX_GLOSSARY_ENTRIES) }), MAX_GLOSSARY_GROUPS)),
   elementExclusionDefaultsVersion: optional(number(0, Number.MAX_SAFE_INTEGER)),
+  openaiModelMigrationVersion: optional(number(0, Number.MAX_SAFE_INTEGER)),
   videoTranslation: optional(object({ enabled: boolean, showOriginal: boolean, fontSize: oneOf(18, 22, 26),
     background: oneOf("soft", "none"), preferredSource: string, enabledSites: strings,
     originalPosition: optional(oneOf("above", "below")),
