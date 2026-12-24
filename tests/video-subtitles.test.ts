@@ -35,6 +35,52 @@ describe("subtitle files", () => {
 });
 
 describe("subtitle translation scheduling", () => {
+  it("groups distant refills while keeping at least 30 seconds of available text ready", async () => {
+    const track = Array.from({ length: 40 }, (_, i) => ({ start: 3 * i, end: 3 * i + 3, text: `Line ${i}.` }));
+    const translate = vi.fn(async (texts: string[]) => texts);
+    const session = new SubtitleTranslator(() => track, translate, vi.fn(), 2);
+    session.update(0); await flush();
+    const initial = translate.mock.calls.length;
+    for (const time of [1, 3, 5, 7, 9, 11, 13, 15]) {
+      session.update(time); await flush();
+      expect(session.current().translation).toBe(`Line ${Math.floor(time / 3)}.`);
+    }
+    expect(translate).toHaveBeenCalledTimes(initial);
+    session.update(17); session.update(18); await flush();
+    expect(translate).toHaveBeenCalledTimes(initial + 1);
+    expect(translate.mock.calls.at(-1)![0].length).toBeGreaterThan(1);
+    session.dispose();
+  });
+  it("renders the active line without waiting for a slow lookahead and never schedules it twice", async () => {
+    const track = Array.from({ length: 12 }, (_, i) => ({ start: i * 2, end: i * 2 + 2, text: `Line ${i}.` }));
+    const replies: (() => void)[] = [];
+    const translate = vi.fn((texts: string[]) => new Promise<string[]>(resolve => {
+      replies.push(() => resolve(texts.map(text => "译:" + text)));
+    }));
+    const session = new SubtitleTranslator(() => track, translate, vi.fn(), 5);
+    session.update(0); session.update(.1);
+    expect(translate.mock.calls.map(([texts]) => texts.length)).toEqual([1, 8]);
+    expect(translate.mock.calls[0][0]).toEqual(["Line 0."]);
+    replies[0](); await flush();
+    expect(session.current().translation).toBe("译:Line 0.");
+    expect(translate.mock.calls.flatMap(([texts]) => texts)).toEqual(track.map(cue => cue.text));
+    replies[2](); replies[1](); await flush();
+    session.update(2);
+    expect(session.current().translation).toBe("译:Line 1.");
+    expect(translate).toHaveBeenCalledTimes(3);
+    session.dispose();
+  });
+  it("keeps the urgent request first for single-slot providers, including a short lead-in", async () => {
+    const track = [1, 5, 10].map(start => ({ start, end: start + 1, text: `Line ${start}.` }));
+    const translate = vi.fn(async (texts: string[]) => texts);
+    const session = new SubtitleTranslator(() => track, translate, vi.fn(), 1);
+    session.update(.1);
+    expect(translate.mock.calls).toHaveLength(1);
+    expect(translate.mock.calls[0][0]).toEqual(["Line 1."]);
+    await flush();
+    expect(translate.mock.calls[1][0]).toEqual(["Line 5.", "Line 10."]);
+    session.dispose();
+  });
   it("keeps overlapping cues across forward and backward seeks in a long track", async () => {
     const track = Array.from({ length: 10000 }, (_, i) => ({ start: i * 3, end: i * 3 + 2, text: `Line ${i}.` }));
     track[20].end = 25000;
@@ -102,15 +148,19 @@ describe("subtitle translation scheduling", () => {
     expect(session.current().translation).toBe("译:Later");
     session.update(0); await flush(); expect(translate).toHaveBeenCalledTimes(1);
   });
-  it("does not display a late response for the cue before a seek", async () => {
+  it("starts the seek target immediately and ignores the previous request even if cancellation is slow", async () => {
     let finish!: (texts: string[]) => void;
     const translate = vi.fn().mockImplementationOnce(() => new Promise<string[]>(resolve => { finish = resolve; }))
       .mockResolvedValueOnce(["稍后"]);
     const session = new SubtitleTranslator(() => cues, translate, vi.fn());
     session.update(0); session.update(20);
-    expect(translate).toHaveBeenCalledTimes(1);
-    finish(["你好"]); await flush();
+    expect(translate).toHaveBeenCalledTimes(2);
+    expect(translate.mock.calls[0][1].aborted).toBe(true);
     expect(translate.mock.calls[1][0]).toEqual(["Later"]);
+    await flush();
+    expect(session.current().translation).toBe("稍后");
+    finish(["你好", "过期"]); await flush();
+    expect(session.cachedTranslation("Hello")).toBeUndefined();
     expect(session.current()).toEqual({ source: "Later", translation: "稍后" });
   });
   it("ignores late results and stops queueing after disposal", async () => {

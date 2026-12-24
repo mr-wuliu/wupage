@@ -9,11 +9,12 @@ import { sendRuntimeRequest } from "./runtime";
 import { SETTINGS_KEY } from "../shared/defaults";
 import { TARGET_LANGUAGES } from "../shared/languages";
 import { createSettingsSnapshot } from "../shared/settings-snapshot";
+import { getEffectiveProviderPerformance } from "../shared/performance";
 import type { ExtensionSettings } from "../shared/types";
 import { DEFAULT_VIDEO_LAYOUT, normalizeVideoTranslation, sameVideoLanguage, type VideoSubtitleLayout, type VideoTranslationSettings } from "../shared/video";
 import { loadPageSubtitles, pageSubtitleCatalogue } from "../video/bridge-client";
 import { captionElements, mediaKey, renderedCaption, selectedNativeTrack, type VideoPlatform } from "../video/platforms";
-import type { PageSubtitleCatalogue } from "../video/site-cues";
+import { VIDEO_BRIDGE_CHANNEL, type PageSubtitleCatalogue } from "../video/site-cues";
 import { MAX_SUBTITLE_CUES, MAX_SUBTITLE_FILE_BYTES, nativeSubtitleCues, parseSubtitles, serializeSrt,
   SubtitleTranslator, translateSubtitleTrack, waitForNativeSubtitleTrack, type SubtitleCue } from "../video/subtitles";
 import { LiveSubtitleTranslator } from "../video/live-subtitles";
@@ -32,6 +33,10 @@ interface SubtitleExportJob {
   settings?: ExtensionSettings;
 }
 
+// The first catalogue request often races the player's own CC request.
+// Retry early, then back off if only rendered captions are available.
+const YOUTUBE_RETRY_MS = [480, 1500, 3500, 7000, 15000, 30000];
+
 export class PlayerSubtitleController {
   readonly view: VideoView;
   private readonly frameTranslation: PlayerFrameTranslation;
@@ -45,6 +50,8 @@ export class PlayerSubtitleController {
   private nativeTrack?: TextTrack;
   private timelineHasCues = false;
   private live?: LiveSubtitleTranslator;
+  private captionObserver?: MutationObserver;
+  private captionRoot?: Element;
   private requests?: VideoRequests;
   private phase: "idle" | "loading" | "active" | "waiting" | "error" = "idle";
   private reportedError = "";
@@ -66,7 +73,8 @@ export class PlayerSubtitleController {
   private controlsPointerEvents?: { target: HTMLElement; controller: AbortController };
   private started = 0;
   private suppressUntil = 0;
-  private lastCatalogue = 0;
+  private nextCatalogue = 0;
+  private catalogueFailures = 0;
   private catalogueEpoch = 0;
   private originalModes: Array<{ track: TextTrack; mode: TextTrackMode }> = [];
   private nativeToggled = false;
@@ -138,7 +146,9 @@ export class PlayerSubtitleController {
       if (!(target instanceof Element) || !event.isTrusted) return;
       if (target.closest(this.platform?.toggle || ".wupage-no-caption-toggle")) this.nativeToggled = false;
       if (this.platform?.id === "youtube" && target.closest(".ytp-subtitles-button")?.getAttribute("aria-pressed") === "false") this.stop();
-      if (this.enabled && target.closest("[class*='subtitle'],[class*='caption']")) this.lastCatalogue = 0;
+      if (this.enabled && target.closest("[class*='subtitle'],[class*='caption']")) {
+        this.nextCatalogue = 0; this.catalogueFailures = 0;
+      }
     });
     chrome.storage?.onChanged?.addListener(this.settingsChanged);
     this.cleanups.push(() => { if (hasExtensionContext()) chrome.storage?.onChanged?.removeListener?.(this.settingsChanged); });
@@ -238,6 +248,7 @@ export class PlayerSubtitleController {
     const epoch = ++this.epoch;
     const controller = new AbortController(); this.controller = controller;
     this.key = mediaKey(); this.catalogue = undefined; this.loadedPageTrack = undefined; this.nativeAttempts = 0;
+    this.nextCatalogue = Infinity; this.catalogueFailures = 0;
     this.view.setState(true, "loading", t("readingPlayerSubtitles")); this.showControls();
     try {
       const settings = await this.settingsSnapshot.read();
@@ -296,13 +307,18 @@ export class PlayerSubtitleController {
   private useTimeline(cues: () => SubtitleCue[], language: string): void {
     this.nativeTrack = undefined;
     this.view.host.dataset.subtitleSource = "timeline";
+    const canReuse = !sameVideoLanguage(language, this.settings!.targetLang)
+      && (this.sourceLanguage === "auto" || sameVideoLanguage(this.sourceLanguage, language));
+    const previous = canReuse ? this.live?.current() : undefined;
+    this.disconnectCaptions();
     this.timeline?.dispose(); this.live?.dispose(); this.requests?.cancel();
     this.live = undefined; this.sourceLanguage = language;
     this.requests = new VideoRequests(this.settings!, language);
     const requests = this.requests;
+    const { concurrency } = getEffectiveProviderPerformance(this.settings!);
     this.timeline = new SubtitleTranslator(() => {
       const value = cues(); this.timelineHasCues = value.length > 0; return value;
-    }, (texts, signal) => requests.translate(texts, signal), () => this.paint());
+    }, (texts, signal) => requests.translate(texts, signal), () => this.paint(), concurrency, previous);
   }
 
   private useRendered(): void {
@@ -311,8 +327,39 @@ export class PlayerSubtitleController {
     this.sourceLanguage = this.settings!.sourceLang;
     this.requests = new VideoRequests(this.settings!, this.sourceLanguage);
     const requests = this.requests;
-    this.live = new LiveSubtitleTranslator((texts, signal) => requests.translate(texts, signal), () => this.paint());
+    this.live = new LiveSubtitleTranslator((texts, signal) => requests.translate(texts, signal), () => this.paint(),
+      getEffectiveProviderPerformance(this.settings!).concurrency);
+    if (this.platform?.id === "youtube") {
+      window.addEventListener("message", event => {
+        if (!this.live || event.source !== window || event.origin !== location.origin || event.data?.channel !== VIDEO_BRIDGE_CHANNEL
+          || event.data.direction !== "available" || event.data.key !== this.key) return;
+        this.catalogueFailures = 0;
+        this.nextCatalogue = Math.min(this.nextCatalogue, Date.now() + YOUTUBE_RETRY_MS[0]);
+      }, { signal: this.controller!.signal });
+    }
     this.enableRenderedCaptions();
+  }
+
+  private disconnectCaptions(): void {
+    this.captionObserver?.disconnect();
+    this.captionObserver = undefined; this.captionRoot = undefined;
+  }
+
+  private watchYouTubeCaptions(): void {
+    if (!this.live || this.platform?.id !== "youtube" || this.captionRoot?.isConnected) return;
+    this.disconnectCaptions();
+    const root = this.container.querySelector(this.platform.captions);
+    if (!root) return;
+    this.captionRoot = root;
+    // Observe just the text layer. Video ticks still handle replacement of
+    // the layer, but words need not wait for the next 120 ms layout pass.
+    this.captionObserver = new MutationObserver(() => {
+      if (!this.activeContext() || !this.live || this.video.seeking || Date.now() < this.suppressUntil
+        || this.advertising() || !this.connected || mediaKey() !== this.key
+        || (this.video.paused && document.visibilityState === "hidden")) return;
+      this.live.update(renderedCaption(this.container, this.platform));
+    });
+    this.captionObserver.observe(root, { childList: true, characterData: true, subtree: true });
   }
 
   private enableRenderedCaptions(): void {
@@ -338,7 +385,8 @@ export class PlayerSubtitleController {
 
   private async readPageTrack(epoch: number): Promise<void> {
     if (!this.valid(epoch) || this.catalogueEpoch === epoch) return;
-    this.catalogueEpoch = epoch; this.lastCatalogue = Date.now();
+    this.catalogueEpoch = epoch;
+    this.nextCatalogue = Date.now() + (this.platform?.id === "youtube" ? 3500 : 20_000);
     try {
       const catalogue = await pageSubtitleCatalogue(this.controller?.signal);
       if (!this.valid(epoch)) return;
@@ -356,6 +404,7 @@ export class PlayerSubtitleController {
       const payload = await loadPageSubtitles(selected.id, this.controller?.signal);
       if (!this.valid(epoch)) return;
       if (payload.key !== this.key || !payload.cues.length) throw new Error(t("theSelectedSubtitleTrackReturnedNoContent"));
+      this.catalogueFailures = 0;
       this.loadedPageTrack = { id: selected.id, ...payload }; this.useTimeline(() => payload.cues, selected.language); this.phase = "active"; this.tick();
     } catch {
       if (this.valid(epoch) && this.source.startsWith("page:")) {
@@ -363,7 +412,15 @@ export class PlayerSubtitleController {
         this.clearCaption(); throw new Error(this.sourceError);
       }
       // The rendered source continues translating when full tracks need site authorization.
-    } finally { if (this.catalogueEpoch === epoch) this.catalogueEpoch = 0; }
+    } finally {
+      if (this.catalogueEpoch === epoch) {
+        this.catalogueEpoch = 0;
+        if (this.platform?.id === "youtube" && this.live && this.source === "auto" && this.nextCatalogue) {
+          const delay = YOUTUBE_RETRY_MS[Math.min(this.catalogueFailures++, YOUTUBE_RETRY_MS.length - 1)];
+          this.nextCatalogue = Date.now() + delay;
+        }
+      }
+    }
   }
 
   private populateTracks(): void {
@@ -407,10 +464,11 @@ export class PlayerSubtitleController {
       if (this.timeline) this.timeline.update(this.video.currentTime - this.offset);
       else {
         this.enableRenderedCaptions();
+        this.watchYouTubeCaptions();
         if (!this.live?.update(renderedCaption(this.container, this.platform))) this.paint();
       }
       if (this.platform?.bridge && this.source === "auto" && !this.imported && !this.advertising()
-        && Date.now() - this.lastCatalogue > (this.platform.id === "youtube" ? 3500 : 20_000)) void this.readPageTrack(this.epoch);
+        && Date.now() >= this.nextCatalogue) void this.readPageTrack(this.epoch);
     } catch (error) {
       this.phase = "error"; this.state(error instanceof Error ? error.message : t("subtitlesTemporarilyUnavailableTryAgain"));
     }
@@ -727,6 +785,7 @@ export class PlayerSubtitleController {
     this.nativeTrack = undefined;
     this.sourceError = "";
     this.view.host.dataset.subtitleSource = "none";
+    this.disconnectCaptions();
     this.controller?.abort(); this.timeline?.dispose(); this.live?.dispose(); this.requests?.cancel();
     this.timeline = undefined; this.timelineHasCues = false; this.live = undefined; this.requests = undefined;
     clearInterval(this.clock); this.clock = undefined; this.catalogueEpoch = 0;
