@@ -79,6 +79,7 @@ export class SelectionTranslationController {
   private touchSelection = hasTouchInput();
   private disposed = false;
   private selectionTimer?: number;
+  private triggerHideTimer?: number;
   private positionFrame?: number;
   private overlayScope?: AbortController;
   private overlayParent?: HTMLElement;
@@ -218,11 +219,16 @@ export class SelectionTranslationController {
   update(settings: SelectionTranslationSettings, targetLang = "zh-CN", sourceLang = "auto"): void {
     settings = normalizeSelectionTranslation(settings);
     const enabling = !this.settings.enabled && settings.enabled;
+    const delayChanged = this.settings.triggerAutoHideSeconds !== settings.triggerAutoHideSeconds;
     if (this.settings.enabled !== settings.enabled || this.settings.style !== settings.style || this.settings.provider !== settings.provider
       || this.settings.queryMode !== settings.queryMode || this.pageLanguages.targetLang !== targetLang
       || this.pageLanguages.sourceLang !== sourceLang) this.close();
     this.pageLanguages = { sourceLang, targetLang };
     this.settings = settings;
+    if (delayChanged) {
+      this.cancelTriggerHide();
+      this.scheduleTriggerHide();
+    }
     if (enabling) this.scheduleSelection();
   }
 
@@ -313,8 +319,26 @@ export class SelectionTranslationController {
   };
 
   private scheduleSelection(): void {
+    // An expiring shortcut must not cancel a new selection during the debounce.
+    this.cancelTriggerHide();
     window.clearTimeout(this.selectionTimer);
     this.selectionTimer = window.setTimeout(() => this.captureSelection(), this.touchSelection ? 180 : 30);
+  }
+
+  private cancelTriggerHide(): void {
+    window.clearTimeout(this.triggerHideTimer);
+    this.triggerHideTimer = undefined;
+  }
+
+  private scheduleTriggerHide(): void {
+    const seconds = this.settings.triggerAutoHideSeconds;
+    if (!seconds || this.touchSelection || !this.triggers.childElementCount || this.triggerHideTimer !== undefined) return;
+    this.triggerHideTimer = window.setTimeout(() => {
+      this.triggerHideTimer = undefined;
+      // Allow keyboard activation and a click that started just before expiry.
+      if (this.root.activeElement || this.triggers.matches(":active")) this.scheduleTriggerHide();
+      else this.close();
+    }, seconds * 1000);
   }
 
   private captureSelection(): void {
@@ -401,6 +425,7 @@ export class SelectionTranslationController {
       });
     }
     this.setOverlayVisible(true);
+    this.scheduleTriggerHide();
   }
 
   private triggerAt(index: number, className: string): HTMLButtonElement {
@@ -449,6 +474,7 @@ export class SelectionTranslationController {
   private async lookup(provider: DictionaryProvider, { forceTranslation = false, focus = true, preferGlossary = true }:
     { forceTranslation?: boolean; focus?: boolean; preferGlossary?: boolean } = {}): Promise<void> {
     if (!this.query || !this.settings.enabled || this.disposed) return;
+    this.cancelTriggerHide();
     const version = ++this.version;
     this.stopAudio();
     this.resetTranslation();
@@ -853,6 +879,7 @@ export class SelectionTranslationController {
 
   close(within?: Element): void {
     if (within && (!this.selection || !within.contains(this.selection.kind === "range" ? this.selection.startNode : this.selection.element))) return;
+    this.cancelTriggerHide();
     window.clearTimeout(this.selectionTimer);
     if (this.positionFrame !== undefined) window.cancelAnimationFrame(this.positionFrame);
     this.positionFrame = undefined;

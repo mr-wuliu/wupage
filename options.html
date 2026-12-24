@@ -205,7 +205,11 @@
                 <label data-i18n="selectionShortcutStyle">划词入口样式
                   <select id="selectionTriggerStyle"><option value="dot" data-i18n="dot">小圆点</option><option value="underline" data-i18n="underline">下划线</option></select>
                 </label>
+                <label data-i18n="selectionTriggerAutoHideSeconds">入口自动隐藏时间（秒）
+                  <input id="selectionTriggerAutoHideSeconds" type="number" min="0" step="1" required aria-describedby="selectionTriggerAutoHideHelp" />
+                </label>
               </div>
+              <p id="selectionTriggerAutoHideHelp" class="hint" data-i18n="selectionTriggerAutoHideHelp">输入 0 到 60 之间的整数。设为 0 时，小圆点和下划线不会自动隐藏。</p>
               <p id="selectionDictionaryHelp" class="hint" data-i18n="singleChineseCharactersAndTermsOfUpTo">中文单字和不超过 8 个汉字的词语使用有道汉语词典，显示拼音和释义；字母单词使用上方选择的词典。</p>
               <p class="hint" data-i18n="selectionQueryCommonHelp">所有查询方式均可收藏不超过 1000 个字符的原文及其结果。输入框中的选区始终直接翻译；完全命中术语库时优先显示固定译文。</p>
             </fieldset>

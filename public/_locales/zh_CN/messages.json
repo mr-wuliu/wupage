@@ -430,6 +430,12 @@
   "selectionShortcutStyle": {
     "message": "划词入口样式"
   },
+  "selectionTriggerAutoHideSeconds": {
+    "message": "入口自动隐藏时间（秒）"
+  },
+  "selectionTriggerAutoHideHelp": {
+    "message": "输入 0 到 60 之间的整数。设为 0 时，小圆点和下划线不会自动隐藏。"
+  },
   "dot": {
     "message": "小圆点"
   },

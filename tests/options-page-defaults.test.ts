@@ -21,7 +21,7 @@ beforeEach(async () => {
     floatingBallExcludedSites: ["one.example", "two.example"],
     imageTranslationContextMenuEnabled: false, imageTranslationFloatingEnabled: false,
     translationDisplayMode: "replace", frameTranslation: { enabled: false, excludeMatches: ["example.com"] },
-    selectionTranslation: { enabled: true, provider: "bing", style: "underline", queryMode: "dictionary-first" },
+    selectionTranslation: { enabled: true, provider: "bing", style: "underline", queryMode: "dictionary-first", triggerAutoHideSeconds: 7 },
     autoTranslation: { enabled: true, nonTargetLanguage: true, presetSites: ["github.com"], customSites: [] },
     elementExclusions: [{ id: "private-rule", enabled: true, pattern: "example.com", selectors: [".sidebar"] }],
     elementInclusions: [{ id: "dialog-rule", enabled: true, pattern: "example.com", selectors: [".settings-dialog"] }],
@@ -61,6 +61,23 @@ async function save(): Promise<void> {
   query<HTMLButtonElement>("#save").click();
   await vi.waitFor(() => expect(query("#status").textContent).toBe("已保存。"));
 }
+
+it("validates, saves and resets the selection shortcut delay", async () => {
+  navigate("selectionTranslationSettings");
+  const input = query<HTMLInputElement>("#selectionTriggerAutoHideSeconds");
+  expect(input.value).toBe("7");
+  for (const invalid of ["", "-1", "1.5", "61"]) {
+    input.value = invalid;
+    query<HTMLButtonElement>("#save").click();
+    expect(document.activeElement).toBe(input);
+    expect(writes()).toHaveLength(0);
+  }
+  input.value = "0";
+  await save();
+  expect(stored.selectionTranslation?.triggerAutoHideSeconds).toBe(0);
+  restore();
+  expect(input.value).toBe("2");
+});
 
 it.each([
   ["auto", "单个单词", "take off", false],

@@ -430,6 +430,12 @@
   "selectionShortcutStyle": {
     "message": "Selection shortcut style"
   },
+  "selectionTriggerAutoHideSeconds": {
+    "message": "Auto-hide shortcut after (seconds)"
+  },
+  "selectionTriggerAutoHideHelp": {
+    "message": "Enter a whole number from 0 to 60. Set it to 0 to keep the dot or underline visible."
+  },
   "dot": {
     "message": "Dot"
   },

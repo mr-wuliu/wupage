@@ -8,6 +8,7 @@ export interface SelectionTranslationSettings {
   provider: DictionaryProvider;
   style: SelectionTriggerStyle;
   queryMode?: SelectionQueryMode;
+  triggerAutoHideSeconds?: number;
 }
 
 export interface DictionaryPronunciation {
@@ -27,7 +28,10 @@ export interface DictionaryEntry {
 }
 
 export const DICTIONARY_LABELS: Record<DictionaryProvider, string> = { get youdao() { return t("youdaoDictionary"); }, get bing() { return t("bingDictionary"); } };
-export const DEFAULT_SELECTION_TRANSLATION: SelectionTranslationSettings = { enabled: true, provider: "youdao", style: "dot", queryMode: "auto" };
+export const MAX_TRIGGER_AUTO_HIDE_SECONDS = 60;
+export const DEFAULT_SELECTION_TRANSLATION: Required<SelectionTranslationSettings> = {
+  enabled: true, provider: "youdao", style: "dot", queryMode: "auto", triggerAutoHideSeconds: 2
+};
 export const MAX_DICTIONARY_QUERY_LENGTH = 100;
 export const MAX_DICTIONARY_SELECTION_WORDS = 4;
 export const MAX_DICTIONARY_SELECTION_LENGTH = 40;
@@ -101,13 +105,16 @@ export function dictionaryProviderForQuery(provider: DictionaryProvider, query: 
   return isChineseDictionaryQuery(query) ? "youdao" : provider;
 }
 
-export function normalizeSelectionTranslation(value: unknown): SelectionTranslationSettings {
+export function normalizeSelectionTranslation(value: unknown): Required<SelectionTranslationSettings> {
   const input = value && typeof value === "object" ? value as Partial<SelectionTranslationSettings> : {};
+  const seconds = input.triggerAutoHideSeconds;
   return {
     enabled: typeof input.enabled === "boolean" ? input.enabled : DEFAULT_SELECTION_TRANSLATION.enabled,
     provider: input.provider === "bing" ? "bing" : "youdao",
     style: input.style === "underline" ? "underline" : "dot",
-    queryMode: input.queryMode === "dictionary-first" || input.queryMode === "translation-first" ? input.queryMode : "auto"
+    queryMode: input.queryMode === "dictionary-first" || input.queryMode === "translation-first" ? input.queryMode : "auto",
+    triggerAutoHideSeconds: typeof seconds === "number" && Number.isInteger(seconds) && seconds >= 0 && seconds <= MAX_TRIGGER_AUTO_HIDE_SECONDS
+      ? seconds : DEFAULT_SELECTION_TRANSLATION.triggerAutoHideSeconds
   };
 }
 

@@ -43,6 +43,16 @@ function fixture(): ExtensionSettings {
 }
 
 describe("settings backup format", () => {
+  it("preserves disabled auto-hide, upgrades older backups and rejects invalid delays", () => {
+    const settings = fixture();
+    settings.selectionTranslation!.triggerAutoHideSeconds = 0;
+    const text = serializeSettingsBackup(createSettingsBackup(settings, "1.28.0", now));
+    expect(parseSettingsBackup(text).settings.selectionTranslation?.triggerAutoHideSeconds).toBe(0);
+    const legacy = text.replace(/^triggerAutoHideSeconds = 0\r?\n/mu, "");
+    expect(parseSettingsBackup(legacy).settings.selectionTranslation?.triggerAutoHideSeconds).toBe(2);
+    expect(() => parseSettingsBackup(text.replace("triggerAutoHideSeconds = 0", "triggerAutoHideSeconds = 61"))).toThrow();
+  });
+
   it.each(["auto", "dictionary-first", "translation-first"] as const)("round-trips the selection lookup mode %s in preferences and full backups", queryMode => {
     const settings = fixture();
     settings.selectionTranslation!.queryMode = queryMode;

@@ -92,6 +92,77 @@ describe("selection through dictionary and vocabulary handlers", () => {
   });
 });
 
+describe("selection shortcut auto-hide", () => {
+  beforeEach(() => {
+    controller.close();
+    vi.useFakeTimers();
+  });
+
+  it.each(["dot", "underline"] as const)("hides the %s after two seconds without disturbing copying", style => {
+    controller.update({ enabled: true, provider: "youdao", style });
+    select();
+    vi.advanceTimersByTime(30);
+    const selector = style === "dot" ? ".trigger-dot" : ".trigger-line";
+    expect(root().querySelector(selector)).not.toBeNull();
+    vi.advanceTimersByTime(1000);
+    document.dispatchEvent(new Event("scroll"));
+    window.dispatchEvent(new Event("resize"));
+    vi.advanceTimersByTime(999);
+    expect(root().querySelector(selector)).not.toBeNull();
+    vi.advanceTimersByTime(1);
+    window.dispatchEvent(new Event("resize"));
+    expect(root().querySelector(selector)).toBeNull();
+    expect(getComputedStyle(root().host).display).toBe("none");
+    expect(window.getSelection()?.toString()).toBe("example");
+    expect(sendRuntimeRequest).not.toHaveBeenCalled();
+  });
+
+  it("gives a new selection the full custom delay even during the previous shortcut's last milliseconds", () => {
+    controller.update({ enabled: true, provider: "youdao", style: "dot", triggerAutoHideSeconds: 1 });
+    select();
+    vi.advanceTimersByTime(30 + 990);
+    select("second");
+    vi.advanceTimersByTime(30 + 999);
+    expect(root().querySelector(".trigger-dot")?.getAttribute("aria-label")).toContain("running");
+    vi.advanceTimersByTime(1);
+    expect(root().querySelector(".trigger-dot")).toBeNull();
+  });
+
+  it("applies changed delays to visible shortcuts, including zero to disable auto-hide", () => {
+    const settings = { enabled: true, provider: "youdao", style: "dot" } as const;
+    select();
+    vi.advanceTimersByTime(30);
+    controller.update({ ...settings, triggerAutoHideSeconds: 0 });
+    vi.advanceTimersByTime(60000);
+    expect(root().querySelector(".trigger-dot")).not.toBeNull();
+    controller.update({ ...settings, triggerAutoHideSeconds: 3 });
+    vi.advanceTimersByTime(2999);
+    expect(root().querySelector(".trigger-dot")).not.toBeNull();
+    vi.advanceTimersByTime(1);
+    expect(root().querySelector(".trigger-dot")).toBeNull();
+  });
+
+  it("keeps a focused shortcut usable and never times out an opened card", async () => {
+    select();
+    vi.advanceTimersByTime(30);
+    root().querySelector<HTMLButtonElement>(".trigger-dot")!.focus();
+    vi.advanceTimersByTime(2000);
+    open();
+    await vi.advanceTimersByTimeAsync(3000);
+    expect(card().hidden).toBe(false);
+    expect(card().querySelector(".meanings")?.textContent).toContain("例子");
+  });
+
+  it("keeps the touch action bar available", () => {
+    const event = new MouseEvent("pointerdown", { bubbles: true });
+    Object.defineProperty(event, "pointerType", { value: "touch" });
+    document.dispatchEvent(event);
+    select();
+    vi.advanceTimersByTime(5000);
+    expect(root().querySelector(".trigger-touch")).not.toBeNull();
+  });
+});
+
 describe("selection dictionary UI", () => {
   it("keeps the idle overlay out of layout even without native popovers", async () => {
     const host = root().host;

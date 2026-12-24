@@ -12,15 +12,21 @@ const bing = `<html><head><title>example - 搜索 词典</title></head><body><di
 
 describe("dictionary settings and input", () => {
   it("migrates old settings and rejects unknown providers/styles", () => {
-    expect(normalizeSettings({}).selectionTranslation).toEqual({ enabled: true, provider: "youdao", style: "dot", queryMode: "auto" });
+    expect(normalizeSettings({}).selectionTranslation).toEqual({ enabled: true, provider: "youdao", style: "dot", queryMode: "auto", triggerAutoHideSeconds: 2 });
     expect(normalizeSettings({ selectionTranslation: { enabled: false, provider: "bing", style: "underline" } }).selectionTranslation)
-      .toEqual({ enabled: false, provider: "bing", style: "underline", queryMode: "auto" });
+      .toEqual({ enabled: false, provider: "bing", style: "underline", queryMode: "auto", triggerAutoHideSeconds: 2 });
     expect(normalizeSettings({ selectionTranslation: { enabled: "true", provider: "evil", style: "unknown" } }).selectionTranslation)
-      .toEqual({ enabled: true, provider: "youdao", style: "dot", queryMode: "auto" });
+      .toEqual({ enabled: true, provider: "youdao", style: "dot", queryMode: "auto", triggerAutoHideSeconds: 2 });
     for (const queryMode of ["auto", "dictionary-first", "translation-first"] as const) {
       expect(normalizeSettings({ selectionTranslation: { queryMode } }).selectionTranslation?.queryMode).toBe(queryMode);
     }
     expect(normalizeSettings({ selectionTranslation: { queryMode: "unknown" } }).selectionTranslation?.queryMode).toBe("auto");
+  });
+  it("accepts whole seconds including zero and falls back to two seconds for invalid delays", () => {
+    const delay = (triggerAutoHideSeconds: unknown) =>
+      normalizeSettings({ selectionTranslation: { triggerAutoHideSeconds } }).selectionTranslation?.triggerAutoHideSeconds;
+    for (const seconds of [0, 1, 5, 60]) expect(delay(seconds)).toBe(seconds);
+    for (const invalid of [-1, 1.5, 61, NaN, Infinity, "5", null]) expect(delay(invalid)).toBe(2);
   });
   it("normalizes phrases, preserves non-Latin words and bounds selection length", () => {
     expect(normalizeDictionaryQuery("  take\n off  ")).toBe("take off");

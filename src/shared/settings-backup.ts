@@ -4,6 +4,7 @@ import { normalizeElementExclusions } from "./element-exclusions";
 import { MAX_GLOSSARY_ENTRIES, MAX_GLOSSARY_GROUPS } from "./glossary";
 import { randomId } from "./random-id";
 import { MAX_INPUT_TEMPLATES } from "./input-translation";
+import { MAX_TRIGGER_AUTO_HIDE_SECONDS } from "./dictionary";
 import { BUILT_IN_PROVIDER_IDS, DEFAULT_SETTINGS } from "./defaults";
 import { COLOR_FIELDS, DEFAULT_APPEARANCE, FLOATING_SIZE_LIMITS, inputButtonColors, isHexColor, TRANSLATION_EMPHASIS_LIMITS } from "./appearance";
 import { LOCAL_BINDINGS } from "./local-shortcuts";
@@ -262,7 +263,8 @@ const settingsShape = {
   localShortcuts: optional(object(fields(LOCAL_BINDINGS.map(entry => entry.name), string))),
   shortcutEnabled: optional(object(fields([...TRANSLATION_SHORTCUTS, ...LOCAL_SHORTCUTS].map(entry => entry.name), boolean))),
   selectionTranslation: optional(object({ enabled: boolean, provider: oneOf("youdao", "bing"), style: oneOf("dot", "underline"),
-    queryMode: optional(oneOf("auto", "dictionary-first", "translation-first")) })),
+    queryMode: optional(oneOf("auto", "dictionary-first", "translation-first")),
+    triggerAutoHideSeconds: optional(number(0, MAX_TRIGGER_AUTO_HIDE_SECONDS)) })),
   inputTranslation: optional(object({ enabled: boolean, templates: array(object({
     id: string, label: string, enabled: boolean, mode: oneOf("machine", "ai"),
     providerId: string, targetLang: string, prompt: string

@@ -29,7 +29,7 @@ import { setupShortcutSettings } from "./shortcuts";
 import { setupAppearanceControls } from "./appearance";
 import "../shared/appearance.css";
 import {
-  normalizeSelectionTranslation, type DictionaryProvider, type SelectionQueryMode, type SelectionTriggerStyle
+  MAX_TRIGGER_AUTO_HIDE_SECONDS, normalizeSelectionTranslation, type DictionaryProvider, type SelectionQueryMode, type SelectionTriggerStyle
 } from "../shared/dictionary";
 import { RequestTemplateError, supportsRequestTemplate, validateRequestTemplate } from "../shared/request-template";
 import { setupProviderTabs } from "./provider-advanced";
@@ -72,6 +72,7 @@ const selectionTranslationEnabled = query<HTMLInputElement>("#selectionTranslati
 const selectionTranslationFields = query<HTMLFieldSetElement>("#selectionTranslationFields");
 const selectionDictionary = query<HTMLSelectElement>("#selectionDictionary");
 const selectionTriggerStyle = query<HTMLSelectElement>("#selectionTriggerStyle");
+const selectionTriggerAutoHideSeconds = query<HTMLInputElement>("#selectionTriggerAutoHideSeconds");
 const selectionQueryMode = query<HTMLSelectElement>("#selectionQueryMode");
 const selectionQueryModeDescription = query<HTMLElement>("#selectionQueryModeDescription");
 const selectionQueryModeExamples = query<HTMLElement>("#selectionQueryModeExamples");
@@ -277,7 +278,9 @@ function renderSelectionSettings(value: ExtensionSettings): void {
   selectionTranslationFields.disabled = !selection.enabled;
   selectionDictionary.value = selection.provider;
   selectionTriggerStyle.value = selection.style;
-  selectionQueryMode.value = selection.queryMode ?? "auto";
+  selectionTriggerAutoHideSeconds.max = String(MAX_TRIGGER_AUTO_HIDE_SECONDS);
+  selectionTriggerAutoHideSeconds.valueAsNumber = selection.triggerAutoHideSeconds;
+  selectionQueryMode.value = selection.queryMode;
   updateSelectionQueryModeDescription();
 }
 
@@ -786,6 +789,11 @@ async function resetSettings(): Promise<void> {
 }
 
 function readSettingsFromForm(): ExtensionSettings {
+  if (!selectionTriggerAutoHideSeconds.checkValidity()) {
+    settingsNavigation.reveal(selectionTriggerAutoHideSeconds);
+    selectionTriggerAutoHideSeconds.focus();
+    throw new Error(t("selectionTriggerAutoHideHelp"));
+  }
   let appearance: ReturnType<typeof appearanceControls.read>;
   try { appearance = appearanceControls.read(); }
   catch (error) {
@@ -849,6 +857,7 @@ function readSettingsFromForm(): ExtensionSettings {
       enabled: selectionTranslationEnabled.checked,
       provider: selectionDictionary.value as DictionaryProvider,
       style: selectionTriggerStyle.value as SelectionTriggerStyle,
+      triggerAutoHideSeconds: selectionTriggerAutoHideSeconds.valueAsNumber,
       queryMode: selectionQueryMode.value as SelectionQueryMode
     },
     imageTranslationEnabled: imageTranslationEnabled.checked,
