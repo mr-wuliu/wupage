@@ -6,6 +6,7 @@ const CONTROLS = "input,textarea,select,button";
 const EDITORS = "[contenteditable]:not([contenteditable='false']),[role='textbox']";
 const COMPLEX_EDITORS = ".ProseMirror,.monaco-editor,.cm-editor,[data-slate-editor],[data-lexical-editor]";
 const PRIVATE_INPUT = "[autocomplete~='one-time-code' i],[autocomplete~='current-password' i],[autocomplete~='new-password' i],[autocomplete*='cc-' i]";
+const BLOCKED_INPUT = PRIVATE_INPUT + ",[aria-readonly='true'],[aria-disabled='true']";
 type TextControl = HTMLInputElement | HTMLTextAreaElement;
 
 function supportedControl(element: TextControl): boolean {
@@ -18,6 +19,7 @@ export type SelectionSource = {
   kind: "range"; range: Range; text: string; editor?: HTMLElement; markup?: string;
   startNode: Node; start: number; endNode: Node; end: number;
 };
+type RangeSource = Extract<SelectionSource, { kind: "range" }>;
 
 function closest(element: Element | null, selector: string): Element | null {
   for (let current = element; current; current = composedParent(current)) {
@@ -142,20 +144,30 @@ export interface InputDraft {
   source: SelectionSource;
   text: string;
   caret?: Range;
+  whatsApp?: boolean;
+}
+
+// Only the chat composer can opt into Lexical edits. Exclude search, nested
+// controls and non-text content such as mentions and inline attachments.
+function isWhatsAppComposer(editor: HTMLElement): boolean {
+  return location.hostname === "web.whatsapp.com"
+    && editor.matches('[role="textbox"][data-lexical-editor="true"]')
+    && !!editor.closest('footer,[data-testid="conversation-compose-box-input"]')
+    && !editor.querySelector(':not(p,br,span[data-lexical-text="true"]),[contenteditable],[role],[hidden],[data-lexical-decorator]');
 }
 
 export function inputTranslationEditor(): HTMLElement | undefined {
   const active = activeElement();
-  if (!(active instanceof HTMLElement) || isExtensionUi(active)
-    || closest(active, PRIVATE_INPUT + ",[aria-readonly='true'],[aria-disabled='true']")) return;
+  if (!(active instanceof HTMLElement) || isExtensionUi(active) || closest(active, BLOCKED_INPUT)) return;
   if (active instanceof HTMLInputElement || active instanceof HTMLTextAreaElement) {
     if (!supportedControl(active) || active.readOnly
       || active instanceof HTMLInputElement && !["text", "search"].includes(active.type)) return;
     return active;
   }
   const editor = editingHost(active);
-  if (editor?.isContentEditable && !closest(editor, COMPLEX_EDITORS)
-    && !editor.querySelector(":not(div,p,br),[contenteditable],[role]")) return editor;
+  if (!editor?.isContentEditable) return;
+  if (isWhatsAppComposer(editor)) return editor;
+  if (!closest(editor, COMPLEX_EDITORS) && !editor.querySelector(":not(div,p,br),[contenteditable],[role]")) return editor;
 }
 
 /** Only plain editable drafts with the caret at their end can consume a gesture. */
@@ -173,6 +185,7 @@ export function captureInputDraft(trailingSpaces = 0): InputDraft | undefined {
   }
   const caret = selectedRange(editor, true);
   if (!caret?.collapsed || !editor.contains(caret.startContainer)) return;
+  const whatsApp = editor.hasAttribute("data-lexical-editor");
   const range = document.createRange();
   range.selectNodeContents(editor);
   const suffix = range.cloneRange();
@@ -182,9 +195,9 @@ export function captureInputDraft(trailingSpaces = 0): InputDraft | undefined {
     const { startContainer: node, startOffset: offset } = caret;
     if (!(node instanceof Text) || offset < trailingSpaces || !/^[ \u00a0]+$/u.test(node.data.slice(offset - trailingSpaces, offset))) return;
     caret.setStart(node, offset - trailingSpaces);
-    return { element: editor, source: captureRange(caret, editor), text: caret.toString() };
+    return { element: editor, source: captureRange(caret, editor), text: caret.toString(), whatsApp };
   }
-  return { element: editor, source: captureRange(range, editor), text: editor.innerText, caret };
+  return { element: editor, source: captureRange(range, editor), text: editor.innerText, caret, whatsApp };
 }
 
 export function inputDraftFocused(draft: InputDraft): boolean {
@@ -212,10 +225,53 @@ export function selectionReplacementAvailable(source: SelectionSource): boolean 
 export function selectionSourceUnchanged(source: SelectionSource): boolean {
   if (!selectionSourceConnected(source) || !selectionReplacementAvailable(source)) return false;
   if (source.kind === "control") return source.element.value === source.value;
+  return rangeUnchanged(source);
+}
+
+function matchesRange(source: RangeSource, range: Range | undefined): boolean {
+  return range?.startContainer === source.startNode && range.endContainer === source.endNode
+    && range.startOffset === source.start && range.endOffset === source.end;
+}
+
+function rangeUnchanged(source: RangeSource): boolean {
   return source.editor?.innerHTML === source.markup && editingHost(source.startNode) === source.editor
-    && editingHost(source.endNode) === source.editor && source.range.startContainer === source.startNode
-    && source.range.endContainer === source.endNode && source.range.startOffset === source.start
-    && source.range.endOffset === source.end && source.range.toString() === source.text;
+    && editingHost(source.endNode) === source.editor && matchesRange(source, source.range) && source.range.toString() === source.text;
+}
+
+export function inputDraftUnchanged(draft: InputDraft): boolean {
+  if (!draft.whatsApp) return selectionSourceUnchanged(draft.source);
+  const { element, source } = draft;
+  return source.kind === "range" && source.editor === element && element.isConnected && element.isContentEditable
+    && !closest(element, BLOCKED_INPUT) && isWhatsAppComposer(element) && rangeUnchanged(source);
+}
+
+function restoreRange(element: HTMLElement, range: Range): void {
+  const selection = selectionFor(element);
+  if (!selection) throw new Error(t("couldNotRestoreTheSelectionSelectTheText"));
+  selection.removeAllRanges(); selection.addRange(range.cloneRange());
+}
+
+export async function replaceInputDraft(draft: InputDraft, text: string): Promise<void> {
+  const { element, source } = draft;
+  if (!draft.whatsApp) return replaceSelectionSource(source, text, false);
+  if (source.kind !== "range" || !inputDraftUnchanged(draft)) throw new Error(t("theSourceTextHasChangedSelectItAgain"));
+  element.focus({ preventScroll: true });
+  if (!inputDraftFocused(draft) || !inputDraftUnchanged(draft)) throw new Error(t("theSourceTextHasChangedSelectItAgain"));
+  restoreRange(element, source.range);
+  if (!matchesRange(source, selectedRange(element))) throw new Error(t("couldNotRestoreTheSelectionSelectTheText"));
+  // Lexical owns its document and undo history. It cancels beforeinput even
+  // when it accepts the edit, then commits the new DOM in a microtask.
+  element.dispatchEvent(new InputEvent("beforeinput", {
+    bubbles: true, composed: true, cancelable: true,
+    inputType: text ? "insertReplacementText" : "deleteContentBackward", data: text || null
+  }));
+  await Promise.resolve();
+  // If the edit was declined, don't leave the user's message selected for
+  // the next keystroke. Space cleanup is also checked against the prior draft.
+  if (inputDraftFocused(draft) && matchesRange(source, selectedRange(element))) selectionFor(element)?.collapseToEnd();
+  if (text ? element.innerText !== text : element.innerHTML === source.markup) {
+    throw new Error(t("thisEditorBlockedReplacementCopyTheTranslationManually"));
+  }
 }
 
 /** Prefer a browser edit so native undo and framework input handlers see the same operation as typing. */
@@ -235,23 +291,14 @@ export function replaceSelectionSource(source: SelectionSource, translation: str
   element.focus({ preventScroll: true });
   if (!selectionSourceUnchanged(source)) throw changed();
   if (source.kind === "control") source.element.setSelectionRange(source.start, source.end);
-  else {
-    const selection = selectionFor(element);
-    if (!selection) throw new Error(t("couldNotRestoreTheSelectionSelectTheText"));
-    selection.removeAllRanges(); selection.addRange(source.range.cloneRange());
-  }
+  else restoreRange(element, source.range);
   // Let the page reject an edit, and recheck after its handlers run.
   if (!element.dispatchEvent(new InputEvent("beforeinput", { bubbles: true, composed: true, cancelable: true,
     inputType: "insertReplacementText", data: text }))) throw new Error(t("thisEditorBlockedReplacementCopyTheTranslationManually"));
   if (!selectionSourceUnchanged(source)) throw changed();
   if (activeElement() !== element || source.kind === "control"
     && (source.element.selectionStart !== source.start || source.element.selectionEnd !== source.end)) throw changed();
-  if (source.kind === "range") {
-    const range = selectedRange(element);
-    if (!range) throw changed();
-    if (range.startContainer !== source.startNode || range.startOffset !== source.start
-      || range.endContainer !== source.endNode || range.endOffset !== source.end) throw changed();
-  }
+  if (source.kind === "range" && !matchesRange(source, selectedRange(element))) throw changed();
   let notified = false;
   const onInput = () => { notified = true; };
   element.addEventListener("input", onInput, true);

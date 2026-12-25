@@ -389,11 +389,13 @@ try {
   assert.equal(await browser.evaluate('return ' + buttonSelector('meow') + '.title;'), '配置模板');
   const beforeConfiguration = calls.length;
   await choose('meow');
+  // tabs.query can omit the URL of our own extension pages without the tabs permission.
+  const inputOptionsOpen = () => browser.api("return chrome.extension.getViews({type:'tab'}).some(view=>view.location.href===input[0]);", [options]);
   for (let attempt = 0; attempt < 30; attempt++) {
-    if (await browser.api('return (await chrome.tabs.query({})).some(tab=>tab.url===input[0]);', [options])) break;
+    if (await inputOptionsOpen()) break;
     await delay(40);
   }
-  assert.equal(await browser.api('return (await chrome.tabs.query({})).some(tab=>tab.url===input[0]);', [options]), true);
+  assert.equal(await inputOptionsOpen(), true);
   assert.equal(calls.length, beforeConfiguration);
   await browser.navigate(options.replace('#inputTranslationSettings', '#appearanceSettings'));
   await browser.resize(1400, 1000);

@@ -6,7 +6,7 @@ import { visibleViewport } from "../shared/touch";
 import type { ExtensionSettings, ProviderConfig } from "../shared/types";
 import { inputDraftCaret } from "./input-caret";
 import { hasRuntimeContext, sendRuntimeRequest } from "./runtime";
-import { captureInputDraft, inputDraftFocused, replaceSelectionSource, selectionSourceUnchanged, type InputDraft } from "./selection-source";
+import { captureInputDraft, inputDraftFocused, inputDraftUnchanged, replaceInputDraft, type InputDraft } from "./selection-source";
 
 const MAX_SPACE_INTERVAL = 750;
 const STYLES = `
@@ -134,15 +134,21 @@ class InputTranslationController {
     if (!spaces) return;
     // Allow the first two edits to happen naturally, then consume the third.
     event.preventDefault();
+    // Lexical would still process the cancelled space after our cleanup.
+    if (spaces.whatsApp) event.stopPropagation();
+    void this.finishGesture(spaces, previous.text);
+  };
+
+  private async finishGesture(spaces: InputDraft, original: string): Promise<void> {
     this.editing = true;
     try {
-      replaceSelectionSource(spaces.source, "", false);
+      await replaceInputDraft(spaces, "");
       const cleaned = captureInputDraft();
       const cleanedText = cleaned?.source.kind === "range" ? cleaned.source.text.replace(/\u00a0/gu, " ") : cleaned?.text;
-      if (cleaned?.element === draft.element && cleanedText === previous.text) this.open(cleaned);
+      if (cleaned?.element === spaces.element && cleanedText === original) this.open(cleaned);
     } catch { /* A page can veto cleanup. Leave its draft in place. */ }
     finally { this.editing = false; }
-  };
+  }
 
   private onInput = (event: Event): void => {
     if (this.editing) return;
@@ -255,7 +261,7 @@ class InputTranslationController {
 
   private async apply(draft: InputDraft, template: InputTranslationTemplate): Promise<void> {
     if (this.draft !== draft || this.pending) return;
-    if (!this.allowed(this.frameSettings) || !selectionSourceUnchanged(draft.source)) { this.close(); return; }
+    if (!this.allowed(this.frameSettings) || !inputDraftUnchanged(draft)) { this.close(); return; }
     this.pending = true;
     this.popup.setAttribute("aria-busy", "true");
     try {
@@ -272,7 +278,7 @@ class InputTranslationController {
       const leading = draft.text.match(/^\s*/u)?.[0] ?? "";
       const trailing = draft.text.match(/\s*$/u)?.[0] ?? "";
       this.editing = true;
-      try { replaceSelectionSource(draft.source, leading + result + trailing, false); }
+      try { await replaceInputDraft(draft, leading + result + trailing); }
       finally { this.editing = false; }
       this.close();
     } catch (error) {
