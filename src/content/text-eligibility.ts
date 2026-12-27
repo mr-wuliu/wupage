@@ -41,8 +41,9 @@ const FORCE_TEXT_SKIP_SELECTOR = [
   "[class*='hiddenVisually']", "math", ".MATH", "svg", "canvas", "kbd", "samp",
   VIDEO_CONTROL_SELECTOR, NON_PROSE_SELECTOR
 ].join(",");
+// A header can contain the page's main content, including cards and grids.
+// Explicit navigation and banner regions still use the rules below.
 const SKIP_SELECTORS = [
-  "header",
   "nav",
   "footer",
   "aside",
@@ -95,7 +96,6 @@ const COMPACT_NAV_SKIP_SELECTOR = SKIP_SELECTORS.filter(
   (selector) => ![
     "nav",
     "aside",
-    "header",
     "footer",
     "[role='navigation']",
     "[role='banner']",
@@ -104,7 +104,6 @@ const COMPACT_NAV_SKIP_SELECTOR = SKIP_SELECTORS.filter(
 ).join(",");
 const COMPACT_CONTROL_SKIP_SELECTOR = SKIP_SELECTORS.filter(
   (selector) => ![
-    "header",
     "nav",
     "footer",
     "aside",
