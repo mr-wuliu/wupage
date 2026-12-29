@@ -7,6 +7,33 @@ body {
   background: var(--wp-background, #f7f8f5);
 }
 
+html {
+  scrollbar-width: thin;
+  scrollbar-color: color-mix(in srgb, var(--wp-muted, #647379) 55%, transparent) transparent;
+}
+
+html::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+html::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+html::-webkit-scrollbar-thumb {
+  border: 2px solid transparent;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--wp-muted, #647379) 55%, transparent);
+  background-clip: content-box;
+}
+
+html::-webkit-scrollbar-button {
+  display: none;
+  width: 0;
+  height: 0;
+}
+
 .popup {
   display: grid;
   gap: 8px;
@@ -575,6 +602,31 @@ button[aria-busy="true"]:disabled {
 
 #status:empty {
   display: none;
+}
+
+.file-access-details {
+  border-top: 1px solid var(--wp-border, #d7dedb);
+}
+
+.file-access-details > summary {
+  min-height: 30px;
+  padding: 5px 2px;
+  color: var(--wp-muted, #526068);
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.file-access-details > summary:hover {
+  color: var(--wp-foreground, #172026);
+}
+
+.file-access-details > summary:focus-visible {
+  outline: 2px solid var(--wp-accent, #116466);
+  outline-offset: -2px;
+}
+
+.file-access-help-content {
+  padding: 0 2px 6px;
 }
 
 .file-access-instructions {

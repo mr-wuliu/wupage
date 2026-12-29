@@ -22,5 +22,10 @@ describe("popup layout structure", () => {
     expect(top.compareDocumentPosition(quick) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(quick.compareDocumentPosition(menu) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(menu.compareDocumentPosition(footer) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+
+    const fileHelp = document.querySelector<HTMLDetailsElement>("#fileAccessHelp > details")!;
+    expect(fileHelp.open).toBe(false);
+    expect(fileHelp.querySelector("summary")?.textContent).toBe("本地 PDF 打开帮助");
+    expect(fileHelp.querySelector("#openFileAccessSettings")).not.toBeNull();
   });
 });
