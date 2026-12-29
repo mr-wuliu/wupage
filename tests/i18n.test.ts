@@ -64,11 +64,11 @@ describe("extension interface language", () => {
   it("keeps readable markup fallbacks instead of showing raw message tokens when a locale entry is missing", () => {
     vi.stubGlobal("chrome", { i18n: { getMessage: (key: string) => key === "interfaceLanguage" ? "zh-CN" : "" } });
     const doc = new DOMParser().parseFromString(
-      '<p data-i18n="couldNotReadPageAddress">无法读取当前页面地址</p><button data-i18n-title="openBrowserExtensionDetails" title="打开浏览器扩展详情"></button>',
+      '<p data-i18n="couldNotReadPageAddress">无法读取当前页面地址？看这里</p><button data-i18n-title="openBrowserExtensionDetails" title="打开浏览器扩展详情"></button>',
       "text/html"
     );
     localizeDocument(doc);
-    expect(doc.body.textContent).toBe("无法读取当前页面地址");
+    expect(doc.body.textContent).toBe("无法读取当前页面地址？看这里");
     expect(doc.querySelector("button")?.getAttribute("title")).toBe("打开浏览器扩展详情");
     expect(doc.body.innerHTML).not.toContain("__MSG_");
   });

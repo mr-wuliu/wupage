@@ -310,7 +310,7 @@
     "message": "On any page, hold Ctrl and click a paragraph to translate it. Click again to restore the original."
   },
   "couldNotReadPageAddress": {
-    "message": "Page address unavailable"
+    "message": "Can’t read the page address? See here"
   },
   "localPdfFileAccess": {
     "message": "Local PDF file access"

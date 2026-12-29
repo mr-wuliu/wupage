@@ -605,7 +605,7 @@ button[aria-busy="true"]:disabled {
 }
 
 .page-access-notice {
-  margin-top: 16px;
+  margin-top: 32px;
 }
 
 .page-access-notice > summary {

@@ -25,7 +25,7 @@ describe("popup layout structure", () => {
 
     const pageAccessNotice = document.querySelector<HTMLDetailsElement>("#pageAccessNotice")!;
     expect(pageAccessNotice.open).toBe(false);
-    expect(pageAccessNotice.querySelector("summary")?.textContent).toBe("无法读取当前页面地址");
+    expect(pageAccessNotice.querySelector("summary")?.textContent).toBe("无法读取当前页面地址？看这里");
     expect(pageAccessNotice.querySelector("#pageAccessWarning")).not.toBeNull();
     expect(pageAccessNotice.querySelector("#fileAccessHelp")).not.toBeNull();
     expect(pageAccessNotice.querySelector("#openFileAccessSettings")).not.toBeNull();
