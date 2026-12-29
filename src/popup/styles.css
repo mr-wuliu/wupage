@@ -739,6 +739,11 @@ button[aria-busy="true"]:disabled {
   opacity: 0.85;
 }
 
+.quick-box textarea[readonly]::placeholder {
+  color: transparent;
+  opacity: 0;
+}
+
 .quick-box textarea[readonly] {
   cursor: default;
 }

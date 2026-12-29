@@ -704,6 +704,7 @@
 #wupage-floating-menu .wupage-quick-box[data-dragging] { border-style: dashed; border-color: var(--wp-accent, #116466); background: var(--wp-soft, #eef2f1); }
 #wupage-floating-menu textarea.wupage-quick-input { all: initial; flex: 1 1 auto; display: block !important; box-sizing: border-box !important; width: auto !important; min-width: 0 !important; height: 40px !important; min-height: 40px !important; max-height: 40px !important; margin: 0 !important; padding: 2px 0 !important; border: 0 !important; border-radius: 0; outline: none !important; resize: none !important; overflow-y: auto !important; background: transparent !important; color: var(--wp-foreground, #172026) !important; font: 13px/18px system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif !important; text-align: left !important; white-space: pre-wrap !important; box-shadow: none !important; }
 #wupage-floating-menu textarea.wupage-quick-input::placeholder { color: var(--wp-muted, #647379); opacity: 0.85; }
+#wupage-floating-menu textarea.wupage-quick-input[readonly]::placeholder { color: transparent; opacity: 0; }
 #wupage-floating-menu textarea.wupage-quick-input[readonly] { cursor: default; }
 #wupage-floating-menu .wupage-quick-image { display: flex; flex: 0 0 auto; align-items: center; gap: 4px; min-width: 0; }
 #wupage-floating-menu .wupage-quick-image img { flex: 0 0 auto; width: 32px; height: 32px; border: 1px solid var(--wp-border, #d7dedb); border-radius: 5px; background: var(--wp-soft, #eef2f1); object-fit: cover; }
