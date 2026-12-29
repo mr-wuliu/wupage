@@ -90,8 +90,8 @@ export function createPdfLinkReader(pdf: PDFDocumentProxy) {
     return { pageNumber, x: Math.max(0, Math.min(view.width, p.x)), y: Math.max(0, Math.min(view.height, p.y)) };
   }
 
-  return async (page: PDFPageProxy, viewport: Viewport): Promise<PdfLink[]> => {
-    const annotations = await page.getAnnotations?.({ intent: "display" }).catch(() => []) ?? [];
+  return async (page: PDFPageProxy, viewport: Viewport, entries?: Awaited<ReturnType<PDFPageProxy["getAnnotations"]>>): Promise<PdfLink[]> => {
+    const annotations = entries ?? await page.getAnnotations?.({ intent: "display" }).catch(() => []) ?? [];
     const links = await Promise.all(annotations.map(async annotation => {
       if (annotation.subtype !== "Link" || !annotation.rect) return;
       const url = annotation.url && safePdfUrl(annotation.url);

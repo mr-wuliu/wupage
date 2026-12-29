@@ -25,7 +25,7 @@ export function setupPdfReadingView(
   }
 
   select("both");
-  const menu = setupPdfToolbarMenu(toggle, ({ value }) => {
+  function change(value: string) {
     if (value === toggle.value || (value !== "both" && value !== "original" && value !== "translation")) return;
     const page = getReadingPage();
     if (!page) return;
@@ -38,6 +38,10 @@ export function setupPdfReadingView(
     const delta = after.top - before.top + fraction * (after.height - before.height);
     if (Math.abs(delta) >= 1) window.scrollBy({ top: delta, behavior: "instant" });
     onChange(value);
-  });
-  return { close: menu.close, show() { container.hidden = false; }, hide() { container.hidden = true; } };
+  }
+  const menu = setupPdfToolbarMenu(toggle, ({ value }) => change(value));
+  return {
+    close: menu.close, show() { container.hidden = false; }, hide() { container.hidden = true; },
+    reveal(side: Exclude<PdfReadingView, "both">) { if (toggle.value !== "both") change(side); }
+  };
 }

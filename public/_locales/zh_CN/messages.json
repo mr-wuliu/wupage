@@ -4312,6 +4312,72 @@
   "localHtmlNeedsFileAccess": {
     "message": "翻译本地 HTML 需要文件访问权限。"
   },
+  "pdfMarks": {
+    "message": "标注"
+  },
+  "pdfMarksHint": {
+    "message": "在原文或译文中选字后右键，或点击「标注」。点击已有标注可修改。"
+  },
+  "pdfMarksSaveHint": {
+    "message": "标注暂存在本页。下载双语对照可保留两侧标注，仅译文只保留译文标注。"
+  },
+  "pdfMarksOriginal": {
+    "message": "下载带标注的原文"
+  },
+  "pdfMarkHighlight": {
+    "message": "突出显示"
+  },
+  "pdfMarkAdd": {
+    "message": "添加注释"
+  },
+  "pdfMarkNote": {
+    "message": "注释内容"
+  },
+  "pdfMarkEdit": {
+    "message": "编辑注释"
+  },
+  "pdfMarkClear": {
+    "message": "移除注释"
+  },
+  "pdfMarkDelete": {
+    "message": "删除标注"
+  },
+  "pdfMarkMissing": {
+    "message": "无法定位原 PDF 中的标注，请检查原文件。"
+  },
+  "pdfMarksDiscard": {
+    "message": "当前文档有未下载的标注。放弃更改并打开新文档？"
+  },
+  "pdfMarkYellow": {
+    "message": "黄色"
+  },
+  "pdfMarkGreen": {
+    "message": "绿色"
+  },
+  "pdfMarkBlue": {
+    "message": "浅蓝色"
+  },
+  "pdfMarkPink": {
+    "message": "粉色"
+  },
+  "pdfMarkRed": {
+    "message": "红色"
+  },
+  "pdfMarkCopy": {
+    "message": "复制"
+  },
+  "pdfMarkCopyFailed": {
+    "message": "复制失败，请重新选中文字后使用复制快捷键。"
+  },
+  "pdfMarkDetached": {
+    "message": "标注的译文已更改。请在「标注」中核对未定位的标注，恢复原文字或删除标注后重试。"
+  },
+  "pdfMarkOrphan": {
+    "message": "未定位"
+  },
+  "pdfMarkSaved": {
+    "message": "已生成带标注的原文副本。"
+  },
   "pdfsOpenInASeparateSideBySide": {
     "message": "PDF 使用独立的双栏翻译页面。"
   },

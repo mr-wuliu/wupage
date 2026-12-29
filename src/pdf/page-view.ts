@@ -6,8 +6,11 @@ import type { PdfDocumentParagraphInput } from "./paragraph-flow";
 import type { PdfQueuePage, PdfQueuePageStatus } from "./translation-queue";
 import { originalReadingText } from "./search";
 import type { PdfLink, PdfPageLinks } from "./links";
+import type { PdfMark } from "./annotations";
 
 export interface PdfPageState {
+  importedMarks: PdfMark[];
+  marks: PdfMark[];
   links: PdfPageLinks;
   pageNumber: number;
   operatorCount: number;
@@ -51,7 +54,8 @@ export function createPageState(
   blocks: PdfTextBlock[],
   textContent: Awaited<ReturnType<PDFPageProxy["getTextContent"]>>,
   onRetry: (pageNumber: number) => void,
-  links: PdfLink[] = []
+  links: PdfLink[] = [],
+  marks: PdfMark[] = []
 ): PdfPageState {
   const viewport = page.getViewport({ scale: 1 });
   const row = document.createElement("article");
@@ -115,6 +119,8 @@ export function createPageState(
   // Links on illustrations and preserved source lines keep their PDF rectangles.
   const inline = new Set(blocks.flatMap(block => block.translatable ? block.links?.map(span => span.link) ?? [] : []));
   return {
+    importedMarks: marks,
+    marks: [...marks],
     links: { original: links, translated: links.filter(link => !inline.has(link)) },
     pageNumber,
     operatorCount,

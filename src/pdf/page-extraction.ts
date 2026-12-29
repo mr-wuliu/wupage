@@ -4,6 +4,7 @@ import { extractTextBlocks, isRotatedPdfText, normalizePdfTextItems } from "./mo
 import { filterVisiblePdfText, type PdfGlyphPosition } from "./visibility";
 import { readPdfPageGeometry } from "./math-structure";
 import { createPdfLinkReader, type PdfLink } from "./links";
+import { readPdfMarks, type PdfMark } from "./annotations";
 
 export async function preparePdfPages(
   documentProxy: PDFDocumentProxy,
@@ -16,6 +17,7 @@ export async function preparePdfPages(
   const parsedPages = Array<PdfDocumentPage & {
     page: PDFPageProxy;
     links: PdfLink[];
+    marks: PdfMark[];
     operatorCount: number;
     textContent: Awaited<ReturnType<PDFPageProxy["getTextContent"]>>;
   }>(documentProxy.numPages);
@@ -34,7 +36,9 @@ export async function preparePdfPages(
       const viewport = page.getViewport({ scale: 1 });
       // The fallback CSS family hides the distinction between prose and math
       // fonts. Load the real font metadata before identifying formula runs.
-      const [operators, links] = await Promise.all([page.getOperatorList?.(), readLinks(page, viewport)]);
+      const [operators, annotations] = await Promise.all([page.getOperatorList?.(),
+        page.getAnnotations?.({ intent: "display" }).catch(() => []) ?? []]);
+      const links = await readLinks(page, viewport, annotations);
       signal.throwIfAborted();
       const fonts = new Map(Object.keys(textContent.styles).flatMap((name) =>
         page.commonObjs?.has(name) ? [[name, page.commonObjs.get(name)] as const] : []
@@ -62,6 +66,7 @@ export async function preparePdfPages(
       parsedPages[pageNumber - 1] = {
         page,
         links,
+        marks: readPdfMarks(annotations, viewport),
         width: viewport.width,
         height: viewport.height,
         sourceText: normalizePdfTextItems(visibleItems.flatMap(item => "str" in item ? [item] : []), viewport)

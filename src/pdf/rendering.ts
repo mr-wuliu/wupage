@@ -1,10 +1,30 @@
 import { t } from "../shared/i18n";
 import { OPS, type PDFPageProxy } from "pdfjs-dist/legacy/build/pdf.mjs";
 import { isRotatedPdfText } from "./model";
+import type { PdfMark } from "./annotations";
 
 interface RenderOperatorList {
   fnArray: number[];
   argsArray?: unknown[][];
+}
+
+// Skip only the annotation appearances replaced by our editable layer.
+// Other annotations (especially form fields and ink) must still be painted.
+function annotationFilter(marks: PdfMark[]) {
+  const ids = new Set(marks.map(mark => mark.sourceId));
+  let skip = false;
+  return (list: RenderOperatorList, index: number) => {
+    if (list.fnArray[index] === OPS.beginAnnotation) skip = ids.has(list.argsArray?.[index]?.[0] as string);
+    const keep = !skip;
+    if (list.fnArray[index] === OPS.endAnnotation) skip = false;
+    return keep;
+  };
+}
+
+function renderOperators(task: ReturnType<PDFPageProxy["render"]> | undefined): RenderOperatorList {
+  const list = (task?._internalRenderTask as { operatorList?: RenderOperatorList } | undefined)?.operatorList;
+  if (!list) throw new Error(t("incompatiblePdfRenderingInterfaceCannotSafelyRemoveThe"));
+  return list;
 }
 
 // PDF.js yields between chunks of a large display list. Stop at that
@@ -26,14 +46,18 @@ export function originalPageView(page: PDFPageProxy, shellWidth: number) {
 }
 
 export async function paintOriginalPage(
-  page: PDFPageProxy, canvas: HTMLCanvasElement, viewport: ReturnType<PDFPageProxy["getViewport"]>, needed: () => boolean
+  page: PDFPageProxy, canvas: HTMLCanvasElement, viewport: ReturnType<PDFPageProxy["getViewport"]>, needed: () => boolean,
+  marks: PdfMark[] = []
 ): Promise<void> {
   canvas.width = Math.floor(viewport.width);
   canvas.height = Math.floor(viewport.height);
   // Match the transparent rotated-glyph layer's grayscale antialiasing. An
   // opaque source canvas uses LCD color fringes in Chromium on Windows.
   canvas.getContext("2d", { alpha: true });
-  await finishPdfRender(page.render({ canvas, viewport }), needed);
+  const keep = marks.length ? annotationFilter(marks) : undefined;
+  let task: ReturnType<PDFPageProxy["render"]> | undefined;
+  task = page.render({ canvas, viewport, operationsFilter: keep ? i => keep(renderOperators(task), i) : undefined });
+  await finishPdfRender(task, needed);
 }
 
 type Matrix = number[];
@@ -80,17 +104,18 @@ export function rotatedTextFilter(viewport: ArrayLike<number>): (operation: numb
 
 export async function renderRotatedPdfText(
   page: PDFPageProxy, canvas: HTMLCanvasElement, viewport: ReturnType<PDFPageProxy["getViewport"]>,
-  needed?: () => boolean
+  needed?: () => boolean, marks: PdfMark[] = []
 ): Promise<void> {
   canvas.width = Math.floor(viewport.width); canvas.height = Math.floor(viewport.height);
   const context = canvas.getContext("2d");
   if (!context) return;
   const filter = rotatedTextFilter(viewport.transform);
+  const keep = marks.length ? annotationFilter(marks) : undefined;
   let task: ReturnType<PDFPageProxy["render"]> | undefined;
   task = page.render({ canvas: null, canvasContext: context, viewport, background: "rgba(0,0,0,0)",
     operationsFilter: index => {
-      const operators = (task?._internalRenderTask as { operatorList?: RenderOperatorList } | null | undefined)?.operatorList;
-      if (!operators) throw new Error(t("incompatiblePdfRenderingInterfaceCannotSafelyRemoveThe"));
+      const operators = renderOperators(task);
+      if (keep && !keep(operators, index)) return false;
       return filter(operators.fnArray[index], operators.argsArray?.[index] ?? []);
     }
   });
@@ -101,7 +126,7 @@ export async function renderPageWithoutText(
   page: PDFPageProxy,
   canvas: HTMLCanvasElement,
   viewport: ReturnType<PDFPageProxy["getViewport"]>,
-  needed?: () => boolean
+  needed?: () => boolean, marks: PdfMark[] = []
 ): Promise<void> {
   canvas.width = Math.floor(viewport.width);
   canvas.height = Math.floor(viewport.height);
@@ -112,6 +137,7 @@ export async function renderPageWithoutText(
   // Filter PDF text-show operations so these glyphs cannot remain underneath
   // the translation, while retaining image and ordinary drawing operations.
   const textOperators = new Set([OPS.showText, OPS.showSpacedText, OPS.nextLineShowText, OPS.nextLineSetSpacingShowText]);
+  const keep = marks.length ? annotationFilter(marks) : undefined;
   let task: ReturnType<PDFPageProxy["render"]> | undefined;
   task = page.render({
     canvas: null, canvasContext: context, viewport,
@@ -119,10 +145,8 @@ export async function renderPageWithoutText(
       // getOperatorList() is unoptimized, whereas render() merges drawing
       // operations. Their indices diverge on dense diagrams. Read the current
       // render task's own list; never apply indices from the other list.
-      const internal = task?._internalRenderTask as { operatorList?: { fnArray: number[] } } | null | undefined;
-      const operators = internal?.operatorList?.fnArray;
-      if (!operators) throw new Error(t("incompatiblePdfRenderingInterfaceCannotSafelyRemoveThe"));
-      return !textOperators.has(operators[index]);
+      const operators = renderOperators(task);
+      return (!keep || keep(operators, index)) && !textOperators.has(operators.fnArray[index]);
     }
   });
   await finishPdfRender(task, needed);

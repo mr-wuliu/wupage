@@ -82,6 +82,8 @@ PDF 预览优先绘制离阅读位置最近的一页。快速滚动时暂缓启�
 
 PDF.js 会为单词、空格和字形分别创建定位节点。密集页在 `src/pdf/page-view.ts` 中保留精确定位层供划词和查找使用，辅助功能树只暴露一份按原始顺序和换行拼接的文本。阅读文本与查找共用 `originalReadingText`，读屏内容保留原始字符，不做查找用的大小写、连字和连字符归一化。修改时运行 `tests/pdf-page-view.test.ts`、`tests/pdf-selection.test.ts` 和 `tests/pdf-search.test.ts`。在专用 Edge 环境中启用完整辅助功能，检查密集页原文在辅助功能树中只出现一次，验证鼠标拖选、查找高亮、翻译中连续滚动和折返。记录浏览器主进程响应时间及页面长任务，主进程出现阻塞时停止输入。
 
+PDF 标注由 `src/pdf/annotations.ts` 读取和定位，坐标以旋转、裁切后的页面左上角为原点，缩放为 1。原文页读入标准 Highlight 和 Text 批注，`rendering.ts` 按批注 ID 跳过相应的绘制指令，避免删除后仍留在底图。译文标注按块 ID、文字和偏移重新定位。`annotation-view.ts` 只在已挂载的页面上绘制标注，与排版共用撤销历史。`annotation-export.ts` 将原文副本的标注反算回原页坐标，双语导出按左右分栏写入 PDF 批注。验证覆盖 `tests/pdf-annotations.test.ts` 和 `tests/pdf-annotation-view.test.ts`。手动检查多行拖选、划词入口、页面回收再显示、切换视图及下载后重新打开。
+
 译文层按页面缩放比例复用取色结果。多行取色共用一次画布读取，临时像素超过 16 MiB 时按区域读取。完整译文在相同尺寸下重新显示时可以复用初次字号适配结果，手动编辑优先，每次挂载仍检查碰撞和溢出。修改测量逻辑时保留同一轮候选字号的批量写入和读取，避免逐段触发布局。相关回归测试见 `tests/pdf-scheduling.test.ts`、`tests/pdf-rendering.test.ts`、`tests/pdf-raster-cache.test.ts`、`tests/pdf-editor.test.ts` 和 `tests/pdf-translation-layer.test.ts`。
 
 文本翻译先经过后台的缓存与批次调度，再进入服务适配层；返回值通过格式与受保护内容校验后交还调用方。网页 DOM 操作留在内容脚本，服务协议处理留在后台，公共配置和类型放入共享层。

@@ -60,6 +60,9 @@
             <span class="visually-hidden" data-i18n="translationService">翻译服务</span>
             <select id="provider" aria-label="翻译服务" data-i18n-aria-label="translationService"></select>
           </label>
+          <button id="pdfMarksToggle" type="button" class="ghost-button" hidden aria-controls="pdfMarksPanel" aria-expanded="false" data-i18n-title="pdfMarksHint" data-i18n-aria-label="pdfMarks">
+            <span data-wupage-icon="palette" aria-hidden="true"></span><span data-i18n="pdfMarks">标注</span>
+          </button>
           <button id="pdfFindToggle" type="button" class="ghost-button" hidden aria-controls="pdfFindBar" aria-expanded="false" aria-keyshortcuts="Control+f Meta+f" data-i18n="pdfFind" data-i18n-title="pdfFindShortcut">查找</button>
           <button id="replaceDocument" type="button" class="ghost-button" hidden data-i18n="openAnotherDocument">打开新文档</button>
           <div class="pdf-download" hidden>
@@ -90,6 +93,40 @@
           <button id="pdfFindClose" type="button" data-i18n-title="close" data-i18n-aria-label="close" data-wupage-icon="cross"></button>
         </div>
       </header>
+
+      <section id="pdfMarksPanel" class="pdf-mark-popup" hidden aria-labelledby="pdfMarksTitle">
+        <div class="pdf-mark-header">
+          <strong id="pdfMarksTitle" data-i18n="pdfMarks">标注</strong>
+          <button type="button" data-dismiss data-wupage-icon="cross" data-i18n-aria-label="close"></button>
+        </div>
+        <p data-i18n="pdfMarksHint">在原文或译文中选字后右键，或点击「标注」。点击已有标注可修改。</p>
+        <div id="pdfMarksList"></div>
+        <p data-i18n="pdfMarksSaveHint">标注暂存在本页。下载双语对照可保留两侧标注，仅译文只保留译文标注。</p>
+        <button type="button" id="saveAnnotatedOriginal" data-i18n="pdfMarksOriginal">下载带标注的原文</button>
+      </section>
+      <section id="pdfMarkMenu" class="pdf-mark-popup" role="dialog" aria-labelledby="pdfMarkTitle" hidden>
+        <div class="pdf-mark-header">
+          <strong id="pdfMarkTitle" data-i18n="pdfMarkHighlight">突出显示</strong>
+          <button type="button" data-dismiss data-wupage-icon="cross" data-i18n-aria-label="close"></button>
+        </div>
+        <div id="pdfMarkColors" role="group" data-i18n-aria-label="pdfMarkHighlight"></div>
+        <p id="pdfMarkPreview" dir="auto" hidden></p>
+        <button type="button" id="pdfMarkComment" data-i18n="pdfMarkAdd">添加注释</button>
+        <button type="button" id="pdfMarkCopy" data-i18n="pdfMarkCopy">复制</button>
+        <button type="button" id="pdfMarkDelete"><span data-wupage-icon="trash" aria-hidden="true"></span><span data-i18n="pdfMarkDelete">删除标注</span></button>
+      </section>
+      <dialog id="pdfMarkDialog" class="pdf-font-dialog" aria-labelledby="pdfMarkHeading">
+        <form>
+          <h2 id="pdfMarkHeading" data-i18n="pdfMarkAdd">添加注释</h2>
+          <blockquote dir="auto"></blockquote>
+          <textarea rows="5" dir="auto" autofocus data-i18n-aria-label="pdfMarkNote" data-i18n-placeholder="pdfMarkNote"></textarea>
+          <div class="pdf-font-actions">
+            <button type="button" id="pdfMarkClear" class="ghost-button" data-i18n="pdfMarkClear">移除注释</button>
+            <button type="button" data-dismiss class="ghost-button" data-i18n="cancel">取消</button>
+            <button type="submit" class="primary-button" data-i18n="save">保存</button>
+          </div>
+        </form>
+      </dialog>
 
       <div class="progress-track" aria-hidden="true"><span id="progressBar"></span></div>
 

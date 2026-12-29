@@ -4312,6 +4312,72 @@
   "localHtmlNeedsFileAccess": {
     "message": "Allow file access to translate local HTML files."
   },
+  "pdfMarks": {
+    "message": "Annotations"
+  },
+  "pdfMarksHint": {
+    "message": "Select text in either pane and right-click or choose Annotations. Click a mark to edit it."
+  },
+  "pdfMarksSaveHint": {
+    "message": "Annotations stay in this tab until downloaded. Side-by-side PDFs include both panes’ annotations. Translation-only PDFs include translated text annotations."
+  },
+  "pdfMarksOriginal": {
+    "message": "Download annotated original"
+  },
+  "pdfMarkHighlight": {
+    "message": "Highlight"
+  },
+  "pdfMarkAdd": {
+    "message": "Add comment"
+  },
+  "pdfMarkNote": {
+    "message": "Comment"
+  },
+  "pdfMarkEdit": {
+    "message": "Edit comment"
+  },
+  "pdfMarkClear": {
+    "message": "Remove comment"
+  },
+  "pdfMarkDelete": {
+    "message": "Delete annotation"
+  },
+  "pdfMarkMissing": {
+    "message": "Could not locate an annotation in the original PDF. Check the source file."
+  },
+  "pdfMarksDiscard": {
+    "message": "This document has unsaved annotations. Discard the changes and open a new document?"
+  },
+  "pdfMarkYellow": {
+    "message": "Yellow"
+  },
+  "pdfMarkGreen": {
+    "message": "Green"
+  },
+  "pdfMarkBlue": {
+    "message": "Light blue"
+  },
+  "pdfMarkPink": {
+    "message": "Pink"
+  },
+  "pdfMarkRed": {
+    "message": "Red"
+  },
+  "pdfMarkCopy": {
+    "message": "Copy"
+  },
+  "pdfMarkCopyFailed": {
+    "message": "Could not copy. Select the text again and use the copy shortcut."
+  },
+  "pdfMarkDetached": {
+    "message": "The annotated translation has changed. Review unanchored annotations in Annotations. Restore their text or remove them and try again."
+  },
+  "pdfMarkOrphan": {
+    "message": "Unanchored"
+  },
+  "pdfMarkSaved": {
+    "message": "The annotated original is ready."
+  },
   "pdfsOpenInASeparateSideBySide": {
     "message": "PDFs open in a separate side-by-side translation view."
   },

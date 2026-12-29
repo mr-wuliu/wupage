@@ -2,6 +2,7 @@ import { t } from "../shared/i18n";
 import { paintFormulaText } from "./math-rendering";
 import type { PdfTextBlock } from "./model";
 import type { PdfPageLinks } from "./links";
+import type { PdfMark } from "./annotations";
 import type { PdfExportScene, PdfExportText } from "./vector-export";
 import { validateTranslationLayout } from "./layout-quality";
 import type { PDFDocument, PDFPage } from "pdf-lib";
@@ -14,6 +15,7 @@ export type RasterPdfPage = {
   format: "jpeg" | "png";
   scene?: PdfExportScene;
   links?: PdfPageLinks;
+  marks?: PdfMark[];
   /** When present, place the matching original to the left of the translation. */
   original?: RasterPdfImage;
 } & RasterPdfImage;
@@ -42,7 +44,9 @@ export async function buildRasterPdf(
     const { buildSearchablePdf } = await import("./vector-export");
     return buildSearchablePdf(pages, title, sourceBytes, fontBytes, onFontFallback);
   }
-  const [{ PDFDocument }, { PdfLinkWriter }] = await Promise.all([import("pdf-lib"), import("./link-export")]);
+  const [{ PDFDocument }, { PdfLinkWriter }, { writePdfMarks }] = await Promise.all([
+    import("pdf-lib"), import("./link-export"), import("./annotation-export")
+  ]);
   const links = new PdfLinkWriter();
   const document = await PDFDocument.create();
   document.setTitle(title);
@@ -52,6 +56,7 @@ export async function buildRasterPdf(
   for await (const source of pages) {
     const { page, translationX } = addExportPage(document, source);
     links.add(source.links, translationX);
+    writePdfMarks(page, source.marks, translationX);
     if (source.original) await drawRasterPdfPage(page, source, 0, source.original);
     await drawRasterPdfPage(page, source, translationX);
   }
@@ -236,7 +241,7 @@ export async function canvasToJpegBytes(
   return new Uint8Array(await blob.arrayBuffer());
 }
 
-export function translatedPdfFileName(sourceName: string, layout: PdfExportLayout = "translated"): string {
+export function translatedPdfFileName(sourceName: string, layout: PdfExportLayout | "annotated" = "translated"): string {
   const base = sourceName
     .replace(/\.pdf$/iu, "")
     .replace(/[<>:"/\\|?*\u0000-\u001f]/gu, "_")

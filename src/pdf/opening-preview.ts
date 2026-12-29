@@ -115,6 +115,9 @@ export function showOpeningPreview(host: HTMLElement, pdf: PDFDocumentProxy, fir
       for (const slot of pages) {
         if (!slot.visible || !slot.painted) continue;
         const page = next[slot.pageNumber - 1];
+        // The preview includes baked-in PDF annotations. Redraw marked pages
+        // with the editable overlays once their annotation IDs are known.
+        if (page.importedMarks.length) continue;
         const { canvas, viewport } = slot.painted;
         page.canvas.replaceWith(canvas);
         page.canvas = canvas;

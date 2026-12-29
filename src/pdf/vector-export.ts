@@ -5,6 +5,7 @@ import { PDFDocument, PDFName, PDFRawStream, PDFContentStream, PDFDict, PDFArray
   setLineWidth, pushGraphicsState, popGraphicsState, type PDFPage, type PDFFont } from "pdf-lib";
 import { removePdfText } from "./content-stream";
 import { PdfLinkWriter } from "./link-export";
+import { writePdfMarks } from "./annotation-export";
 import { pdfLinkRect, safePdfUrl, type PdfLink, type PdfPageLinks } from "./links";
 import { pdfExportFontkit } from "./export-font";
 import { addExportPage, drawRasterPdfPage, type RasterPdfPage } from "./export";
@@ -55,13 +56,14 @@ export async function buildSearchablePdf(pages: Iterable<RasterPdfPage> | AsyncI
   const links = new PdfLinkWriter();
   for await (const source of pages) {
     const index = output.getPageCount(), scene = source.scene;
-    if (scene?.unchanged && original && !source.original && !source.links) {
+    if (scene?.unchanged && original && !source.original && !source.links && !source.marks) {
       const [page] = await output.copyPages(original, [index]);
       output.addPage(page);
       links.add(undefined, 0);
       continue;
     }
     const { page, translationX } = addExportPage(output, source);
+    writePdfMarks(page, source.marks, translationX);
     const originalPage = original?.getPage(index);
     links.add(source.links ?? (originalPage && scene
       ? externalLinks(originalPage, scene.transform, source.width, source.height) : undefined), translationX);
