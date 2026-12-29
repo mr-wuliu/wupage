@@ -62,6 +62,7 @@ describe("provider icon picker", () => {
     trigger.click();
     expect(list.style.left).toBe("75px");
     expect(list.style.top).toBe("80px");
+    expect(list.style.width).toBe("220px");
 
     triggerRect.mockReturnValue(new DOMRect(105, 85, 140, 36));
     window.dispatchEvent(new Event("resize"));
@@ -71,7 +72,7 @@ describe("provider icon picker", () => {
     expect(document.activeElement).toBe(list.querySelector("[aria-selected='true']"));
     expect(list.style.left).toBe("105px");
     expect(list.style.top).toBe("125px");
-    expect(list.style.width).toBe("140px");
+    expect(list.style.width).toBe("220px");
   });
 
   it("supports keyboard navigation, skips disabled choices and cancels without changing the value", () => {

@@ -11,15 +11,24 @@ let listeningForDismissal = false;
 
 /** Enhance a native select while retaining its value, options and change events. */
 export function enhanceProviderSelect(select: HTMLSelectElement, providers: ProviderConfig[]): void {
+  enhanceProviderPicker(select, providers, 220);
+}
+
+export function enhanceDisplayModeSelect(select: HTMLSelectElement): void {
+  enhanceProviderPicker(select, undefined, 160, true);
+}
+
+function enhanceProviderPicker(select: HTMLSelectElement, providers: ProviderConfig[] | undefined, minimumWidth: number, displayMode = false): void {
   listenForPickerDismissal();
-  select.dataset.providerTypes = JSON.stringify(Object.fromEntries(providers.map(({ id, type }) => [id, type])));
+  if (providers) select.dataset.providerTypes = JSON.stringify(Object.fromEntries(providers.map(({ id, type }) => [id, type])));
   const refresh = pickers.get(select);
   if (refresh) { refresh(); return; }
 
   select.hidden = true;
   const root = document.createElement("div");
-  root.className = "wupage-provider-picker";
-  setHtmlContent(root, `<button type="button" class="wupage-provider-trigger" aria-label="${htmlMessage("translationService")}" aria-haspopup="listbox" aria-expanded="false"></button><div class="wupage-provider-list" role="listbox" aria-label="${htmlMessage("translationService")}" popover="manual" hidden></div>`);
+  root.className = displayMode ? "wupage-provider-picker wupage-display-picker" : "wupage-provider-picker";
+  const ariaLabel = htmlMessage(displayMode ? "displayMode" : "translationService");
+  setHtmlContent(root, `<button type="button" class="wupage-provider-trigger" aria-label="${ariaLabel}" aria-haspopup="listbox" aria-expanded="false"></button><div class="wupage-provider-list" role="listbox" aria-label="${ariaLabel}" popover="manual" hidden></div>`);
   select.after(root);
   const trigger = root.querySelector<HTMLButtonElement>("button")!;
   const list = root.querySelector<HTMLDivElement>("[role='listbox']")!;
@@ -35,20 +44,25 @@ export function enhanceProviderSelect(select: HTMLSelectElement, providers: Prov
     if (focus) trigger.focus();
     if (wasOpen) root.dispatchEvent(new Event("wupage-provider-close", { bubbles: true }));
   };
+  let lastSignature = "";
   const render = (): void => {
+    const signature = `${select.disabled}|${select.value}|${select.dataset.providerTypes ?? ""}|${Array.from(select.options, option => `${option.value}\u0000${option.textContent}\u0000${option.disabled}`).join("\u0001")}`;
+    if (signature === lastSignature) return;
+    lastSignature = signature;
     close();
-    const types = JSON.parse(select.dataset.providerTypes!) as Record<string, ProviderConfig["type"]>;
+    const types = displayMode ? undefined : JSON.parse(select.dataset.providerTypes!) as Record<string, ProviderConfig["type"]>;
     const markup = (option: HTMLOptionElement): string => {
-      if (!option.value) return "";
+      if (!option.value || !types) return "";
       return providerIconMarkup(types[option.value] ? { type: types[option.value] } : undefined);
     };
     const selected = select.selectedOptions[0];
-    trigger.setAttribute("aria-label", t("selectedServiceLabel", selected?.textContent ?? t("noneSelected")));
-    trigger.title = selected?.textContent ?? t("chooseTranslationService");
-    setHtmlContent(trigger, selected ? markup(selected) : providerIconMarkup(undefined));
+    const selectedLabel = selected?.textContent ?? (displayMode ? t("chooseDisplayMode") : t("chooseTranslationService"));
+    trigger.setAttribute("aria-label", t(displayMode ? "selectedDisplayModeLabel" : "selectedServiceLabel", selectedLabel));
+    trigger.title = selectedLabel;
+    setHtmlContent(trigger, selected ? markup(selected) : displayMode ? "" : providerIconMarkup(undefined));
     const label = document.createElement("span");
     label.className = "wupage-provider-name";
-    label.textContent = selected?.textContent ?? t("chooseTranslationService");
+    label.textContent = selectedLabel;
     trigger.append(label);
     trigger.append(htmlFragment(`<span class="wupage-provider-arrow" aria-hidden="true">${uiIconMarkup("arrow-down-03")}</span>`, trigger.ownerDocument));
     trigger.disabled = select.disabled;
@@ -66,6 +80,7 @@ export function enhanceProviderSelect(select: HTMLSelectElement, providers: Prov
       name.className = "wupage-provider-name";
       name.textContent = option.textContent;
       button.append(name);
+      if (displayMode) button.append(htmlFragment('<span class="wupage-display-check" aria-hidden="true"></span>', button.ownerDocument));
       button.addEventListener("click", (event) => {
         event.preventDefault(); event.stopPropagation();
         const changed = select.value !== option.value;
@@ -85,9 +100,10 @@ export function enhanceProviderSelect(select: HTMLSelectElement, providers: Prov
     const above = rect.top - 8;
     const upwards = below < 180 && above > below;
     const maxHeight = Math.max(80, Math.min(280, upwards ? above : below));
-    const left = Math.max(8, Math.min(rect.left, innerWidth - rect.width - 8));
+    const width = Math.min(Math.max(rect.width, minimumWidth), innerWidth - 16);
+    const left = Math.max(8, Math.min(rect.left, innerWidth - width - 8));
     for (const [key, value] of Object.entries({
-      left: `${left}px`, width: `${rect.width}px`,
+      left: `${left}px`, width: `${width}px`,
       top: upwards ? "auto" : `${rect.bottom + 4}px`, bottom: upwards ? `${innerHeight - rect.top + 4}px` : "auto",
       "max-height": `${maxHeight}px`
     })) list.style.setProperty(key, value, "important");

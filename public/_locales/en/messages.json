@@ -235,6 +235,17 @@
   "displayMode": {
     "message": "Display mode"
   },
+  "chooseDisplayMode": {
+    "message": "Choose display mode"
+  },
+  "selectedDisplayModeLabel": {
+    "message": "Display mode: $ARG1$",
+    "placeholders": {
+      "arg1": {
+        "content": "$1"
+      }
+    }
+  },
   "menuActions": {
     "message": "Menu actions"
   },

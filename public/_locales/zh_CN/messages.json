@@ -235,6 +235,17 @@
   "displayMode": {
     "message": "显示模式"
   },
+  "chooseDisplayMode": {
+    "message": "选择显示模式"
+  },
+  "selectedDisplayModeLabel": {
+    "message": "显示模式：$ARG1$",
+    "placeholders": {
+      "arg1": {
+        "content": "$1"
+      }
+    }
+  },
   "menuActions": {
     "message": "菜单功能"
   },

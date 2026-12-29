@@ -10,7 +10,7 @@ import { setupAppearance } from "../shared/appearance-runtime";
 import { setImageTranslationToggle, setupOcrControl } from "../shared/ocr-control";
 import { getExtensionDetailsUrl, getPdfTabSource, isLikelyPdfUrl, openPdfWorkspaceInNewTab } from "../pdf/launch";
 import { localProviderNotice, renderLocalModelNotice } from "../shared/local-notice";
-import { enhanceProviderSelect } from "../shared/provider-picker";
+import { enhanceDisplayModeSelect, enhanceProviderSelect } from "../shared/provider-picker";
 import { addAutoTranslationWebsite, currentWebsitePattern, excludeAutoTranslationWebsite, hasAutoTranslationWebsite, normalizeAutoTranslation, setAutoTranslationEnabled } from "../shared/auto-translation";
 import { normalizeSelectionTranslation } from "../shared/dictionary";
 import { SETTINGS_KEY } from "../shared/defaults";
@@ -204,6 +204,7 @@ async function init(): Promise<void> {
   contextMenuTranslationButton.addEventListener("click", toggleContextMenuTranslation);
   updateContextMenuTranslationButton();
   translationDisplayMode.disabled = false;
+  enhanceDisplayModeSelect(translationDisplayMode);
   contextMenuTranslationButton.disabled = false;
   floatingBallButton.addEventListener("click", toggleFloatingBall);
   floatingBallButton.disabled = false;
@@ -306,6 +307,7 @@ function applyPopupSettings(incoming: ExtensionSettings): void {
     enhanceProviderSelect(provider, settings.providers);
   }
   if (translationDisplayMode.value !== settings.translationDisplayMode) translationDisplayMode.value = settings.translationDisplayMode;
+  enhanceDisplayModeSelect(translationDisplayMode);
   if (paragraphModeButton.getAttribute("aria-busy") !== "true") updateParagraphModeButton();
   if (videoTranslationButton.getAttribute("aria-busy") !== "true") updateVideoTranslationButton();
   if (contextMenuTranslationButton.getAttribute("aria-busy") !== "true") updateContextMenuTranslationButton();

@@ -70,8 +70,9 @@ try {
   await waitFor(inspect, value => !value.loading && JSON.stringify(value.items) === JSON.stringify(custom), 'reopened popup');
   for (const width of [264, 330, 420]) {
     await browser.resize(width, 950); assert.equal((await inspect()).overflow, false); await browser.capture(`custom-popup-${width}.png`);
-    const mode = await browser.evaluate(`const select=document.querySelector('#translationDisplayMode'),label=select.previousElementSibling;
-      const a=label.getBoundingClientRect(),b=select.getBoundingClientRect();
+    const mode = await browser.evaluate(`const select=document.querySelector('#translationDisplayMode'),label=select.previousElementSibling,
+      trigger=document.querySelector('.wupage-display-picker .wupage-provider-trigger');
+      const a=label.getBoundingClientRect(),b=trigger.getBoundingClientRect();
       return {left:a.right<=b.left,centered:Math.abs((a.top+a.bottom)-(b.top+b.bottom))<=2,
         options:[...select.options].map(option=>option.value)};`);
     assert.deepEqual(mode, { left: true, centered: true, options: ['replace', 'bilingual-accent', 'bilingual', 'emphasis'] });

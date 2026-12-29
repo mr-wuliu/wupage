@@ -15,6 +15,8 @@ describe("popup layout structure", () => {
     expect(group.querySelector(".display-mode-row #translationDisplayMode")).not.toBeNull();
 
     const quick = document.querySelector("#quickTranslate")!;
+    expect(quick.querySelector(".quick-header [data-i18n='quickTranslateTitle']")).not.toBeNull();
+    expect(quick.querySelector(".quick-shortcut")?.textContent).toBe("Ctrl+Enter");
     const menu = document.querySelector("[data-popup-menu-grid]")!;
     const footer = document.querySelector("[data-popup-menu-footer]")!;
     expect(top.compareDocumentPosition(quick) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
