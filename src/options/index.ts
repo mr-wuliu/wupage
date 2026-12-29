@@ -1099,18 +1099,16 @@ function restorePageDefaults(): void {
       syncDoubaoTargetControls(settings, targetLang); updateLocalControl();
       break;
     case "selectionTranslationSettings": renderSelectionSettings(DEFAULT_SETTINGS); break;
-    case "inputTranslationSettings":
-      inputTranslationControls.render(DEFAULT_SETTINGS.inputTranslation, settings.providers);
+    case "inputTranslationSettings": inputTranslationControls.render(DEFAULT_SETTINGS.inputTranslation, settings.providers); break;
+    case "quickTranslateSettings":
       quickTranslatePopupEnabled.checked = DEFAULT_SETTINGS.quickTranslatePopupEnabled === true;
+      quickTranslateFloatingEnabled.checked = DEFAULT_SETTINGS.quickTranslateFloatingEnabled === true;
       break;
     case "autoTranslationSettings": autoTranslationControls.render(DEFAULT_SETTINGS.autoTranslation); break;
     case "elementExclusionSettings": elementRuleControls.render(DEFAULT_SETTINGS); break;
     case "glossarySettings": glossaryControls.render(DEFAULT_SETTINGS.glossaryGroups); break;
     case "shortcutSettings": shortcutControls.reset(); break;
-    case "appearanceSettings":
-      appearanceControls.render(DEFAULT_SETTINGS.appearance);
-      quickTranslateFloatingEnabled.checked = DEFAULT_SETTINGS.quickTranslateFloatingEnabled === true;
-      break;
+    case "appearanceSettings": appearanceControls.render(DEFAULT_SETTINGS.appearance); break;
     case "statisticsSettings": statisticsControls.reset(); break;
     case "providerSettings": {
       const provider = getEditingProvider();

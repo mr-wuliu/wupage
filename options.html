@@ -30,6 +30,10 @@
             <span data-wupage-icon="keyboard" aria-hidden="true"></span>
             <span data-i18n="inputTranslation">输入翻译</span>
           </a>
+          <a href="#quickTranslateSettings" aria-controls="quickTranslateSettings">
+            <span data-wupage-icon="lightning" aria-hidden="true"></span>
+            <span data-i18n="quickTranslateBox">快捷翻译框</span>
+          </a>
           <a href="#appearanceSettings" aria-controls="appearanceSettings">
             <span data-wupage-icon="palette" aria-hidden="true"></span>
             <span data-i18n="appearance">外观</span>
@@ -221,12 +225,6 @@
               <input id="inputTranslationEnabled" type="checkbox" role="switch" />
               <span class="setting-toggle-control" aria-hidden="true"></span>
             </label>
-            <label class="setting-toggle">
-              <span data-i18n="quickTranslatePopupSetting">在弹窗显示快捷翻译框</span>
-              <input id="quickTranslatePopupEnabled" type="checkbox" role="switch" aria-describedby="quickTranslateSettingsHelp" />
-              <span class="setting-toggle-control" aria-hidden="true"></span>
-            </label>
-            <p id="quickTranslateSettingsHelp" class="hint" data-i18n="quickTranslateSettingsHelp">可直接输入文字或粘贴图片，识别后翻译为当前目标语言；默认关闭。</p>
             <p class="hint">
               <span data-i18n="inputTemplateServiceHelp">模板共用翻译服务的接口、模型和 API Key。</span>
               <a class="input-template-service-link" href="#providerSettings" data-i18n="translationService">翻译服务</a>
@@ -236,6 +234,24 @@
               <span data-wupage-icon="plus" aria-hidden="true"></span>
               <span data-i18n="addInputTemplate">添加模板</span>
             </button>
+          </section>
+
+          <section id="quickTranslateSettings" class="settings-panel" aria-labelledby="quickTranslateSettingsTitle" hidden>
+            <div class="settings-panel-heading">
+              <h2 id="quickTranslateSettingsTitle" data-i18n="quickTranslateBox">快捷翻译框</h2>
+              <p data-i18n="quickTranslateBoxHelp">在弹窗或悬浮球菜单里直接输入文字，或粘贴图片识别文字后翻译为当前目标语言。</p>
+            </div>
+            <label class="setting-toggle">
+              <span data-i18n="quickTranslatePopupSetting">在弹窗显示快捷翻译框</span>
+              <input id="quickTranslatePopupEnabled" type="checkbox" role="switch" aria-describedby="quickTranslateSettingsHelp" />
+              <span class="setting-toggle-control" aria-hidden="true"></span>
+            </label>
+            <label class="setting-toggle">
+              <span data-i18n="quickTranslateFloatingSetting">在悬浮球菜单显示快捷翻译框</span>
+              <input id="quickTranslateFloatingEnabled" type="checkbox" role="switch" aria-describedby="quickTranslateSettingsHelp" />
+              <span class="setting-toggle-control" aria-hidden="true"></span>
+            </label>
+            <p id="quickTranslateSettingsHelp" class="hint" data-i18n="quickTranslateSettingsHelp">文字和图片二选一：输入文字时不能粘贴图片，粘贴图片后不能再输入文字；默认关闭。</p>
           </section>
 
           <section id="glossarySettings" class="settings-panel" aria-labelledby="glossarySettingsTitle" hidden>
@@ -393,12 +409,6 @@
             </div>
             </div>
             <div id="appearanceMenuPanel" data-appearance-panel="menu" role="tabpanel" aria-labelledby="appearanceMenuTab" hidden>
-              <label class="setting-toggle">
-                <span data-i18n="quickTranslateFloatingSetting">在悬浮球菜单显示快捷翻译框</span>
-                <input id="quickTranslateFloatingEnabled" type="checkbox" role="switch" aria-describedby="quickTranslateFloatingHelp" />
-                <span class="setting-toggle-control" aria-hidden="true"></span>
-              </label>
-              <p id="quickTranslateFloatingHelp" class="hint" data-i18n="quickTranslateSettingsHelp">可直接输入文字或粘贴图片，识别后翻译为当前目标语言；默认关闭。</p>
               <div id="popupMenuEditor">
                 <div class="appearance-section-heading">
                   <h3 data-i18n="popupMenu">弹窗菜单</h3>

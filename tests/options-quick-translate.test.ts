@@ -33,6 +33,17 @@ describe("quick translate options", () => {
     expect(DEFAULT_SETTINGS.quickTranslateFloatingEnabled).toBe(false);
   });
 
+  it("groups both switches in their own sidebar section", async () => {
+    await openOptions(DEFAULT_SETTINGS);
+    const nav = document.querySelector<HTMLAnchorElement>('a[href="#quickTranslateSettings"]');
+    expect(nav?.textContent).toContain("快捷翻译框");
+    const panel = document.querySelector("#quickTranslateSettings");
+    expect(panel?.querySelector("#quickTranslatePopupEnabled")).not.toBeNull();
+    expect(panel?.querySelector("#quickTranslateFloatingEnabled")).not.toBeNull();
+    expect(document.querySelector("#inputTranslationSettings #quickTranslatePopupEnabled")).toBeNull();
+    expect(document.querySelector("#appearanceSettings #quickTranslateFloatingEnabled")).toBeNull();
+  });
+
   it("keeps both options unchecked by default and saves them when enabled", async () => {
     const { stored } = await openOptions(DEFAULT_SETTINGS);
     const popup = document.querySelector<HTMLInputElement>("#quickTranslatePopupEnabled")!;

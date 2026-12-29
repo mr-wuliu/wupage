@@ -82,7 +82,7 @@ describe("floating menu quick translate", () => {
     const menu = await start(withQuick(stored));
     const input = menu.querySelector<HTMLTextAreaElement>('[data-quick="input"]')!;
     const button = menu.querySelector<HTMLButtonElement>('[data-quick="translate"]')!;
-    expect(menu.querySelector('[data-quick="target"]')?.textContent).toBe("译为 中文");
+    expect(menu.querySelector<HTMLButtonElement>('[data-quick="translate"]')?.title).toContain("译为 中文");
     input.value = "Hello from the page";
     input.dispatchEvent(new Event("input", { bubbles: true }));
     button.click();
@@ -107,7 +107,7 @@ describe("floating menu quick translate", () => {
     const target = menu.querySelector<HTMLSelectElement>("[data-role='target-lang']")!;
     target.value = "en";
     target.dispatchEvent(new Event("change", { bubbles: true }));
-    await vi.waitFor(() => expect(menu.querySelector('[data-quick="target"]')?.textContent).toBe("译为 English"));
+    await vi.waitFor(() => expect(menu.querySelector<HTMLButtonElement>('[data-quick="translate"]')?.title).toContain("译为 English"));
     input.value = "你好";
     input.dispatchEvent(new Event("input", { bubbles: true }));
     menu.querySelector<HTMLButtonElement>('[data-quick="translate"]')!.click();

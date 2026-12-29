@@ -106,7 +106,7 @@ export function setupQuickTranslate(options: QuickTranslateOptions): QuickTransl
   const metaLine = query<HTMLElement>(root, '[data-quick="meta"]');
   const copyButton = query<HTMLButtonElement>(root, '[data-quick="copy"]');
   const statusLine = query<HTMLElement>(root, '[data-quick="status"]');
-  const targetLabel = query<HTMLElement>(root, '[data-quick="target"]');
+  const targetLabel = root.querySelector<HTMLElement>('[data-quick="target"]');
 
   let image: QuickImage | undefined;
   /** Text inserted by the latest OCR run, so pasting another image can replace it. */
@@ -127,7 +127,8 @@ export function setupQuickTranslate(options: QuickTranslateOptions): QuickTransl
   function syncTarget(): void {
     const label = options.targetLangSelect.selectedOptions[0]?.textContent?.trim() || options.targetLangSelect.value;
     const text = label ? t("quickTranslateTo", label) : "";
-    if (targetLabel.textContent !== text) targetLabel.textContent = text;
+    if (targetLabel && targetLabel.textContent !== text) targetLabel.textContent = text;
+    if (text) translateButton.title = `${t("quickTranslateShortcutTitle")} · ${text}`;
   }
 
   function setStatus(message: string, state?: "error"): void {
@@ -144,20 +145,10 @@ export function setupQuickTranslate(options: QuickTranslateOptions): QuickTransl
     if (translateLabel.textContent !== label) translateLabel.textContent = label;
   }
 
-  function autoGrow(): void {
-    // jsdom reports scrollHeight 0; leave the CSS default height untouched there.
-    if (!input.scrollHeight) {
-      input.style.height = "";
-      return;
-    }
-    input.style.height = "auto";
-    const max = 148;
-    input.style.height = `${Math.min(max, Math.max(44, input.scrollHeight))}px`;
-    input.style.overflowY = input.scrollHeight > max ? "auto" : "hidden";
-  }
-
   // The preview is created only while an image is attached, so the menu adds no stray <img> to the page.
   function renderImage(): void {
+    input.readOnly = Boolean(image);
+    input.setAttribute("aria-readonly", String(Boolean(image)));
     if (image) {
       if (!preview) {
         preview = document.createElement("img");
@@ -233,7 +224,6 @@ export function setupQuickTranslate(options: QuickTranslateOptions): QuickTransl
       }
       renderImage();
       renderResult();
-      autoGrow();
       if (image && !image.recognized) setStatus(t("quickTranslateImagePending"));
     } catch {
       // Ignore unreadable drafts.
@@ -370,7 +360,6 @@ export function setupQuickTranslate(options: QuickTranslateOptions): QuickTransl
       truncated = inserted.length < recognizedText.length;
       lastOcrText = inserted;
       input.value = existing && inserted ? `${existing}\n\n${inserted}` : existing || inserted;
-      autoGrow();
     }
     if (token !== runToken) return;
     const text = input.value.trim();
@@ -420,12 +409,15 @@ export function setupQuickTranslate(options: QuickTranslateOptions): QuickTransl
   }
 
   function insertText(text: string): void {
+    if (image) {
+      setStatus(t("quickTranslateImageInputLocked"), "error");
+      return;
+    }
     const value = text.slice(0, MAX_TEXT_LENGTH);
     const focused = document.activeElement === input;
     const start = focused ? input.selectionStart ?? input.value.length : input.value.length;
     const end = focused ? input.selectionEnd ?? start : input.value.length;
     input.value = (input.value.slice(0, start) + value + input.value.slice(end)).slice(0, MAX_TEXT_LENGTH);
-    autoGrow();
     scheduleDraftSave();
   }
 
@@ -436,12 +428,16 @@ export function setupQuickTranslate(options: QuickTranslateOptions): QuickTransl
       const before = input.value.slice(0, index).replace(/\s+$/u, "");
       const after = input.value.slice(index + lastOcrText.length).replace(/^\s+/u, "");
       input.value = [before, after].filter(Boolean).join("\n\n");
-      autoGrow();
     }
     lastOcrText = "";
   }
 
   async function acceptImage(file: File): Promise<void> {
+    // Text and images are mutually exclusive: clear the text before attaching an image.
+    if (!image && input.value.trim()) {
+      setStatus(t("quickTranslateNeedEmptyInput"), "error");
+      return;
+    }
     const token = ++imageToken;
     setStatus(t("quickTranslateStatusReadingImage"));
     let prepared: PreparedImage;
@@ -458,7 +454,6 @@ export function setupQuickTranslate(options: QuickTranslateOptions): QuickTransl
     removeLastOcrText();
     image = { ...prepared, recognized: false };
     renderImage();
-    autoGrow();
     setStatus("");
     scheduleDraftSave();
     requestRun();
@@ -488,7 +483,6 @@ export function setupQuickTranslate(options: QuickTranslateOptions): QuickTransl
     meta = "";
     renderImage();
     renderResult();
-    autoGrow();
     setStatus("");
     setBusy(false);
     if (draftTimer !== undefined) {
@@ -533,6 +527,11 @@ export function setupQuickTranslate(options: QuickTranslateOptions): QuickTransl
     const editing = target === input || target?.tagName === "INPUT" || target?.tagName === "TEXTAREA" || target?.isContentEditable === true;
     const text = data.getData?.("text/plain") ?? "";
     if (text.trim()) {
+      if (image) {
+        event.preventDefault();
+        setStatus(t("quickTranslateImageInputLocked"), "error");
+        return;
+      }
       if (editing) return;
       event.preventDefault();
       insertText(text);
@@ -567,6 +566,9 @@ export function setupQuickTranslate(options: QuickTranslateOptions): QuickTransl
   }
 
   function onInputKeyDown(event: KeyboardEvent): void {
+    if (image && event.key.length === 1 && !event.ctrlKey && !event.metaKey && !event.altKey) {
+      setStatus(t("quickTranslateImageInputLocked"), "error");
+    }
     if (event.key === "Enter" && (event.ctrlKey || event.metaKey)) {
       event.preventDefault();
       if (!busy) requestRun();
@@ -597,6 +599,10 @@ export function setupQuickTranslate(options: QuickTranslateOptions): QuickTransl
   }
 
   function onPickImageClick(): void {
+    if (!image && input.value.trim()) {
+      setStatus(t("quickTranslateNeedEmptyInput"), "error");
+      return;
+    }
     const picker = ensureFileInput();
     picker.value = "";
     picker.click();
@@ -629,7 +635,6 @@ export function setupQuickTranslate(options: QuickTranslateOptions): QuickTransl
   }
 
   function onInput(): void {
-    autoGrow();
     scheduleDraftSave();
   }
 
@@ -683,7 +688,6 @@ export function setupQuickTranslate(options: QuickTranslateOptions): QuickTransl
 
   renderImage();
   renderResult();
-  autoGrow();
   syncTarget();
   void restoreDraft();
 

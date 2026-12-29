@@ -101,7 +101,7 @@ afterEach(() => {
 describe("popup quick input translation", () => {
   it("translates typed text to the selected target language and reports the service", async () => {
     const { target, calls } = mount();
-    expect(q("#quickTarget").textContent).toBe("译为 中文");
+    expect(q<HTMLButtonElement>("#quickTranslateButton").title).toContain("译为 中文");
     const input = q<HTMLTextAreaElement>("#quickInput");
     input.value = "Hello world";
     input.dispatchEvent(new Event("input", { bubbles: true }));
@@ -121,7 +121,7 @@ describe("popup quick input translation", () => {
 
     target.value = "en";
     target.dispatchEvent(new Event("change", { bubbles: true }));
-    expect(q("#quickTarget").textContent).toBe("译为 English");
+    expect(q<HTMLButtonElement>("#quickTranslateButton").title).toContain("译为 English");
     input.value = "你好，世界";
     input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", ctrlKey: true, bubbles: true, cancelable: true }));
     await vi.waitFor(() => expect(q("#quickOutput").textContent).toBe("译:你好，世界"));
@@ -151,6 +151,59 @@ describe("popup quick input translation", () => {
     expect(calls[1]).toEqual({ type: "RECOGNIZE_IMAGE_TEXT", dataUrl: IMAGE.dataUrl, width: IMAGE.width, height: IMAGE.height });
     expect(calls[2]).toMatchObject({ texts: ["Recognized text"], targetLang: "zh-CN" });
     expect(q("#quickStatus").textContent).toBe("翻译完成。");
+  });
+
+  it("blocks pasting an image while the input contains text", async () => {
+    const { prepareImage } = mount();
+    const input = q<HTMLTextAreaElement>("#quickInput");
+    input.value = "已输入的文字";
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+    input.dispatchEvent(pasteEvent({ file: imageFile() }));
+    expect(prepareImage).not.toHaveBeenCalled();
+    expect(q("#quickImage").hidden).toBe(true);
+    expect(q("#quickStatus").textContent).toBe("请先清空输入框，再粘贴图片。");
+    expect(q("#quickStatus").dataset.state).toBe("error");
+    expect(input.value).toBe("已输入的文字");
+  });
+
+  it("locks text entry while an image is attached and unlocks after removing it", async () => {
+    const { calls, prepareImage } = mount();
+    const input = q<HTMLTextAreaElement>("#quickInput");
+    input.dispatchEvent(pasteEvent({ file: imageFile() }));
+    await vi.waitFor(() => expect(q("#quickOutput").textContent).toBe("译:Recognized text"));
+    expect(input.readOnly).toBe(true);
+    expect(input.getAttribute("aria-readonly")).toBe("true");
+
+    const pagePaste = pasteEvent({ text: "typed while image attached" });
+    document.body.dispatchEvent(pagePaste);
+    expect(pagePaste.defaultPrevented).toBe(true);
+    expect(q("#quickStatus").textContent).toBe("已粘贴图片，请先移除图片再输入文字。");
+    expect(input.value).toBe("Recognized text");
+
+    input.dispatchEvent(new KeyboardEvent("keydown", { key: "a", bubbles: true }));
+    expect(q("#quickStatus").textContent).toBe("已粘贴图片，请先移除图片再输入文字。");
+
+    q<HTMLButtonElement>("#quickImageRemove").click();
+    expect(input.readOnly).toBe(false);
+    expect(input.value).toBe("Recognized text");
+    expect(prepareImage).toHaveBeenCalledOnce();
+    expect(calls.filter((call) => call.type === "TRANSLATE_BATCH")).toHaveLength(1);
+  });
+
+  it("still allows replacing an attached image with another image", async () => {
+    let count = 0;
+    const { request } = makeRequest({
+      RECOGNIZE_IMAGE_TEXT: () => ({ text: ++count === 1 ? "First image text" : "Second image text", lineCount: 1 })
+    });
+    mount({ request });
+    const input = q<HTMLTextAreaElement>("#quickInput");
+    input.dispatchEvent(pasteEvent({ file: imageFile() }));
+    await vi.waitFor(() => expect(q("#quickOutput").textContent).toBe("译:First image text"));
+    expect(input.readOnly).toBe(true);
+    input.dispatchEvent(pasteEvent({ file: imageFile() }));
+    await vi.waitFor(() => expect(q("#quickOutput").textContent).toBe("译:Second image text"));
+    expect(input.value).toBe("Second image text");
+    expect(input.readOnly).toBe(true);
   });
 
   it("offers to install OCR models once and continues the pending image after installation", async () => {
@@ -238,6 +291,7 @@ describe("popup quick input translation", () => {
     await vi.waitFor(() => expect(copyText).toHaveBeenCalledWith("译:Hello world"));
     expect(q("#quickCopy").textContent).toBe("已复制");
 
+    q<HTMLButtonElement>("#quickClear").click();
     input.dispatchEvent(pasteEvent({ file: imageFile() }));
     await vi.waitFor(() => expect(q("#quickImage").hidden).toBe(false));
     q<HTMLButtonElement>("#quickClear").click();

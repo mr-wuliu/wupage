@@ -842,21 +842,16 @@ function syncQuickTranslate(menu: HTMLElement, settings: ExtensionSettings): voi
     section.className = "wupage-quick-translate";
     section.setAttribute("aria-label", htmlMessage("quickTranslateTitle"));
     setHtmlContent(section, `
-      <div class="wupage-quick-head">
-        <h2 class="wupage-quick-title"><span class="wupage-quick-title-icon">${uiIconMarkup("lightning")}</span><span>${htmlMessage("quickTranslateTitle")}</span></h2>
-        <span class="wupage-quick-target" data-quick="target" aria-live="polite"></span>
-      </div>
       <div class="wupage-quick-box" data-quick="box">
-        <textarea class="wupage-quick-input" data-quick="input" rows="2" maxlength="5000" spellcheck="false" aria-label="${htmlMessage("quickTranslatePlaceholder")}" placeholder="${htmlMessage("quickTranslatePlaceholder")}"></textarea>
         <div class="wupage-quick-image" data-quick="image" hidden>
-          <span class="wupage-quick-image-label">${htmlMessage("quickTranslateImageLabel")}</span>
           <button type="button" class="wupage-quick-icon-button" data-quick="remove-image" aria-label="${htmlMessage("quickTranslateRemoveImage")}" title="${htmlMessage("quickTranslateRemoveImage")}">${uiIconMarkup("cross")}</button>
         </div>
-      </div>
-      <div class="wupage-quick-actions">
-        <button type="button" class="wupage-quick-primary" data-quick="translate" title="${htmlMessage("quickTranslateShortcutTitle")}"><span data-quick="translate-label">${htmlMessage("quickTranslateAction")}</span></button>
-        <button type="button" class="wupage-quick-secondary" data-quick="pick-image" aria-label="${htmlMessage("quickTranslatePickImageTitle")}" title="${htmlMessage("quickTranslatePickImageTitle")}"><span class="wupage-quick-button-icon">${uiIconMarkup("plus")}</span><span>${htmlMessage("quickTranslatePickImage")}</span></button>
-        <button type="button" class="wupage-quick-secondary" data-quick="clear">${htmlMessage("quickTranslateClear")}</button>
+        <textarea class="wupage-quick-input" data-quick="input" rows="1" maxlength="5000" spellcheck="false" aria-label="${htmlMessage("quickTranslatePlaceholder")}" placeholder="${htmlMessage("quickTranslatePlaceholder")}"></textarea>
+        <div class="wupage-quick-actions">
+          <button type="button" class="wupage-quick-primary" data-quick="translate" title="${htmlMessage("quickTranslateShortcutTitle")}"><span data-quick="translate-label">${htmlMessage("quickTranslateAction")}</span></button>
+          <button type="button" class="wupage-quick-secondary" data-quick="pick-image" aria-label="${htmlMessage("quickTranslatePickImageTitle")}" title="${htmlMessage("quickTranslatePickImageTitle")}"><span class="wupage-quick-button-icon">${uiIconMarkup("plus")}</span><span>${htmlMessage("quickTranslatePickImage")}</span></button>
+          <button type="button" class="wupage-quick-secondary" data-quick="clear">${htmlMessage("quickTranslateClear")}</button>
+        </div>
       </div>
       <div class="wupage-quick-ocr-install" data-quick="install" hidden>
         <p class="wupage-quick-ocr-message" data-quick="ocr-message"></p>
