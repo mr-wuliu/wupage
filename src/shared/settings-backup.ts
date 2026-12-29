@@ -7,7 +7,7 @@ import { MAX_INPUT_TEMPLATES } from "./input-translation";
 import { MAX_TRIGGER_AUTO_HIDE_SECONDS } from "./dictionary";
 import { BUILT_IN_PROVIDER_IDS, DEFAULT_SETTINGS } from "./defaults";
 import { COLOR_FIELDS, DEFAULT_APPEARANCE, FLOATING_SIZE_LIMITS, inputButtonColors, isHexColor, TRANSLATION_EMPHASIS_LIMITS } from "./appearance";
-import { LOCAL_BINDINGS } from "./local-shortcuts";
+import { DEFAULT_LOCAL_SHORTCUTS, HOVER_BINDINGS, LOCAL_BINDINGS } from "./local-shortcuts";
 import { LOCAL_SHORTCUTS, TRANSLATION_SHORTCUTS } from "./shortcuts";
 import { TRANSLATION_DISPLAY_MODE_VALUES, type ExtensionSettings, type ProviderConfig } from "./types";
 import { parse as parseToml, stringify as stringifyToml, TomlError } from "smol-toml";
@@ -250,6 +250,15 @@ const elementRules = optional(array(object({ id: string, name: string, pattern: 
 const glossaryId: Rule = (v, p, s) => v === undefined ? randomId() : string(v, p, s);
 const glossarySite: Rule = (v, p, s) => v === undefined || v === "" ? "*" : string(v, p, s);
 
+// Older backups require all original bindings but predate the opt-in hover actions.
+const localKeyRules = fields(LOCAL_BINDINGS.map(entry => entry.name), string);
+const shortcutSwitchRules = fields([...TRANSLATION_SHORTCUTS, ...LOCAL_SHORTCUTS].map(entry => entry.name), boolean);
+shortcutSwitchRules["hover-translation"] = optional(boolean);
+for (const { name } of HOVER_BINDINGS) {
+  localKeyRules[name] = (v, p, s) => v === undefined ? DEFAULT_LOCAL_SHORTCUTS[name] : string(v, p, s);
+  shortcutSwitchRules[name] = optional(boolean);
+}
+
 const settingsShape = {
   targetLang: string, sourceLang: string, activeProviderId: string, chunkSize: number(200, 4000), concurrency: number(1, 8),
   pdfTranslationPageRadius: (v, p, s) => v === null ? null : number(0, 1000)(v, p, s),
@@ -260,8 +269,8 @@ const settingsShape = {
   ocr: optional(object({ mode: oneOf("builtin", "http"), endpoint: string, model: string, apiKey: string, modelRevision: string })),
   translationDisplayMode: oneOf(...TRANSLATION_DISPLAY_MODE_VALUES), providers: array(provider, 1000),
   shortcuts: optional(object(fields(TRANSLATION_SHORTCUTS.map(entry => entry.name), string))),
-  localShortcuts: optional(object(fields(LOCAL_BINDINGS.map(entry => entry.name), string))),
-  shortcutEnabled: optional(object(fields([...TRANSLATION_SHORTCUTS, ...LOCAL_SHORTCUTS].map(entry => entry.name), boolean))),
+  localShortcuts: optional(object(localKeyRules)),
+  shortcutEnabled: optional(object(shortcutSwitchRules)),
   selectionTranslation: optional(object({ enabled: boolean, provider: oneOf("youdao", "bing"), style: oneOf("dot", "underline"),
     queryMode: optional(oneOf("auto", "dictionary-first", "translation-first")),
     triggerAutoHideSeconds: optional(number(0, MAX_TRIGGER_AUTO_HIDE_SECONDS)) })),

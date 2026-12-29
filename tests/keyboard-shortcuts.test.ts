@@ -23,6 +23,30 @@ afterEach(() => {
 });
 
 describe("configurable page keyboard shortcuts", () => {
+  it("tracks the pointer only for enabled hover actions and releases listeners when disabled or disposed", () => {
+    controller.dispose();
+    controller = new KeyboardShortcutController(execute, vi.fn());
+    const listen = vi.spyOn(document, "addEventListener");
+    const signals = () => listen.mock.calls.filter(([type]) => type === "pointermove")
+      .map(([, , options]) => (options as AddEventListenerOptions).signal);
+    try {
+      controller.update(DEFAULT_SHORTCUTS);
+      controller.update(DEFAULT_SHORTCUTS, { "hover-translation": false, "hover-word": true, "hover-paragraph": true });
+      controller.update(DEFAULT_SHORTCUTS, { "hover-word": true }, undefined, false);
+      expect(signals()).toHaveLength(0);
+      controller.update(DEFAULT_SHORTCUTS, { "hover-word": true });
+      controller.update(DEFAULT_SHORTCUTS, { "hover-paragraph": true }, { "hover-paragraph": "F7" });
+      expect(signals()).toHaveLength(1);
+      expect(signals()[0]?.aborted).toBe(false);
+      controller.update(DEFAULT_SHORTCUTS, { "hover-translation": false, "hover-paragraph": true });
+      expect(signals()[0]?.aborted).toBe(true);
+      controller.update(DEFAULT_SHORTCUTS, { "hover-translation": true, "hover-paragraph": true }, { "hover-paragraph": "" });
+      expect(signals()).toHaveLength(1);
+      controller.update(DEFAULT_SHORTCUTS, { "hover-translation": true, "hover-paragraph": true });
+      controller.dispose();
+      expect(signals()[1]?.aborted).toBe(true);
+    } finally { listen.mockRestore(); }
+  });
   it("executes a configured browser or editing combination despite its advisory warning", () => {
     controller.update({ ...DEFAULT_SHORTCUTS, "toggle-page-translation": "Ctrl+C" });
     expect(press(document.body, { key: "c", code: "KeyC", ctrlKey: true, altKey: false, shiftKey: false }).defaultPrevented).toBe(true);

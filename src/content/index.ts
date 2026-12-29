@@ -24,7 +24,7 @@ import { initAutoTranslation } from "./auto-translation";
 import { initSelectionTranslation } from "./selection-translation";
 import { setupAppearance } from "../shared/appearance-runtime";
 import { schemeColor } from "../shared/appearance";
-import { executeTranslationShortcut } from "./shortcuts";
+import { executeTranslationShortcut, pageHoverShortcuts } from "./shortcuts";
 import { initKeyboardShortcuts } from "./keyboard-shortcuts";
 import { installFrameRuntime } from "./frame-runtime";
 import { createDocumentKey } from "../shared/frame-session";
@@ -67,8 +67,8 @@ function initializeContent(): void {
     if (!appearanceRevision) { appearance?.update(settings.appearance); updatePageTranslationSettings(settings); }
   }).catch(() => undefined);
   initializeFeature("floating controls", initFloatingBall);
-  initializeFeature("selection translation", initSelectionTranslation);
-  initializeFeature("shortcuts", () => initKeyboardShortcuts(executeTranslationShortcut));
+  const selection = initializeFeature("selection translation", initSelectionTranslation);
+  initializeFeature("shortcuts", () => initKeyboardShortcuts(executeTranslationShortcut, pageHoverShortcuts(selection)));
   if (!localFile) {
     initializeFeature("image translation", initImageTranslation);
     initializeFeature("automatic translation", initAutoTranslation);
@@ -87,8 +87,8 @@ function initializeContent(): void {
   });
 }
 
-function initializeFeature(name: string, initialize: () => unknown): void {
-  try { initialize(); }
+function initializeFeature<T>(name: string, initialize: () => T): T | undefined {
+  try { return initialize(); }
   catch (error) { console.warn(`WuPage ${name} initialization:`, error); }
 }
 

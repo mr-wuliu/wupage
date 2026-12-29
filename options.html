@@ -177,6 +177,15 @@
             <h3 data-i18n="featureShortcuts">局部操作</h3>
             <p class="field-description" data-i18n="chooseAModifierForParagraphClicksClickOther">段落点击可选择修饰键；其余点击按键框录入。悬浮球翻译与进入菜单可分别设置，仅在对应功能中生效。</p>
             <dl id="localShortcutBindings" class="shortcut-list" aria-label="局部快捷操作" data-i18n-aria-label="featureSpecificShortcuts"></dl>
+            <h3>
+              <label class="setting-toggle hover-shortcut-master">
+                <span id="hoverShortcutsTitle" data-i18n="hoverTranslation">鼠标悬停翻译</span>
+                <input id="hoverTranslationEnabled" type="checkbox" role="switch" aria-controls="hoverShortcutBindings" aria-describedby="hoverShortcutHelp" disabled />
+                <span class="setting-toggle-control" aria-hidden="true"></span>
+              </label>
+            </h3>
+            <p id="hoverShortcutHelp" class="field-description" data-i18n="hoverShortcutHelp">将鼠标移到文字上，轻按并松开快捷键。取词需开启划词翻译。关闭总开关会保留下方的按键和开关设置。</p>
+            <dl id="hoverShortcutBindings" class="shortcut-list" aria-labelledby="hoverShortcutsTitle"></dl>
           </section>
 
           <section id="selectionTranslationSettings" class="settings-panel" aria-labelledby="selectionTranslationSettingsTitle" hidden>

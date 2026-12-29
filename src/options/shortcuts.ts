@@ -1,8 +1,8 @@
 import { t } from "../shared/i18n";
 import { DEFAULT_SHORTCUTS, DEFAULT_SHORTCUT_ENABLED, formatShortcut, normalizeShortcutEnabled, normalizeShortcuts, shortcutWarning,
-  TRANSLATION_SHORTCUTS, type ShortcutEnabledSettings, type ShortcutSettings, type TranslationShortcut } from "../shared/shortcuts";
+  TRANSLATION_SHORTCUTS, type LocalShortcut, type ShortcutEnabledSettings, type ShortcutSettings, type TranslationShortcut } from "../shared/shortcuts";
 import { setupLocalShortcutSettings } from "./local-shortcuts";
-import type { LocalShortcutSettings } from "../shared/local-shortcuts";
+import { HOVER_BINDINGS, isHoverShortcut, type LocalShortcutSettings } from "../shared/local-shortcuts";
 import { showActionStatus } from "./action-feedback";
 import { setupShortcutRecorder } from "./shortcut-recorder";
 
@@ -15,6 +15,7 @@ export function setupShortcutSettings(root: HTMLElement): {
 } {
   const bindings = root.querySelector<HTMLElement>("#shortcutBindings")!;
   const status = root.querySelector<HTMLElement>("#shortcutStatus")!;
+  const hoverMaster = root.querySelector<HTMLInputElement>("#hoverTranslationEnabled")!;
   const events = new AbortController();
   const mac = /Mac/.test(navigator.platform);
   let values = { ...DEFAULT_SHORTCUTS };
@@ -23,16 +24,26 @@ export function setupShortcutSettings(root: HTMLElement): {
   let recording: TranslationShortcut | undefined;
   let localControls: ReturnType<typeof setupLocalShortcutSettings> | undefined;
   const rows = new Map<TranslationShortcut, { input: HTMLInputElement; error: HTMLElement; reset: HTMLButtonElement; refreshRecorder: (active: boolean) => void }>();
-  const switches = new Map<keyof ShortcutEnabledSettings, { button: HTMLButtonElement; row: HTMLElement }>();
+  const switches = new Map<TranslationShortcut | LocalShortcut, { button: HTMLButtonElement; row: HTMLElement }>();
 
-  function createSwitch(name: keyof ShortcutEnabledSettings, label: string, row: HTMLElement): HTMLButtonElement {
+  hoverMaster.addEventListener("change", () => {
+    if (!ready) return;
+    enabled["hover-translation"] = hoverMaster.checked;
+    if (hoverMaster.checked && !HOVER_BINDINGS.some(({ name }) => enabled[name])) {
+      for (const { name } of HOVER_BINDINGS) enabled[name] = !localControls!.isEmpty(name);
+    }
+    refresh();
+    status.textContent = t("featureShortcutChangedSaveToApply");
+  }, { signal: events.signal });
+
+  function createSwitch(name: TranslationShortcut | LocalShortcut, label: string, row: HTMLElement): HTMLButtonElement {
     const button = document.createElement("button");
     button.type = "button"; button.className = "shortcut-switch";
     button.dataset.shortcutToggle = name;
     button.setAttribute("role", "switch"); button.setAttribute("aria-label", t("shortcut", label));
     switches.set(name, { button, row });
     button.addEventListener("click", () => {
-      if (!ready || (name in values ? !values[name as TranslationShortcut] : localControls?.isEmpty(name as import("../shared/shortcuts").LocalShortcut))) return;
+      if (button.disabled) return;
       enabled[name] = !enabled[name];
       recording = undefined;
       refresh();
@@ -42,6 +53,8 @@ export function setupShortcutSettings(root: HTMLElement): {
   }
 
   function refresh(): void {
+    hoverMaster.disabled = !ready;
+    hoverMaster.checked = enabled["hover-translation"];
     localControls?.refresh(ready);
     for (const [name, row] of rows) {
       row.input.value = recording === name ? "" : formatShortcut(values[name], mac);
@@ -56,11 +69,13 @@ export function setupShortcutSettings(root: HTMLElement): {
       if (!row.input.hasAttribute("aria-invalid")) row.error.textContent = shortcutWarning(values[name]) ?? "";
     }
     for (const [name, { button, row }] of switches) {
-      const empty = name in values ? !values[name as TranslationShortcut] : Boolean(localControls?.isEmpty(name as import("../shared/shortcuts").LocalShortcut));
-      button.disabled = !ready || empty;
+      const empty = name in values ? !values[name as TranslationShortcut] : Boolean(localControls?.isEmpty(name as LocalShortcut));
+      const paused = isHoverShortcut(name) && !hoverMaster.checked;
+      button.disabled = !ready || empty || paused;
       button.setAttribute("aria-checked", String(enabled[name]));
-      button.title = empty ? t("assignAShortcutBeforeEnabling") : enabled[name] ? t("disableShortcutAndKeepItsBinding") : t("enableShortcut");
-      row.dataset.enabled = String(enabled[name]);
+      button.title = empty ? t("assignAShortcutBeforeEnabling") : paused ? t("hoverShortcutHelp")
+        : enabled[name] ? t("disableShortcutAndKeepItsBinding") : t("enableShortcut");
+      row.dataset.enabled = String(enabled[name] && !paused);
     }
   }
 

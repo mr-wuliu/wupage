@@ -129,6 +129,9 @@ if (window !== window.top && html && !scope.__wupageFrameBootstrap) {
     if (!isHtmlDocument()) return;
     if (command === "translate-selection") { if (!current || allowed(current)) await (await activate()).selection(); }
     else await sendRuntimeRequest({ type: "FRAME_FORWARD_SHORTCUT", command });
+  }, async (command, x, y) => {
+    if (!isHtmlDocument() || (current && !allowed(current))) return;
+    await (await activate()).hover(command, x, y);
   });
   const activateSelection = () => {
     if (!isHtmlDocument() || worker || current?.settings.selectionTranslation?.enabled === false || current && !allowed(current)

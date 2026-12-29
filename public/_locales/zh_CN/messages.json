@@ -376,6 +376,18 @@
   "featureShortcuts": {
     "message": "局部操作"
   },
+  "hoverTranslation": {
+    "message": "鼠标悬停翻译"
+  },
+  "hoverShortcutHelp": {
+    "message": "将鼠标移到文字上，轻按并松开快捷键。取词需开启划词翻译。关闭总开关会保留下方的按键和开关设置。"
+  },
+  "hoverParagraph": {
+    "message": "翻译悬停段落 / 恢复原文"
+  },
+  "hoverWord": {
+    "message": "悬停取词翻译"
+  },
   "chooseAModifierForParagraphClicksClickOther": {
     "message": "段落点击可选择修饰键；其余点击按键框录入。悬浮球翻译与进入菜单可分别设置，仅在对应功能中生效。"
   },

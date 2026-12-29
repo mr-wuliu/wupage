@@ -1,5 +1,5 @@
 import { t } from "../shared/i18n";
-import { DEFAULT_LOCAL_SHORTCUTS, LOCAL_BINDINGS, canonicalLocalShortcut, formatLocalShortcut,
+import { DEFAULT_LOCAL_SHORTCUTS, LOCAL_BINDINGS, canonicalLocalShortcut, formatLocalShortcut, isHoverShortcut,
   localShortcutVariants, normalizeLocalShortcuts, type LocalBinding, type LocalShortcutSettings } from "../shared/local-shortcuts";
 import { LOCAL_SHORTCUTS, TRANSLATION_SHORTCUTS, shortcutWarning, type LocalShortcut, type ShortcutSettings } from "../shared/shortcuts";
 import { showActionStatus } from "./action-feedback";
@@ -16,6 +16,7 @@ interface Callbacks {
 }
 export function setupLocalShortcutSettings(root: HTMLElement, callbacks: Callbacks) {
   const mac = /Mac/.test(navigator.platform), container = root.querySelector("#localShortcutBindings")!;
+  const hoverContainer = root.querySelector("#hoverShortcutBindings")!;
   let values = normalizeLocalShortcuts(undefined), ready = false, recording: LocalBinding | undefined;
   const fields = new Map<LocalBinding, { input: HTMLInputElement | HTMLSelectElement; error: HTMLElement; reset: HTMLButtonElement; refreshRecorder?: (active: boolean) => void }>();
   function conflict(value: string, exclude?: LocalBinding): string | undefined {
@@ -54,12 +55,13 @@ export function setupLocalShortcutSettings(root: HTMLElement, callbacks: Callbac
     const previous = values[name]; values[name] = value; recording = undefined;
     const toggle = LOCAL_BINDINGS.find(item => item.name === name)!.toggle;
     if (empty(toggle)) callbacks.setEnabled(toggle, false);
-    else if (!previous && value) callbacks.setEnabled(toggle, true);
+    else if (!previous && value && !isHoverShortcut(toggle)) callbacks.setEnabled(toggle, true);
     field.input.removeAttribute("aria-invalid");
     refresh(ready); callbacks.changed(); callbacks.status.textContent = t("featureShortcutChangedSaveToApply");
     return true;
   }
   for (const item of LOCAL_SHORTCUTS) {
+    const hover = isHoverShortcut(item.name);
     const row = document.createElement("div"); row.className = "shortcut-row shortcut-local-row";
     const title = document.createElement("dt"); title.textContent = item.label;
     const actions = document.createElement("dd"); actions.className = "shortcut-editor shortcut-local-editor";
@@ -73,7 +75,7 @@ export function setupLocalShortcutSettings(root: HTMLElement, callbacks: Callbac
       const input = document.createElement(binding.name === "paragraph-click" ? "select" : "input");
       input.id = `shortcut-local-${binding.name}`; input.dataset.localCommand = binding.name;
       input.setAttribute("aria-label", t("shortcut", binding.label));
-      input.setAttribute("aria-describedby", `shortcut-error-${binding.name} shortcutRecorderHelp`);
+      input.setAttribute("aria-describedby", `shortcut-error-${binding.name} ${hover ? "hoverShortcutHelp" : "shortcutRecorderHelp"}`);
       if (input instanceof HTMLSelectElement) {
         const modifiers = SHORTCUT_MODIFIERS;
         const choices = ["", ...Array.from({ length: 15 }, (_, index) => modifiers.filter((_, bit) => (index + 1) & (1 << bit)).join("+"))];
@@ -89,6 +91,7 @@ export function setupLocalShortcutSettings(root: HTMLElement, callbacks: Callbac
       if (input instanceof HTMLInputElement) {
         input.type = "text"; input.readOnly = true; input.autocomplete = "off"; input.spellcheck = false;
         refreshRecorder = setupShortcutRecorder(input, {
+          allowSingleModifier: hover,
           start() {
             recording = binding.name;
             callbacks.status.textContent = t("pressAShortcutEscCancelsAndDeleteClears");
@@ -117,7 +120,8 @@ export function setupLocalShortcutSettings(root: HTMLElement, callbacks: Callbac
       }, { signal: callbacks.signal });
       fields.set(binding.name, { input, error: fieldError, reset, refreshRecorder });
     }
-    actions.append(callbacks.createSwitch(item.name, item.label, row)); row.append(title, actions); container.append(row);
+    actions.append(callbacks.createSwitch(item.name, item.label, row)); row.append(title, actions);
+    (hover ? hoverContainer : container).append(row);
   }
   return {
     render(value: unknown) { values = normalizeLocalShortcuts(value); recording = undefined; for (const field of fields.values()) field.input.removeAttribute("aria-invalid"); refresh(ready); },

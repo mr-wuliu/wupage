@@ -1276,6 +1276,10 @@ button[data-settings-feedback]:active {
 .shortcut-switch:focus-visible { outline: 2px solid var(--wp-accent, #116466); outline-offset: 3px; }
 .shortcut-switch:disabled { opacity: .4; cursor: default; }
 #shortcutSettings h3 { margin: 4px 0 0; font-size: 13px; }
+.hover-shortcut-master { min-height: 40px; padding: 0 12px; }
+.hover-shortcut-master .setting-toggle-control { width: 42px; }
+.hover-shortcut-master input:checked + .setting-toggle-control::after { transform: translateX(16px); }
+#shortcutSettings .field-description { margin: 2px 0; }
 @container settings (max-width: 640px) {
   .shortcut-row:not(.shortcut-local-row) { align-items: flex-start; flex-direction: column; gap: 6px; }
   .shortcut-row dd { flex-shrink: 1; justify-content: flex-start; }

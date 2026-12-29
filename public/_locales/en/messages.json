@@ -376,6 +376,18 @@
   "featureShortcuts": {
     "message": "Feature shortcuts"
   },
+  "hoverTranslation": {
+    "message": "Translate on hover"
+  },
+  "hoverShortcutHelp": {
+    "message": "Hover over text and tap the shortcut. Word lookup requires selection translation. Turning off this switch keeps the keys and choices below."
+  },
+  "hoverParagraph": {
+    "message": "Translate or restore the paragraph under the pointer"
+  },
+  "hoverWord": {
+    "message": "Look up or translate the word under the pointer"
+  },
   "chooseAModifierForParagraphClicksClickOther": {
     "message": "Choose a modifier for paragraph clicks. Click other fields to record a shortcut. The floating button has separate shortcuts for translating and opening its menu."
   },

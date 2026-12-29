@@ -33,6 +33,15 @@ export function ignoresShortcutEvent(event: KeyboardEvent): boolean {
   return event.isComposing || event.keyCode === 229 || event.getModifierState("AltGraph");
 }
 
+/** Only hover shortcuts allow a single modifier, confirmed on release. */
+export function singleModifier(event: KeyboardEvent): string | undefined {
+  const key = event.key === "Control" ? "Ctrl" : event.key === "OS" ? "Meta" : event.key;
+  if (!SHORTCUT_MODIFIERS.includes(key) || ignoresShortcutEvent(event)) return;
+  if ((event.ctrlKey && key !== "Ctrl") || (event.altKey && key !== "Alt")
+    || (event.shiftKey && key !== "Shift") || (event.metaKey && key !== "Meta")) return;
+  return key;
+}
+
 export function shortcutFromEvent(event: KeyboardEvent): string | undefined {
   if (ignoresShortcutEvent(event)) return;
   const { code } = event;

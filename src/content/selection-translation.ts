@@ -13,7 +13,7 @@ import { uiIconMarkup } from "../shared/ui-icons";
 import { setHtmlContent } from "../shared/html";
 import { hasTouchInput, visibleViewport } from "../shared/touch";
 import { isTopLayer, renderedParent, translationNodePath } from "./dom-roots";
-import { captureSelectionSource, isEditorSelection, replaceSelectionSource, selectionReplacementAvailable,
+import { captureRange, captureSelectionSource, isEditorSelection, replaceSelectionSource, selectionReplacementAvailable,
   selectionSourceConnected, selectionSourceRects, selectionSourceUnchanged, type SelectionSource } from "./selection-source";
 import { createRenderVisibilitySnapshot } from "./visibility";
 import { VOCABULARY_MAX_TERM_LENGTH, type VocabularyEntry, type VocabularySnapshot } from "../shared/vocabulary";
@@ -339,6 +339,19 @@ export class SelectionTranslationController {
       if (this.root.activeElement || this.triggers.matches(":active")) this.scheduleTriggerHide();
       else this.close();
     }, seconds * 1000);
+  }
+
+  /** Look up a word without replacing the page selection or moving keyboard focus. */
+  async lookupRange(range: Range): Promise<void> {
+    if (this.disposed || !this.settings.enabled || this.selecting) return;
+    const query = normalizeSelectionText(range.toString());
+    if (!query) return;
+    this.close();
+    this.touchSelection = false;
+    this.selection = captureRange(range);
+    this.query = query;
+    this.mountSelectionOverlay(this.selection);
+    await this.lookup(this.settings.provider, { focus: false });
   }
 
   private captureSelection(): void {

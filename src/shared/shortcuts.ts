@@ -1,5 +1,5 @@
 import { t } from "./i18n";
-import { normalizeLocalShortcuts } from "./local-shortcuts";
+import { HOVER_BINDINGS, isHoverShortcut, normalizeLocalShortcuts } from "./local-shortcuts";
 import { canonicalShortcutChord, isPrintableShortcutKey, shortcutKeyLabel } from "./shortcut-keys";
 
 export const TRANSLATION_SHORTCUTS = [
@@ -15,13 +15,17 @@ export const LOCAL_SHORTCUTS = [
   { name: "paragraph-click", get label() { return t("translateRestoreCurrentParagraphInParagraphMode"); }, get keys() { return ["Ctrl", t("paragraphClickShortcut")] as const; } },
   { name: "selection-submit", get label() { return t("submitEditedSourceInSelectionCard"); }, keys: ["Ctrl", "Enter"] },
   { name: "dismiss-overlays", get label() { return t("closeSelectionCardCollapseFloatingMenu"); }, keys: ["Esc"] },
-  { name: "floating-controls", get label() { return t("translateWithFloatingButtonOpenMenu"); }, get keys() { return [t("enterSpace"), "↓"] as const; } }
+  { name: "floating-controls", get label() { return t("translateWithFloatingButtonOpenMenu"); }, get keys() { return [t("enterSpace"), "↓"] as const; } },
+  ...HOVER_BINDINGS
 ] as const;
 export type LocalShortcut = typeof LOCAL_SHORTCUTS[number]["name"];
-export type ShortcutEnabledSettings = Record<TranslationShortcut | LocalShortcut, boolean>;
-export const DEFAULT_SHORTCUT_ENABLED = Object.fromEntries(
-  [...TRANSLATION_SHORTCUTS, ...LOCAL_SHORTCUTS].map(({ name }) => [name, true])
-) as ShortcutEnabledSettings;
+type ActionSwitches = Record<TranslationShortcut | LocalShortcut, boolean>;
+export type ShortcutEnabledSettings = ActionSwitches & { "hover-translation": boolean };
+export const DEFAULT_SHORTCUT_ENABLED: ShortcutEnabledSettings = {
+  ...Object.fromEntries([...TRANSLATION_SHORTCUTS, ...LOCAL_SHORTCUTS]
+    .map(({ name }) => [name, !isHoverShortcut(name)])) as ActionSwitches,
+  "hover-translation": false
+};
 
 export type ShortcutSettings = Record<TranslationShortcut, string>;
 
@@ -76,8 +80,11 @@ export function normalizeShortcutEnabled(value: unknown, bindings?: unknown, loc
   const input = value && typeof value === "object" && !Array.isArray(value) ? value as Record<string, unknown> : {};
   const shortcuts = normalizeShortcuts(bindings);
   const local = normalizeLocalShortcuts(localBindings);
-  return Object.fromEntries([...TRANSLATION_SHORTCUTS, ...LOCAL_SHORTCUTS].map(({ name }) => [
-    name, input[name] !== false && (name in shortcuts ? Boolean(shortcuts[name as TranslationShortcut])
+  const actions = Object.fromEntries([...TRANSLATION_SHORTCUTS, ...LOCAL_SHORTCUTS].map(({ name }) => [
+    name, (typeof input[name] === "boolean" ? input[name] : DEFAULT_SHORTCUT_ENABLED[name]) && (name in shortcuts ? Boolean(shortcuts[name as TranslationShortcut])
       : name === "floating-controls" ? Boolean(local["floating-activate"] || local["floating-menu"]) : Boolean(local[name as Exclude<LocalShortcut, "floating-controls">]))
-  ])) as ShortcutEnabledSettings;
+  ])) as ActionSwitches;
+  // Before the group switch, a saved action could already be active.
+  const hover = input["hover-translation"];
+  return { ...actions, "hover-translation": hover === undefined ? HOVER_BINDINGS.some(({ name }) => actions[name]) : hover === true };
 }

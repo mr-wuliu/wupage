@@ -176,13 +176,14 @@ export class TextFlowSnapshot {
   }
 }
 
+export function textPositionAtPoint(document: Document, x: number, y: number, shadowRoots?: ShadowRoot[]) {
+  const caret = document.caretPositionFromPoint?.(x, y, { shadowRoots });
+  if (caret?.offsetNode instanceof Text) return { node: caret.offsetNode, offset: caret.offset };
+  const range = document.caretRangeFromPoint?.(x, y);
+  return range?.startContainer instanceof Text ? { node: range.startContainer, offset: range.startOffset } : null;
+}
+
 /** Native hit testing disambiguates multiple bare ranges in the same element. */
 export function textNodeAtPoint(document: Document, x: number, y: number): Text | null {
-  const api = document as Document & {
-    caretPositionFromPoint?: (x: number, y: number) => { offsetNode: Node } | null;
-    caretRangeFromPoint?: (x: number, y: number) => Range | null;
-  };
-  const node = api.caretPositionFromPoint?.(x, y)?.offsetNode
-    ?? api.caretRangeFromPoint?.(x, y)?.startContainer;
-  return node instanceof Text ? node : null;
+  return textPositionAtPoint(document, x, y)?.node ?? null;
 }
