@@ -26,7 +26,7 @@ export interface PopupMenuLayout { order: PopupMenuItem[]; hidden: PopupMenuItem
 export const DEFAULT_POPUP_MENU: PopupMenuLayout = {
   order: POPUP_MENU_ITEMS.map(item => item.id), hidden: [],
   rows: [["contextMenuTranslation", "floatingBall"], ["selectionTranslation", "imageTranslation"], ["videoTranslation"],
-    ["pageToggle", "paragraphMode"], ["openPdfWorkspace"], ["openVocabulary"], ["debug", "clearCache"]]
+    ["pageToggle", "paragraphMode"], ["openPdfWorkspace", "openVocabulary"], ["debug", "clearCache"]]
 };
 
 /** Recover the exact former layout when importing settings without explicit rows. */
@@ -50,6 +50,8 @@ export function normalizePopupMenu(value: unknown): PopupMenuLayout {
   const order = [...requested, ...DEFAULT_POPUP_MENU.order.filter(id => !requested.includes(id))];
   const hidden = valid(input.hidden);
   const sortable = order.filter(id => !isPopupMenuLink(id) && !hidden.includes(id));
+  const usesDefaultOrder = requested.length === DEFAULT_POPUP_MENU.order.length
+    && requested.every((id, index) => id === DEFAULT_POPUP_MENU.order[index]);
   const rows: PopupMenuItem[][] = [], seen = new Set<PopupMenuItem>();
   if (Array.isArray(input.rows)) {
     for (const row of input.rows) {
@@ -58,8 +60,17 @@ export function normalizePopupMenu(value: unknown): PopupMenuLayout {
       for (let i = 0; i < ids.length; i += 2) rows.push(ids.slice(i, i + 2));
     }
   }
+  const usesDefaultRows = !Array.isArray(input.rows) && (requested.length === 0 || usesDefaultOrder);
+  if (usesDefaultRows) {
+    const defaultRows = DEFAULT_POPUP_MENU.rows
+      .map(row => row.filter(id => sortable.includes(id)))
+      .filter(row => row.length > 0);
+    defaultRows.forEach(row => row.forEach(id => seen.add(id)));
+    rows.push(...defaultRows);
+  }
   rows.push(...legacyRows(sortable.filter(id => !seen.has(id))));
-  const explicitlyPlacedVocabulary = (Array.isArray(input.order) && input.order.includes("openVocabulary"))
+  const explicitlyPlacedVocabulary = usesDefaultRows
+    || (Array.isArray(input.order) && input.order.includes("openVocabulary"))
     || (Array.isArray(input.rows) && input.rows.some(row => Array.isArray(row) && row.includes("openVocabulary")));
   if (!explicitlyPlacedVocabulary && !hidden.includes("openVocabulary")) {
     const vocabularyRow = rows.findIndex(row => row.includes("openVocabulary"));

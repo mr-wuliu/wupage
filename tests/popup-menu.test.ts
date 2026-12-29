@@ -16,6 +16,16 @@ describe("popup menu preferences", () => {
     expect(normalizePopupMenu(undefined)).toEqual(DEFAULT_POPUP_MENU);
   });
 
+  it("pairs PDF and vocabulary in the default layout while keeping them independently configurable", () => {
+    mount();
+    expect(DEFAULT_POPUP_MENU.rows).toContainEqual(["openPdfWorkspace", "openVocabulary"]);
+    applyPopupMenuLayout(document, DEFAULT_POPUP_MENU);
+    expect(document.querySelector("#openPdfWorkspace")!.hasAttribute("data-popup-menu-wide")).toBe(false);
+    expect(document.querySelector("#openVocabulary")!.hasAttribute("data-popup-menu-wide")).toBe(false);
+    expect(document.querySelector("#debug")!.hasAttribute("data-popup-menu-wide")).toBe(false);
+    expect(document.querySelector("#clearCache")!.hasAttribute("data-popup-menu-wide")).toBe(false);
+  });
+
   it("drops unknown and duplicate IDs, retains explicit hiding and appends missing entries", () => {
     const result = normalizePopupMenu({ order: ["videoTranslation", "videoTranslation", "unknown", null], hidden: ["debug", "debug", "bad"] });
     expect(result.order[0]).toBe("videoTranslation");

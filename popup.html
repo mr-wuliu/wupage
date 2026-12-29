@@ -38,10 +38,16 @@
             </div>
           </div>
         </div>
-        <label class="provider-field">
-          <span data-i18n="translationService">翻译服务</span>
-          <select id="provider"></select>
-        </label>
+        <div class="settings-group">
+          <label class="provider-field">
+            <span data-i18n="translationService">翻译服务</span>
+            <select id="provider"></select>
+          </label>
+          <label class="display-mode-row" data-touch-extra>
+            <span data-i18n="displayMode">显示模式</span>
+            <select id="translationDisplayMode" disabled></select>
+          </label>
+        </div>
       </div>
       <section id="quickTranslate" class="quick-translate" aria-label="快捷翻译" data-i18n-aria-label="quickTranslateTitle" hidden>
         <div id="quickBox" class="quick-box" data-quick="box">
@@ -70,10 +76,6 @@
         </div>
         <p id="quickStatus" class="quick-status" data-quick="status" role="status" aria-live="polite"></p>
       </section>
-      <label class="display-mode-row" data-touch-extra>
-        <span data-i18n="displayMode">显示模式</span>
-        <select id="translationDisplayMode" disabled></select>
-      </label>
       <div class="feature-toggles popup-menu-grid" role="group" aria-label="菜单功能" data-popup-menu-grid data-i18n-aria-label="menuActions">
         <button id="contextMenuTranslation" data-popup-menu-item="contextMenuTranslation" type="button" class="feature-button" disabled title="右键点击网页，通过菜单翻译全文或恢复原文" data-i18n-title="rightClickAPageToTranslateItOr">
           <span data-i18n="contextMenu">右键翻译</span>
