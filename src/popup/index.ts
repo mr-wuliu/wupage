@@ -24,6 +24,7 @@ import { applyPopupMenuLayout } from "../shared/popup-menu";
 import { paragraphClickHint } from "../shared/local-shortcuts";
 import { hasTouchInput, TOUCH_INPUT_QUERY } from "../shared/touch";
 import { isRestrictedContentUrl } from "../shared/content-access";
+import { sessionDraftStorage, setupQuickTranslate, type QuickTranslateController } from "../shared/quick-translate";
 
 await initializeInterfaceLanguage();
 localizeDocument(document);
@@ -55,6 +56,7 @@ const githubButton = query<HTMLButtonElement>("#openGithub");
 const websiteButton = query<HTMLButtonElement>("#openWebsite");
 const supportButton = query<HTMLButtonElement>("#openSupport");
 const moreFeaturesButton = query<HTMLButtonElement>("#moreFeatures");
+const quickTranslateSection = query<HTMLElement>("#quickTranslate");
 const GITHUB_URL = "https://github.com/mr-wuliu/wupage";
 const WEBSITE_URL = "https://wupage.mrwuliu.top/";
 const SUPPORT_URL = `${WEBSITE_URL}#pricing`;
@@ -77,6 +79,7 @@ let settingsReady = false;
 let settingsSave: Promise<unknown> = Promise.resolve();
 let touchControls = hasTouchInput();
 let lastPointerTouch = touchControls;
+let quickTranslate: QuickTranslateController | undefined;
 const settingsSnapshot = createSettingsSnapshot(() => sendRuntimeMessage<ExtensionSettings>({ type: "GET_SETTINGS" }));
 
 void init().catch((error: unknown) => {
@@ -315,6 +318,27 @@ function applyPopupSettings(incoming: ExtensionSettings): void {
   if (imageTranslationButton.getAttribute("aria-busy") !== "true") setImageTranslationToggle(imageTranslationButton, settings.imageTranslationEnabled === true);
   syncDoubaoTargetControls(settings, targetLang);
   updateLocalNotice();
+  syncQuickTranslate();
+}
+
+function syncQuickTranslate(): void {
+  const enabled = settings.quickTranslatePopupEnabled === true;
+  quickTranslateSection.hidden = !enabled;
+  if (enabled && !quickTranslate) {
+    quickTranslate = setupQuickTranslate({
+      root: document,
+      pasteTarget: document,
+      getSettings: () => settings,
+      targetLangSelect: targetLang,
+      sourceLangSelect: sourceLang,
+      providerSelect: provider,
+      storage: sessionDraftStorage()
+    });
+  } else if (!enabled && quickTranslate) {
+    quickTranslate.dispose();
+    quickTranslate = undefined;
+  }
+  quickTranslate?.syncTarget();
 }
 
 function updatePopupSettings(change: Partial<ExtensionSettings> | ((previous: ExtensionSettings) => Partial<ExtensionSettings>)): Promise<void> {

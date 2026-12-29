@@ -20,6 +20,7 @@ const SYNC_PREFERENCES = [
   "targetLang", "sourceLang", "translationDisplayMode", "appearance", "chunkSize", "concurrency",
   "cacheEnabled", "floatingBallEnabled", "floatingBallExcludedSites", "videoFloatingExcludedSites",
   "contextMenuTranslationEnabled", "imageTranslationContextMenuEnabled", "imageTranslationFloatingEnabled",
+  "quickTranslatePopupEnabled", "quickTranslateFloatingEnabled",
   "translateCodeComments", "pdfTranslationPageRadius", "selectionTranslation", "frameTranslation",
   "videoTranslation", "autoTranslation", "elementExclusions", "elementInclusions",
   "elementExclusionDefaultsVersion", "glossaryGroups", "shortcuts", "localShortcuts", "shortcutEnabled"
@@ -256,6 +257,7 @@ const settingsShape = {
   videoFloatingExcludedSites: optional(strings), translateCodeComments: boolean,
   statisticsEnabled: optional(boolean), contextMenuTranslationEnabled: optional(boolean), imageTranslationEnabled: optional(boolean),
   imageTranslationContextMenuEnabled: optional(boolean), imageTranslationFloatingEnabled: optional(boolean),
+  quickTranslatePopupEnabled: optional(boolean), quickTranslateFloatingEnabled: optional(boolean),
   ocr: optional(object({ mode: oneOf("builtin", "http"), endpoint: string, model: string, apiKey: string, modelRevision: string })),
   translationDisplayMode: oneOf(...TRANSLATION_DISPLAY_MODE_VALUES), providers: array(provider, 1000),
   shortcuts: optional(object(fields(TRANSLATION_SHORTCUTS.map(entry => entry.name), string))),

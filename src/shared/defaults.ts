@@ -39,6 +39,8 @@ export const DEFAULT_SETTINGS: ExtensionSettings = {
   imageTranslationEnabled: false,
   imageTranslationContextMenuEnabled: true,
   imageTranslationFloatingEnabled: true,
+  quickTranslatePopupEnabled: false,
+  quickTranslateFloatingEnabled: false,
   translateCodeComments: true,
   translationDisplayMode: "bilingual",
   providers: [

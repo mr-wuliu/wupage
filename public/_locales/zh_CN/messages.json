@@ -6155,5 +6155,105 @@
   },
   "settingsSyncOptionsOnly": {
     "message": "请在 WuPage 设置页面恢复同步的偏好。"
-  }
+  },
+"quickTranslateTitle": {
+      "message": "快捷翻译"
+    },
+"quickTranslatePlaceholder": {
+      "message": "输入或粘贴文字，按 Ctrl+V 粘贴图片"
+    },
+"quickTranslateAction": {
+      "message": "翻译"
+    },
+"quickTranslateBusy": {
+      "message": "翻译中…"
+    },
+"quickTranslateClear": {
+      "message": "清空"
+    },
+"quickTranslatePickImage": {
+      "message": "图片"
+    },
+"quickTranslatePickImageTitle": {
+      "message": "选择图片识别并翻译"
+    },
+"quickTranslateTo": {
+      "message": "译为 $ARG1$",
+      "placeholders": {
+        "arg1": {
+          "content": "$1"
+        }
+      }
+    },
+"quickTranslateCopy": {
+      "message": "复制"
+    },
+"quickTranslateCopied": {
+      "message": "已复制"
+    },
+"quickTranslateCopyFailed": {
+      "message": "复制译文失败。"
+    },
+"quickTranslateRemoveImage": {
+      "message": "移除图片"
+    },
+"quickTranslateImageAlt": {
+      "message": "已粘贴的图片"
+    },
+"quickTranslateImageLabel": {
+      "message": "已粘贴图片"
+    },
+"quickTranslateResultLabel": {
+      "message": "译文"
+    },
+"quickTranslateShortcutTitle": {
+      "message": "翻译（Ctrl+Enter）"
+    },
+"quickTranslateStatusReadingImage": {
+      "message": "正在读取图片…"
+    },
+"quickTranslateStatusRecognizing": {
+      "message": "正在识别图片文字…"
+    },
+"quickTranslateStatusTranslating": {
+      "message": "正在翻译…"
+    },
+"quickTranslateStatusDone": {
+      "message": "翻译完成。"
+    },
+"quickTranslateStatusDoneTruncated": {
+      "message": "翻译完成。内容较长，已截取前 5,000 个字符。"
+    },
+"quickTranslateStatusEmpty": {
+      "message": "请先输入或粘贴文字，或粘贴一张图片。"
+    },
+"quickTranslateStatusNoTextInImage": {
+      "message": "未能从图片中识别出文字，请换一张更清晰的图片。"
+    },
+"quickTranslateImagePending": {
+      "message": "已恢复图片，点击“翻译”继续识别。"
+    },
+"quickTranslateImageUnreadable": {
+      "message": "无法读取这张图片，请使用 PNG、JPEG 或 WebP 格式的图片。"
+    },
+"quickTranslateOcrRequired": {
+      "message": "识别图片文字需先下载约 20.5 MB 的 OCR 模型（仅首次）。识别在本地完成，仅将文字发送给翻译服务。"
+    },
+"quickTranslateOcrError": {
+      "message": "OCR 模型安装失败：$ARG1$",
+      "placeholders": {
+        "arg1": {
+          "content": "$1"
+        }
+      }
+    },
+"quickTranslatePopupSetting": {
+      "message": "在弹窗显示快捷翻译框"
+    },
+"quickTranslateFloatingSetting": {
+      "message": "在悬浮球菜单显示快捷翻译框"
+    },
+"quickTranslateSettingsHelp": {
+      "message": "可直接输入文字或粘贴图片，识别后翻译为当前目标语言；默认关闭。"
+    }
 }

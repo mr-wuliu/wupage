@@ -684,6 +684,69 @@
 #wupage-floating-menu .ocr-description, #wupage-floating-menu .ocr-model-status { margin: 5px 0 0; font: 12px/1.6 system-ui; color: var(--wp-muted, #526068); white-space: normal; overflow-wrap: anywhere; }
 #wupage-floating-menu .ocr-help-panel .ocr-description { margin-top: 0; }
 #wupage-floating-menu .ocr-model-status[data-state="error"] { color: var(--wp-danger, #b13e36); }
+#wupage-floating-menu .wupage-quick-translate {
+  all: initial;
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+  padding: 8px;
+  border: 1px solid var(--wp-border, #d7dedb);
+  border-radius: 10px;
+  background: var(--wp-surface, #ffffff);
+  box-sizing: border-box;
+  color: var(--wp-foreground, #172026);
+  font: 13px/1.4 system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  direction: ltr;
+  text-align: left;
+}
+#wupage-floating-menu .wupage-quick-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-width: 0; }
+#wupage-floating-menu .wupage-quick-title { display: inline-flex; align-items: center; gap: 5px; min-width: 0; margin: 0; color: var(--wp-foreground, #172026); font: 600 12px/1.3 system-ui, sans-serif; }
+#wupage-floating-menu .wupage-quick-title-icon { display: inline-flex; align-items: center; color: var(--wp-accent, #116466); }
+#wupage-floating-menu .wupage-quick-title-icon svg { width: 13px; height: 13px; }
+#wupage-floating-menu .wupage-quick-target { min-width: 0; overflow: hidden; color: var(--wp-muted, #647379); font: 500 11px/1.3 system-ui, sans-serif; white-space: nowrap; text-overflow: ellipsis; }
+#wupage-floating-menu .wupage-quick-box { display: grid; gap: 6px; min-width: 0; padding: 6px 8px; border: 1px solid var(--wp-border, #c9d1cf); border-radius: 8px; background: var(--wp-surface, #ffffff); box-sizing: border-box; }
+#wupage-floating-menu .wupage-quick-box:focus-within { border-color: var(--wp-accent, #116466); box-shadow: 0 0 0 2px color-mix(in srgb, var(--wp-accent) 16%, transparent); }
+#wupage-floating-menu .wupage-quick-box[data-dragging] { border-style: dashed; border-color: var(--wp-accent, #116466); background: var(--wp-soft, #eef2f1); }
+#wupage-floating-menu textarea.wupage-quick-input { all: initial; display: block !important; box-sizing: border-box !important; width: 100% !important; min-width: 0 !important; min-height: 44px; max-height: 148px; margin: 0 !important; padding: 0 !important; border: 0 !important; border-radius: 0; outline: none !important; resize: none !important; overflow-y: auto !important; background: transparent !important; color: var(--wp-foreground, #172026) !important; font: 13px/1.5 system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif !important; text-align: left !important; white-space: pre-wrap !important; box-shadow: none !important; }
+#wupage-floating-menu textarea.wupage-quick-input::placeholder { color: var(--wp-muted, #647379); opacity: 0.85; }
+#wupage-floating-menu .wupage-quick-image { display: flex; align-items: center; gap: 8px; min-width: 0; padding-top: 6px; border-top: 1px dashed var(--wp-border, #d7dedb); }
+#wupage-floating-menu .wupage-quick-image img { flex: 0 0 auto; max-width: 88px; max-height: 52px; border: 1px solid var(--wp-border, #d7dedb); border-radius: 5px; background: var(--wp-soft, #eef2f1); object-fit: contain; }
+#wupage-floating-menu .wupage-quick-image-label { flex: 1; min-width: 0; overflow: hidden; color: var(--wp-muted, #647379); font: 11px/1.4 system-ui, sans-serif; white-space: nowrap; text-overflow: ellipsis; }
+#wupage-floating-menu .wupage-quick-actions { display: flex; align-items: center; gap: 6px; min-width: 0; }
+#wupage-floating-menu .wupage-quick-actions button { display: inline-flex !important; align-items: center; justify-content: center; gap: 6px; box-sizing: border-box !important; width: auto; min-width: 0; min-height: 32px; padding: 0 10px !important; border-radius: 6px; text-align: center !important; font: 600 12px/1.2 system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif !important; white-space: nowrap; cursor: pointer; }
+#wupage-floating-menu .wupage-quick-actions button.wupage-quick-primary { flex: 1 1 auto; padding: 0 12px !important; color: var(--wp-on-accent, #ffffff) !important; background: var(--wp-accent, #116466) !important; font-size: 13px !important; }
+#wupage-floating-menu .wupage-quick-actions button.wupage-quick-primary:hover:enabled { background: var(--wp-accent-hover, #0f5557) !important; }
+#wupage-floating-menu .wupage-quick-actions button.wupage-quick-primary[aria-busy="true"] { opacity: 1 !important; cursor: wait !important; }
+#wupage-floating-menu .wupage-quick-actions button.wupage-quick-primary[aria-busy="true"]::after { content: ""; flex: 0 0 auto; width: 12px; height: 12px; box-sizing: border-box; border: 2px solid rgba(255, 255, 255, 0.35); border-top-color: var(--wp-on-accent, #ffffff); border-radius: 999px; animation: wupage-quick-spin 780ms linear infinite; }
+@keyframes wupage-quick-spin { to { transform: rotate(360deg); } }
+#wupage-floating-menu .wupage-quick-actions button.wupage-quick-secondary { flex: 0 0 auto; color: var(--wp-foreground, #172026) !important; background: var(--wp-border, #dfe8e5) !important; }
+#wupage-floating-menu .wupage-quick-actions button.wupage-quick-secondary:hover:enabled { background: var(--wp-soft, #eef2f1) !important; }
+#wupage-floating-menu .wupage-quick-actions button:disabled { opacity: 0.55 !important; cursor: not-allowed !important; }
+#wupage-floating-menu .wupage-quick-actions button.wupage-quick-primary[aria-busy="true"]:disabled { opacity: 1 !important; cursor: wait !important; }
+#wupage-floating-menu .wupage-quick-button-icon { display: inline-flex; align-items: center; font-size: 11px; }
+#wupage-floating-menu .wupage-quick-button-icon svg { width: 11px; height: 11px; }
+#wupage-floating-menu .wupage-quick-icon-button { display: grid !important; place-items: center; flex: 0 0 auto; width: 24px !important; min-height: 24px !important; padding: 0 !important; border-radius: 6px; color: var(--wp-muted, #647379) !important; background: var(--wp-soft, #eef2f1) !important; }
+#wupage-floating-menu .wupage-quick-icon-button:hover:enabled { color: var(--wp-danger, #b42318) !important; background: var(--wp-danger-soft, #fdf1ef) !important; }
+#wupage-floating-menu .wupage-quick-icon-button svg { width: 11px; height: 11px; }
+#wupage-floating-menu .wupage-quick-ocr-install { display: grid; gap: 6px; padding: 8px 9px; border: 1px dashed var(--wp-border, #c9d1cf); border-radius: 8px; background: var(--wp-soft, #eef2f1); }
+#wupage-floating-menu .wupage-quick-ocr-message { margin: 0; color: var(--wp-muted, #647379); font: 11.5px/1.55 system-ui, sans-serif; white-space: normal; overflow-wrap: anywhere; }
+#wupage-floating-menu .wupage-quick-ocr-message[data-state="error"] { color: var(--wp-danger, #b42318); }
+#wupage-floating-menu .wupage-quick-ocr-progress { display: block; width: 100%; height: 6px; margin: 0; accent-color: var(--wp-accent, #116466); }
+#wupage-floating-menu .wupage-quick-install-button { display: block !important; width: 100% !important; min-height: 30px !important; padding: 0 10px !important; border-radius: 6px; color: var(--wp-on-accent, #ffffff) !important; background: var(--wp-accent, #116466) !important; text-align: center !important; font: 600 12px/1.2 system-ui, sans-serif !important; }
+#wupage-floating-menu .wupage-quick-install-button:hover:enabled { background: var(--wp-accent-hover, #0f5557) !important; }
+#wupage-floating-menu .wupage-quick-result { display: grid; gap: 6px; min-width: 0; padding: 8px 9px; border: 1px solid var(--wp-border, #d7dedb); border-radius: 8px; background: var(--wp-soft, #eef2f1); }
+#wupage-floating-menu .wupage-quick-result-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+#wupage-floating-menu .wupage-quick-result-label { color: var(--wp-muted, #647379); font: 600 11px/1.3 system-ui, sans-serif; }
+#wupage-floating-menu .wupage-quick-copy { display: inline-flex !important; align-items: center; justify-content: center; width: auto !important; min-height: 22px !important; padding: 0 8px !important; border: 1px solid var(--wp-border, #d7dedb) !important; border-radius: 5px; color: var(--wp-accent, #116466) !important; background: var(--wp-surface, #ffffff) !important; text-align: center !important; font: 600 11px/1.2 system-ui, sans-serif !important; }
+#wupage-floating-menu .wupage-quick-copy:hover:enabled { border-color: var(--wp-accent, #116466) !important; }
+#wupage-floating-menu .wupage-quick-output { max-height: 168px; overflow-y: auto; color: var(--wp-foreground, #172026); font: 13px/1.55 system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; white-space: pre-wrap; overflow-wrap: anywhere; }
+#wupage-floating-menu .wupage-quick-output:empty { display: none; }
+#wupage-floating-menu .wupage-quick-meta { margin: 0; color: var(--wp-muted, #647379); font: 10.5px/1.4 system-ui, sans-serif; }
+#wupage-floating-menu .wupage-quick-meta:empty { display: none; }
+#wupage-floating-menu .wupage-quick-status { margin: 0; color: var(--wp-muted, #647379); font: 11.5px/1.5 system-ui, sans-serif; white-space: normal; overflow-wrap: anywhere; }
+#wupage-floating-menu .wupage-quick-status:empty { display: none; }
+#wupage-floating-menu .wupage-quick-status[data-state="error"] { color: var(--wp-danger, #b42318); }
+
 #wupage-floating-hitbox:has(#wupage-floating-ball[data-touch="true"]) { --wp-ball-size: max(44px, var(--wp-floating-size, 42px)); }
 #wupage-floating-ball[data-touch="true"][data-edge="left"]:not(.is-dragging) { transform: translateX(calc(var(--wp-ball-reveal) + 8px)) !important; }
 #wupage-floating-ball[data-touch="true"][data-edge="right"]:not(.is-dragging) { transform: translateX(calc(-1 * (var(--wp-ball-reveal) + 8px))) !important; }
@@ -697,9 +760,11 @@
 #wupage-floating-menu[data-touch="true"] .wupage-provider-field { display: grid; grid-template-columns: fit-content(40%) minmax(0, 1fr); align-items: center; gap: 8px; }
 #wupage-floating-menu[data-touch="true"] .wupage-provider-field .wupage-field-label { margin: 0; }
 #wupage-floating-menu[data-touch="true"] .wupage-provider-select { height: auto; }
-#wupage-floating-menu[data-touch="true"] .wupage-feature-buttons { order: 4; gap: 8px; }
-#wupage-floating-menu[data-touch="true"] label[data-touch-extra] { order: 5; }
-#wupage-floating-menu[data-touch="true"] .wupage-translation-feedback { order: 6; }
+#wupage-floating-menu[data-touch="true"] .wupage-quick-translate { order: 4; }
+#wupage-floating-menu[data-touch="true"] textarea.wupage-quick-input { min-height: 48px; font-size: 16px !important; }
+#wupage-floating-menu[data-touch="true"] .wupage-feature-buttons { order: 5; gap: 8px; }
+#wupage-floating-menu[data-touch="true"] label[data-touch-extra] { order: 6; }
+#wupage-floating-menu[data-touch="true"] .wupage-translation-feedback { order: 7; }
 #wupage-floating-menu[data-touch="true"] [data-role="translation-status"][data-idle],
 #wupage-floating-menu[data-touch="true"] .wupage-translation-feedback:not(:has([data-role="translation-status"]:not([data-idle]), button:not([hidden]))) { display: none; }
 #wupage-floating-menu[data-touch="true"]:not([data-more-open]) [data-touch-extra] { display: none !important; }

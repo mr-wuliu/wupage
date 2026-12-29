@@ -100,6 +100,8 @@ export function normalizeSettings(value: unknown): ExtensionSettings {
     imageTranslationEnabled: input.imageTranslationEnabled === true,
     imageTranslationContextMenuEnabled: input.imageTranslationContextMenuEnabled !== false,
     imageTranslationFloatingEnabled: input.imageTranslationFloatingEnabled !== false,
+    quickTranslatePopupEnabled: input.quickTranslatePopupEnabled === true,
+    quickTranslateFloatingEnabled: input.quickTranslateFloatingEnabled === true,
     ...(input.ocr !== undefined ? { ocr: normalizeOcrSettings(input.ocr) } : {}),
     statisticsEnabled: input.statisticsEnabled === true,
     contextMenuTranslationEnabled: input.contextMenuTranslationEnabled === true,

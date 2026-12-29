@@ -9,7 +9,7 @@ import { createProvider } from "./providers";
 import { loadImageData, translateImageWithSettings } from "./image-translation";
 import { getTranslationDebugSnapshot, translateWithSettings } from "./translation";
 import { clearTranslationCache, currentCacheGeneration, initTranslationCache } from "./translation-cache";
-import { getOcrStatus, requestOcr } from "./ocr";
+import { getOcrStatus, recognizeImageText, requestOcr } from "./ocr";
 import { cancelOcrTest, initOcrService, ocrRevision, testOcrService } from "./ocr-service";
 import { normalizeOcrSettings, ocrSettingsIdentity, validateOcrService } from "../shared/ocr-service";
 import { initImageContextMenu, refreshImageContextMenu } from "./image-context-menu";
@@ -191,6 +191,8 @@ async function handleMessage(request: RuntimeRequest, sender: chrome.runtime.Mes
       return null;
     case "GET_OCR_STATUS":
       return request.builtin ? requestOcr("status") : getOcrStatus(await getSettings());
+    case "RECOGNIZE_IMAGE_TEXT":
+      return recognizeImageText(request.dataUrl, await getSettings(), request.width, request.height);
     case "TEST_OCR_SERVICE":
     case "CANCEL_OCR_TEST": {
       if (sender.id !== chrome.runtime.id || sender.url?.split(/[?#]/u)[0] !== chrome.runtime.getURL("options.html")) {

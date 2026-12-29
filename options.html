@@ -221,6 +221,12 @@
               <input id="inputTranslationEnabled" type="checkbox" role="switch" />
               <span class="setting-toggle-control" aria-hidden="true"></span>
             </label>
+            <label class="setting-toggle">
+              <span data-i18n="quickTranslatePopupSetting">在弹窗显示快捷翻译框</span>
+              <input id="quickTranslatePopupEnabled" type="checkbox" role="switch" aria-describedby="quickTranslateSettingsHelp" />
+              <span class="setting-toggle-control" aria-hidden="true"></span>
+            </label>
+            <p id="quickTranslateSettingsHelp" class="hint" data-i18n="quickTranslateSettingsHelp">可直接输入文字或粘贴图片，识别后翻译为当前目标语言；默认关闭。</p>
             <p class="hint">
               <span data-i18n="inputTemplateServiceHelp">模板共用翻译服务的接口、模型和 API Key。</span>
               <a class="input-template-service-link" href="#providerSettings" data-i18n="translationService">翻译服务</a>
@@ -387,6 +393,12 @@
             </div>
             </div>
             <div id="appearanceMenuPanel" data-appearance-panel="menu" role="tabpanel" aria-labelledby="appearanceMenuTab" hidden>
+              <label class="setting-toggle">
+                <span data-i18n="quickTranslateFloatingSetting">在悬浮球菜单显示快捷翻译框</span>
+                <input id="quickTranslateFloatingEnabled" type="checkbox" role="switch" aria-describedby="quickTranslateFloatingHelp" />
+                <span class="setting-toggle-control" aria-hidden="true"></span>
+              </label>
+              <p id="quickTranslateFloatingHelp" class="hint" data-i18n="quickTranslateSettingsHelp">可直接输入文字或粘贴图片，识别后翻译为当前目标语言；默认关闭。</p>
               <div id="popupMenuEditor">
                 <div class="appearance-section-heading">
                   <h3 data-i18n="popupMenu">弹窗菜单</h3>

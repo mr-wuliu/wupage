@@ -43,6 +43,38 @@
           <select id="provider"></select>
         </label>
       </div>
+      <section id="quickTranslate" class="quick-translate" aria-labelledby="quickTitle" hidden>
+        <div class="quick-head">
+          <h2 id="quickTitle" class="quick-title"><span class="quick-title-icon" data-wupage-icon="lightning" aria-hidden="true"></span><span data-i18n="quickTranslateTitle">快捷翻译</span></h2>
+          <span id="quickTarget" class="quick-target" data-quick="target" aria-live="polite"></span>
+        </div>
+        <div id="quickBox" class="quick-box" data-quick="box">
+          <textarea id="quickInput" data-quick="input" rows="2" maxlength="5000" spellcheck="false" aria-label="输入或粘贴文字，按 Ctrl+V 粘贴图片" placeholder="输入或粘贴文字，按 Ctrl+V 粘贴图片" data-i18n-aria-label="quickTranslatePlaceholder" data-i18n-placeholder="quickTranslatePlaceholder"></textarea>
+          <div id="quickImage" class="quick-image" data-quick="image" hidden>
+            <span class="quick-image-label" data-i18n="quickTranslateImageLabel">已粘贴图片</span>
+            <button id="quickImageRemove" data-quick="remove-image" type="button" class="quick-icon-button" aria-label="移除图片" title="移除图片" data-i18n-aria-label="quickTranslateRemoveImage" data-i18n-title="quickTranslateRemoveImage"><span data-wupage-icon="cross" aria-hidden="true"></span></button>
+          </div>
+        </div>
+        <div class="quick-actions">
+          <button id="quickTranslateButton" data-quick="translate" type="button" class="quick-primary" title="翻译（Ctrl+Enter）" data-i18n-title="quickTranslateShortcutTitle"><span data-quick="translate-label" data-i18n="quickTranslateAction">翻译</span></button>
+          <button id="quickPickImage" data-quick="pick-image" type="button" class="secondary quick-secondary" aria-label="选择图片识别并翻译" title="选择图片识别并翻译" data-i18n-aria-label="quickTranslatePickImageTitle" data-i18n-title="quickTranslatePickImageTitle"><span class="quick-button-icon" data-wupage-icon="plus" aria-hidden="true"></span><span data-i18n="quickTranslatePickImage">图片</span></button>
+          <button id="quickClear" data-quick="clear" type="button" class="secondary quick-secondary" data-i18n="quickTranslateClear">清空</button>
+        </div>
+        <div id="quickOcrInstall" class="quick-ocr-install" data-quick="install" hidden>
+          <p id="quickOcrMessage" class="quick-ocr-message" data-quick="ocr-message"></p>
+          <progress id="quickOcrProgress" data-quick="ocr-progress" max="1" value="0" hidden aria-label="OCR 模型下载进度" data-i18n-aria-label="ocrModelDownloadProgress"></progress>
+          <button id="quickOcrInstallButton" data-quick="install-button" type="button" class="quick-install-button" data-i18n="installOcrModelsAbout205Mb">安装 OCR 模型（约 20.5 MB）</button>
+        </div>
+        <div id="quickResult" class="quick-result" data-quick="result" hidden>
+          <div class="quick-result-head">
+            <span class="quick-result-label" data-i18n="quickTranslateResultLabel">译文</span>
+            <button id="quickCopy" data-quick="copy" type="button" class="quick-copy" data-i18n="quickTranslateCopy">复制</button>
+          </div>
+          <div id="quickOutput" class="quick-output" data-quick="output" tabindex="0"></div>
+          <p id="quickMeta" class="quick-meta" data-quick="meta"></p>
+        </div>
+        <p id="quickStatus" class="quick-status" data-quick="status" role="status" aria-live="polite"></p>
+      </section>
       <label class="display-mode-row" data-touch-extra>
         <span data-i18n="displayMode">显示模式</span>
         <select id="translationDisplayMode" disabled></select>

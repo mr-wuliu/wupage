@@ -71,6 +71,8 @@ const selectionQueryModeExamples = query<HTMLElement>("#selectionQueryModeExampl
 const imageTranslationEnabled = query<HTMLInputElement>("#imageTranslationEnabled");
 const imageTranslationContextMenuEnabled = query<HTMLInputElement>("#imageTranslationContextMenuEnabled");
 const imageTranslationFloatingEnabled = query<HTMLInputElement>("#imageTranslationFloatingEnabled");
+const quickTranslatePopupEnabled = query<HTMLInputElement>("#quickTranslatePopupEnabled");
+const quickTranslateFloatingEnabled = query<HTMLInputElement>("#quickTranslateFloatingEnabled");
 imageTranslationEnabled.addEventListener("change", () => setImageTranslationToggle(imageTranslationEnabled, imageTranslationEnabled.checked));
 const translateCodeComments = query<HTMLInputElement>("#translateCodeComments");
 const translationDisplayMode = query<HTMLSelectElement>("#translationDisplayMode");
@@ -255,6 +257,8 @@ function renderGeneralSettings(): void {
   renderGeneralPageSettings(settings);
   renderSelectionSettings(settings);
   inputTranslationControls.render(settings.inputTranslation, settings.providers);
+  quickTranslatePopupEnabled.checked = settings.quickTranslatePopupEnabled === true;
+  quickTranslateFloatingEnabled.checked = settings.quickTranslateFloatingEnabled === true;
   renderPerformanceSettings(settings);
   ocrSettingsControls?.render(settings.ocr);
 }
@@ -1095,12 +1099,18 @@ function restorePageDefaults(): void {
       syncDoubaoTargetControls(settings, targetLang); updateLocalControl();
       break;
     case "selectionTranslationSettings": renderSelectionSettings(DEFAULT_SETTINGS); break;
-    case "inputTranslationSettings": inputTranslationControls.render(DEFAULT_SETTINGS.inputTranslation, settings.providers); break;
+    case "inputTranslationSettings":
+      inputTranslationControls.render(DEFAULT_SETTINGS.inputTranslation, settings.providers);
+      quickTranslatePopupEnabled.checked = DEFAULT_SETTINGS.quickTranslatePopupEnabled === true;
+      break;
     case "autoTranslationSettings": autoTranslationControls.render(DEFAULT_SETTINGS.autoTranslation); break;
     case "elementExclusionSettings": elementRuleControls.render(DEFAULT_SETTINGS); break;
     case "glossarySettings": glossaryControls.render(DEFAULT_SETTINGS.glossaryGroups); break;
     case "shortcutSettings": shortcutControls.reset(); break;
-    case "appearanceSettings": appearanceControls.render(DEFAULT_SETTINGS.appearance); break;
+    case "appearanceSettings":
+      appearanceControls.render(DEFAULT_SETTINGS.appearance);
+      quickTranslateFloatingEnabled.checked = DEFAULT_SETTINGS.quickTranslateFloatingEnabled === true;
+      break;
     case "statisticsSettings": statisticsControls.reset(); break;
     case "providerSettings": {
       const provider = getEditingProvider();
@@ -1218,6 +1228,8 @@ function readSettingsFromForm(): ExtensionSettings {
     imageTranslationEnabled: imageTranslationEnabled.checked,
     imageTranslationContextMenuEnabled: imageTranslationContextMenuEnabled.checked,
     imageTranslationFloatingEnabled: imageTranslationFloatingEnabled.checked,
+    quickTranslatePopupEnabled: quickTranslatePopupEnabled.checked,
+    quickTranslateFloatingEnabled: quickTranslateFloatingEnabled.checked,
     translateCodeComments: translateCodeComments.checked,
     translationDisplayMode: translationDisplayMode.value as ExtensionSettings["translationDisplayMode"],
     providers: settings.providers.map((provider) =>
