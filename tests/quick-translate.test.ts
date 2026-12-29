@@ -138,7 +138,7 @@ describe("popup quick input translation", () => {
     expect(calls.some((call) => call.type === "TRANSLATE_BATCH")).toBe(false);
   });
 
-  it("recognizes a pasted image, inserts its text into the input and translates it automatically", async () => {
+  it("recognizes a pasted image and translates its text without filling the input", async () => {
     const { calls, prepareImage } = mount();
     const input = q<HTMLTextAreaElement>("#quickInput");
     input.dispatchEvent(pasteEvent({ file: imageFile() }));
@@ -146,7 +146,8 @@ describe("popup quick input translation", () => {
     expect(prepareImage).toHaveBeenCalledOnce();
     expect(q("#quickImage").hidden).toBe(false);
     expect(q<HTMLImageElement>('[data-quick="preview"]').getAttribute("src")).toBe(IMAGE.dataUrl);
-    expect(input.value).toBe("Recognized text");
+    expect(input.value).toBe("");
+    expect(input.readOnly).toBe(true);
     expect(calls.map((call) => call.type)).toEqual(["GET_OCR_STATUS", "RECOGNIZE_IMAGE_TEXT", "TRANSLATE_BATCH"]);
     expect(calls[1]).toEqual({ type: "RECOGNIZE_IMAGE_TEXT", dataUrl: IMAGE.dataUrl, width: IMAGE.width, height: IMAGE.height });
     expect(calls[2]).toMatchObject({ texts: ["Recognized text"], targetLang: "zh-CN" });
@@ -178,14 +179,14 @@ describe("popup quick input translation", () => {
     document.body.dispatchEvent(pagePaste);
     expect(pagePaste.defaultPrevented).toBe(true);
     expect(q("#quickStatus").textContent).toBe("已粘贴图片，请先移除图片再输入文字。");
-    expect(input.value).toBe("Recognized text");
+    expect(input.value).toBe("");
 
     input.dispatchEvent(new KeyboardEvent("keydown", { key: "a", bubbles: true }));
     expect(q("#quickStatus").textContent).toBe("已粘贴图片，请先移除图片再输入文字。");
 
     q<HTMLButtonElement>("#quickImageRemove").click();
     expect(input.readOnly).toBe(false);
-    expect(input.value).toBe("Recognized text");
+    expect(input.value).toBe("");
     expect(prepareImage).toHaveBeenCalledOnce();
     expect(calls.filter((call) => call.type === "TRANSLATE_BATCH")).toHaveLength(1);
   });
@@ -202,7 +203,7 @@ describe("popup quick input translation", () => {
     expect(input.readOnly).toBe(true);
     input.dispatchEvent(pasteEvent({ file: imageFile() }));
     await vi.waitFor(() => expect(q("#quickOutput").textContent).toBe("译:Second image text"));
-    expect(input.value).toBe("Second image text");
+    expect(input.value).toBe("");
     expect(input.readOnly).toBe(true);
   });
 
@@ -232,7 +233,7 @@ describe("popup quick input translation", () => {
     await vi.waitFor(() => expect(q("#quickOutput").textContent).toBe("译:Recognized text"), { timeout: 3000 });
     expect(q("#quickOcrInstall").hidden).toBe(true);
     expect(calls.some((call) => call.type === "INSTALL_OCR")).toBe(true);
-    expect(q<HTMLTextAreaElement>("#quickInput").value).toBe("Recognized text");
+    expect(q<HTMLTextAreaElement>("#quickInput").value).toBe("");
   });
 
   it("keeps the image for retry when no text is recognized", async () => {
@@ -252,17 +253,17 @@ describe("popup quick input translation", () => {
     expect(calls.filter((call) => call.type === "RECOGNIZE_IMAGE_TEXT")).toHaveLength(2);
   });
 
-  it("recognizes the attached image again when its text was cleared from the input", async () => {
+  it("keeps the input empty when translating an attached image again", async () => {
     const { calls } = mount();
     const input = q<HTMLTextAreaElement>("#quickInput");
     input.dispatchEvent(pasteEvent({ file: imageFile() }));
     await vi.waitFor(() => expect(q("#quickOutput").textContent).toBe("译:Recognized text"));
-    input.value = "";
-    input.dispatchEvent(new Event("input", { bubbles: true }));
+    expect(input.value).toBe("");
     q<HTMLButtonElement>("#quickTranslateButton").click();
-    await vi.waitFor(() => expect(input.value).toBe("Recognized text"));
-    await vi.waitFor(() => expect(q("#quickOutput").textContent).toBe("译:Recognized text"));
-    expect(calls.filter((call) => call.type === "RECOGNIZE_IMAGE_TEXT")).toHaveLength(2);
+    await vi.waitFor(() => expect(calls.filter((call) => call.type === "TRANSLATE_BATCH")).toHaveLength(2));
+    expect(input.value).toBe("");
+    expect(q("#quickOutput").textContent).toBe("译:Recognized text");
+    expect(calls.filter((call) => call.type === "RECOGNIZE_IMAGE_TEXT")).toHaveLength(1);
   });
 
   it("replaces the previous image's recognized text when another image is pasted", async () => {
@@ -274,10 +275,10 @@ describe("popup quick input translation", () => {
     const input = q<HTMLTextAreaElement>("#quickInput");
     input.dispatchEvent(pasteEvent({ file: imageFile() }));
     await vi.waitFor(() => expect(q("#quickOutput").textContent).toBe("译:First image text"));
-    expect(input.value).toBe("First image text");
+    expect(input.value).toBe("");
     input.dispatchEvent(pasteEvent({ file: imageFile() }));
     await vi.waitFor(() => expect(q("#quickOutput").textContent).toBe("译:Second image text"));
-    expect(input.value).toBe("Second image text");
+    expect(input.value).toBe("");
   });
 
   it("copies the translation and clears the input, image and result", async () => {
@@ -316,7 +317,7 @@ describe("popup quick input translation", () => {
     expect(prepareImage).not.toHaveBeenCalled();
   });
 
-  it("restores a session draft with its image and clears the stored draft on Clear", async () => {
+  it("restores a session draft with its image without refilling saved OCR text", async () => {
     const store: Record<string, unknown> = {
       [DRAFT_KEY]: { text: "Saved text", output: "已保存译文", meta: "Microsoft 翻译 → 中文", image: IMAGE, ocrDone: false }
     };
@@ -329,12 +330,34 @@ describe("popup quick input translation", () => {
     });
     mount();
     const input = q<HTMLTextAreaElement>("#quickInput");
-    await vi.waitFor(() => expect(input.value).toBe("Saved text"));
+    await vi.waitFor(() => expect(q("#quickImage").hidden).toBe(false));
+    expect(input.value).toBe("");
+    expect(input.readOnly).toBe(true);
     expect(q("#quickOutput").textContent).toBe("已保存译文");
-    expect(q("#quickImage").hidden).toBe(false);
     expect(q("#quickStatus").textContent).toBe("已恢复图片，点击“翻译”继续识别。");
     q<HTMLButtonElement>("#quickClear").click();
     await vi.waitFor(() => expect(store[DRAFT_KEY]).toBeUndefined());
+  });
+
+  it("reuses stored OCR text for a restored image without showing it in the input", async () => {
+    const store: Record<string, unknown> = {
+      [DRAFT_KEY]: { text: "", output: "已保存译文", meta: "Microsoft 翻译 → 中文", image: IMAGE, ocrDone: true, ocrText: "Saved OCR" }
+    };
+    vi.stubGlobal("chrome", {
+      storage: { session: {
+        get: async (key: string) => ({ [key]: store[key] }),
+        set: async (items: Record<string, unknown>) => { Object.assign(store, items); },
+        remove: async (key: string) => { delete store[key]; }
+      } }
+    });
+    const { calls } = mount();
+    const input = q<HTMLTextAreaElement>("#quickInput");
+    await vi.waitFor(() => expect(q("#quickImage").hidden).toBe(false));
+    expect(input.value).toBe("");
+    q<HTMLButtonElement>("#quickTranslateButton").click();
+    await vi.waitFor(() => expect(q("#quickOutput").textContent).toBe("译:Saved OCR"));
+    expect(input.value).toBe("");
+    expect(calls.filter((call) => call.type === "RECOGNIZE_IMAGE_TEXT")).toHaveLength(0);
   });
 
   it("shows provider failures without leaving the translate button busy", async () => {

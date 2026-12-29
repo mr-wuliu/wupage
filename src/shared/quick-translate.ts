@@ -38,14 +38,16 @@ export interface QuickTranslateController {
 }
 
 interface QuickImage extends PreparedImage {
-  /** OCR text has been inserted into the input at least once. */
+  /** OCR text is kept with the image and never written into the input box. */
   recognized: boolean;
+  ocrText: string;
 }
 
 interface QuickDraft {
   text?: string;
   image?: PreparedImage;
   ocrDone?: boolean;
+  ocrText?: string;
   output?: string;
   meta?: string;
 }
@@ -109,8 +111,6 @@ export function setupQuickTranslate(options: QuickTranslateOptions): QuickTransl
   const targetLabel = root.querySelector<HTMLElement>('[data-quick="target"]');
 
   let image: QuickImage | undefined;
-  /** Text inserted by the latest OCR run, so pasting another image can replace it. */
-  let lastOcrText = "";
   let output = "";
   let meta = "";
   let busy = false;
@@ -150,6 +150,8 @@ export function setupQuickTranslate(options: QuickTranslateOptions): QuickTransl
     input.readOnly = Boolean(image);
     input.setAttribute("aria-readonly", String(Boolean(image)));
     if (image) {
+      // Image mode keeps the input empty so OCR text is never shown as if the user typed it.
+      input.value = "";
       if (!preview) {
         preview = document.createElement("img");
         preview.dataset.quick = "preview";
@@ -194,6 +196,7 @@ export function setupQuickTranslate(options: QuickTranslateOptions): QuickTransl
       if (image && image.dataUrl.length <= MAX_PERSISTED_IMAGE_LENGTH) {
         draft.image = { dataUrl: image.dataUrl, width: image.width, height: image.height };
         draft.ocrDone = image.recognized;
+        draft.ocrText = image.ocrText;
       }
       await area.set({ [DRAFT_KEY]: draft });
     } catch {
@@ -207,19 +210,24 @@ export function setupQuickTranslate(options: QuickTranslateOptions): QuickTransl
     try {
       const stored = (await area.get(DRAFT_KEY))?.[DRAFT_KEY] as QuickDraft | undefined;
       if (!stored || typeof stored !== "object" || disposed || input.value || image || output) return;
-      if (typeof stored.text === "string") input.value = stored.text.slice(0, MAX_TEXT_LENGTH);
+      const saved = stored.image;
+      const savedImage = saved && typeof saved.dataUrl === "string" && /^data:image\/png;base64,/.test(saved.dataUrl)
+        && saved.dataUrl.length <= MAX_PERSISTED_IMAGE_LENGTH ? saved : undefined;
+      if (!savedImage && typeof stored.text === "string") input.value = stored.text.slice(0, MAX_TEXT_LENGTH);
       if (typeof stored.output === "string") {
         output = stored.output;
         meta = typeof stored.meta === "string" ? stored.meta : "";
       }
-      const saved = stored.image;
-      if (saved && typeof saved.dataUrl === "string" && /^data:image\/png;base64,/.test(saved.dataUrl)
-        && saved.dataUrl.length <= MAX_PERSISTED_IMAGE_LENGTH) {
+      if (savedImage) {
+        const savedOcrText = typeof stored.ocrText === "string"
+          ? stored.ocrText
+          : stored.ocrDone === true && typeof stored.text === "string" ? stored.text : "";
         image = {
-          dataUrl: saved.dataUrl,
-          width: Number(saved.width) || 0,
-          height: Number(saved.height) || 0,
-          recognized: stored.ocrDone === true
+          dataUrl: savedImage.dataUrl,
+          width: Number(savedImage.width) || 0,
+          height: Number(savedImage.height) || 0,
+          recognized: stored.ocrDone === true,
+          ocrText: savedOcrText.slice(0, MAX_TEXT_LENGTH)
         };
       }
       renderImage();
@@ -298,7 +306,7 @@ export function setupQuickTranslate(options: QuickTranslateOptions): QuickTransl
     stopPolling();
     hideInstall();
     setStatus("");
-    if (image && (!image.recognized || !input.value.trim())) requestRun();
+    if (image && (!image.recognized || !image.ocrText.trim())) requestRun();
   }
 
   async function ensureOcr(token: number): Promise<boolean> {
@@ -324,8 +332,8 @@ export function setupQuickTranslate(options: QuickTranslateOptions): QuickTransl
     meta = "";
     renderResult();
     let truncated = false;
-    // Re-run recognition when the user cleared the recognized text but kept the image.
-    if (attached && (!attached.recognized || !input.value.trim())) {
+    // Recognize only once per image and keep the result with the attachment, not in the input.
+    if (attached && (!attached.recognized || !attached.ocrText.trim())) {
       if (!await ensureOcr(token) || token !== runToken) return;
       setStatus(t("quickTranslateStatusRecognizing"));
       let recognized: RecognizeImageTextResponse;
@@ -354,15 +362,12 @@ export function setupQuickTranslate(options: QuickTranslateOptions): QuickTransl
         return;
       }
       attached.recognized = true;
-      const existing = input.value.trim();
-      const base = existing ? existing.length + 2 : 0;
-      const inserted = recognizedText.slice(0, Math.max(0, MAX_TEXT_LENGTH - base));
+      const inserted = recognizedText.slice(0, MAX_TEXT_LENGTH);
       truncated = inserted.length < recognizedText.length;
-      lastOcrText = inserted;
-      input.value = existing && inserted ? `${existing}\n\n${inserted}` : existing || inserted;
+      attached.ocrText = inserted;
     }
     if (token !== runToken) return;
-    const text = input.value.trim();
+    const text = (attached ? attached.ocrText : input.value).trim();
     if (!text) {
       setStatus(t("quickTranslateStatusEmpty"), "error");
       return;
@@ -421,17 +426,6 @@ export function setupQuickTranslate(options: QuickTranslateOptions): QuickTransl
     scheduleDraftSave();
   }
 
-  function removeLastOcrText(): void {
-    if (!lastOcrText) return;
-    const index = input.value.lastIndexOf(lastOcrText);
-    if (index >= 0) {
-      const before = input.value.slice(0, index).replace(/\s+$/u, "");
-      const after = input.value.slice(index + lastOcrText.length).replace(/^\s+/u, "");
-      input.value = [before, after].filter(Boolean).join("\n\n");
-    }
-    lastOcrText = "";
-  }
-
   async function acceptImage(file: File): Promise<void> {
     // Text and images are mutually exclusive: clear the text before attaching an image.
     if (!image && input.value.trim()) {
@@ -450,9 +444,9 @@ export function setupQuickTranslate(options: QuickTranslateOptions): QuickTransl
     if (token !== imageToken || disposed) return;
     // Supersede any in-flight run so its result cannot land between the text replacement and the new run.
     runToken++;
-    // Pasting a replacement image should translate the new image, not the old image text plus the new one.
-    removeLastOcrText();
-    image = { ...prepared, recognized: false };
+    // Pasting a replacement image starts with an empty input and fresh OCR state.
+    input.value = "";
+    image = { ...prepared, recognized: false, ocrText: "" };
     renderImage();
     setStatus("");
     scheduleDraftSave();
@@ -463,7 +457,6 @@ export function setupQuickTranslate(options: QuickTranslateOptions): QuickTransl
     imageToken++;
     runToken++;
     image = undefined;
-    lastOcrText = "";
     renderImage();
     stopPolling();
     hideInstall();
@@ -478,7 +471,6 @@ export function setupQuickTranslate(options: QuickTranslateOptions): QuickTransl
     hideInstall();
     input.value = "";
     image = undefined;
-    lastOcrText = "";
     output = "";
     meta = "";
     renderImage();
