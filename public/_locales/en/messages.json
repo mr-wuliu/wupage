@@ -6171,7 +6171,7 @@
     "message": "Quick translate"
   },
   "quickTranslatePlaceholder": {
-    "message": "Quick translate: type or paste text, Ctrl+V for an image"
+    "message": "Enter text or paste an image."
   },
   "quickTranslateAction": {
     "message": "Translate"

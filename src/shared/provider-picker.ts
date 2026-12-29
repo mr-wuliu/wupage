@@ -80,7 +80,7 @@ function enhanceProviderPicker(select: HTMLSelectElement, providers: ProviderCon
       name.className = "wupage-provider-name";
       name.textContent = option.textContent;
       button.append(name);
-      if (displayMode) button.append(htmlFragment('<span class="wupage-display-check" aria-hidden="true"></span>', button.ownerDocument));
+      if (displayMode) button.append(htmlFragment(`<span class="wupage-display-check" aria-hidden="true">${uiIconMarkup("tick")}</span>`, button.ownerDocument));
       button.addEventListener("click", (event) => {
         event.preventDefault(); event.stopPropagation();
         const changed = select.value !== option.value;

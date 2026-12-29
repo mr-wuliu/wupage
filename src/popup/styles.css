@@ -153,31 +153,40 @@ label {
   border-radius: 0;
 }
 
+.wupage-display-picker .wupage-provider-choice {
+  border-radius: 5px !important;
+  color: var(--wp-foreground, #172026) !important;
+}
+
 .wupage-display-picker .wupage-provider-choice[aria-selected="true"] {
-  color: var(--wp-accent, #116466) !important;
+  color: var(--wp-foreground, #172026) !important;
+  background: transparent !important;
+  font-weight: 600 !important;
+}
+
+.wupage-display-picker .wupage-provider-choice:hover,
+.wupage-display-picker .wupage-provider-choice:focus-visible {
+  background: var(--wp-soft, #eef2f1) !important;
 }
 
 .wupage-display-check {
-  position: relative;
-  display: block;
-  flex: 0 0 auto;
-  width: 6px;
-  height: 6px;
+  display: grid;
+  flex: 0 0 14px;
+  place-items: center;
+  width: 14px;
+  height: 14px;
   margin-left: 4px;
-  border: 1px solid currentColor;
-  border-radius: 50%;
+  color: var(--wp-muted, #647379);
   visibility: hidden;
 }
 
-.wupage-display-check::after {
-  content: "";
-  position: absolute;
-  inset: 1px;
-  border-radius: 50%;
-  background: currentColor;
+.wupage-display-check svg {
+  width: 14px;
+  height: 14px;
 }
 
 .wupage-provider-choice[aria-selected="true"] .wupage-display-check {
+  color: var(--wp-accent, #116466);
   visibility: visible;
 }
 
@@ -612,43 +621,8 @@ button[aria-busy="true"]:disabled {
 
 .quick-translate {
   display: grid;
-  gap: 3px;
+  gap: 4px;
   min-width: 0;
-  padding: 4px 6px 5px;
-  border: 1px solid var(--wp-accent, #116466);
-  border-radius: 8px;
-  background: var(--wp-selected, #e4eeeb);
-}
-
-.quick-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  min-height: 18px;
-  padding: 0 2px;
-  color: var(--wp-accent, #116466);
-  font-size: 12px;
-  font-weight: 600;
-}
-
-.quick-heading {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-}
-
-.quick-mark {
-  width: 3px;
-  height: 12px;
-  border-radius: 1px;
-  background: var(--wp-accent, #116466);
-}
-
-.quick-shortcut {
-  color: var(--wp-muted, #647379);
-  font-size: 11px;
-  font-weight: 400;
 }
 
 .quick-box {

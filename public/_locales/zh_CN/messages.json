@@ -6171,7 +6171,7 @@
     "message": "快捷翻译"
   },
   "quickTranslatePlaceholder": {
-    "message": "快捷翻译：输入或粘贴文字，Ctrl+V 粘贴图片"
+    "message": "输入文字，或者粘贴图片。"
   },
   "quickTranslateAction": {
     "message": "翻译"
