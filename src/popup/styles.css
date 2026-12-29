@@ -682,6 +682,7 @@ button[aria-busy="true"]:disabled {
   display: grid;
   gap: 4px;
   min-width: 0;
+  margin-bottom: 16px;
 }
 
 .quick-box {
