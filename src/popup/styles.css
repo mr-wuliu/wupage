@@ -44,6 +44,7 @@ html::-webkit-scrollbar-button {
   display: grid;
   gap: 6px;
   min-width: 0;
+  margin-bottom: 16px;
 }
 
 header {
@@ -602,10 +603,6 @@ button[aria-busy="true"]:disabled {
 
 #status:empty {
   display: none;
-}
-
-.page-access-notice {
-  margin-top: 32px;
 }
 
 .page-access-notice > summary {
