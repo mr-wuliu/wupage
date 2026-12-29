@@ -118,15 +118,14 @@
       </div>
       <span id="paragraphModeHint" class="field-description" hidden data-i18n="onAnyPageHoldCtrlAndClickA">所有网页生效；按住 Ctrl 点击段落翻译，再次点击恢复原文。</span>
       <p id="status" role="status"></p>
-      <div id="fileAccessHelp" hidden>
-        <details class="file-access-details">
-          <summary data-i18n="fileAccessHelpTitle">本地 PDF 打开帮助</summary>
-          <div class="file-access-help-content">
-            <p class="file-access-instructions" data-i18n="enableAllowAccessToFileUrlsInThe">在扩展详情中开启「允许访问文件网址」或「允许访问文件 URL」，然后回到 PDF 重新打开 WuPage。</p>
-            <button id="openFileAccessSettings" type="button" class="secondary" data-i18n="openExtensionSettings">打开扩展设置</button>
-          </div>
-        </details>
-      </div>
+      <details id="pageAccessNotice" class="page-access-notice" hidden>
+        <summary data-i18n="couldNotReadPageAddress">无法读取当前页面地址</summary>
+        <div class="page-access-content">
+          <p id="pageAccessWarning" class="page-access-warning" data-i18n="couldNotReadTheCurrentPageAddressFor">无法读取当前页面地址。若为本地 PDF，请开启扩展的文件访问权限，或点击“打开 PDF”选择文件。</p>
+          <p id="fileAccessHelp" class="file-access-instructions" data-i18n="enableAllowAccessToFileUrlsInThe">在扩展详情中开启「允许访问文件网址」或「允许访问文件 URL」，然后回到 PDF 重新打开 WuPage。</p>
+          <button id="openFileAccessSettings" type="button" class="secondary" data-i18n="openExtensionSettings">打开扩展设置</button>
+        </div>
+      </details>
       <div class="footer-links" data-popup-menu-footer>
         <button id="openGithub" data-popup-menu-item="openGithub" type="button" class="footer-link">
           <svg viewBox="0 0 24 24" aria-hidden="true">

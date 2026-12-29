@@ -28,6 +28,13 @@ export function setupSettingsNavigation(root: HTMLElement): {
     activate(panel);
   }
 
+  function scrollToHashTarget(): void {
+    let id = location.hash.slice(1);
+    try { id = decodeURIComponent(id); } catch { /* Ignore malformed hashes. */ }
+    const target = id ? document.getElementById(id) : null;
+    if (target && !target.classList.contains("settings-panel")) target.scrollIntoView?.({ block: "center" });
+  }
+
   for (const link of links) {
     link.addEventListener("click", event => {
       if (event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
@@ -39,10 +46,13 @@ export function setupSettingsNavigation(root: HTMLElement): {
   }
   window.addEventListener("hashchange", () => {
     activate(panelForHash());
+    scrollToHashTarget();
   }, { signal: controller.signal });
   window.addEventListener("pagehide", event => {
     if (!event.persisted) controller.abort();
   }, { signal: controller.signal });
   activate(panelForHash());
+  scrollToHashTarget();
+  window.requestAnimationFrame?.(scrollToHashTarget);
   return { reveal };
 }

@@ -309,8 +309,14 @@
   "onAnyPageHoldCtrlAndClickA": {
     "message": "On any page, hold Ctrl and click a paragraph to translate it. Click again to restore the original."
   },
-  "fileAccessHelpTitle": {
-    "message": "Local PDF help"
+  "couldNotReadPageAddress": {
+    "message": "Page address unavailable"
+  },
+  "localPdfFileAccess": {
+    "message": "Local PDF file access"
+  },
+  "openBrowserExtensionDetails": {
+    "message": "Open browser extension details"
   },
   "enableAllowAccessToFileUrlsInThe": {
     "message": "Enable “Allow access to file URLs” in the extension details, then reopen WuPage from the PDF."

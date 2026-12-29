@@ -604,33 +604,43 @@ button[aria-busy="true"]:disabled {
   display: none;
 }
 
-.file-access-details {
-  border-top: 1px solid var(--wp-border, #d7dedb);
+.page-access-notice {
+  margin-top: 16px;
 }
 
-.file-access-details > summary {
+.page-access-notice > summary {
   min-height: 30px;
-  padding: 5px 2px;
+  padding: 4px 2px;
   color: var(--wp-muted, #526068);
   font-size: 12px;
   cursor: pointer;
 }
 
-.file-access-details > summary:hover {
+.page-access-notice > summary:hover {
   color: var(--wp-foreground, #172026);
 }
 
-.file-access-details > summary:focus-visible {
+.page-access-notice > summary:focus-visible {
   outline: 2px solid var(--wp-accent, #116466);
   outline-offset: -2px;
 }
 
-.file-access-help-content {
-  padding: 0 2px 6px;
+.page-access-content {
+  display: grid;
+  justify-items: start;
+  gap: 10px;
+  padding: 10px 2px 4px;
+}
+
+.page-access-warning {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.6;
+  color: var(--wp-muted, #526068);
 }
 
 .file-access-instructions {
-  margin: 0 0 8px;
+  margin: 0;
   font-size: 12px;
   line-height: 1.6;
   color: var(--wp-muted, #526068);

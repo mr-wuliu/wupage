@@ -8,7 +8,7 @@ import "./styles.css";
 import "../shared/appearance.css";
 import { setupAppearance } from "../shared/appearance-runtime";
 import { setImageTranslationToggle, setupOcrControl } from "../shared/ocr-control";
-import { getExtensionDetailsUrl, getPdfTabSource, isLikelyPdfUrl, openPdfWorkspaceInNewTab } from "../pdf/launch";
+import { getPdfTabSource, isLikelyPdfUrl, openPdfWorkspaceInNewTab } from "../pdf/launch";
 import { localProviderNotice, renderLocalModelNotice } from "../shared/local-notice";
 import { enhanceDisplayModeSelect, enhanceProviderSelect } from "../shared/provider-picker";
 import { addAutoTranslationWebsite, currentWebsitePattern, excludeAutoTranslationWebsite, hasAutoTranslationWebsite, normalizeAutoTranslation, setAutoTranslationEnabled } from "../shared/auto-translation";
@@ -38,7 +38,7 @@ const status = query<HTMLParagraphElement>("#status");
 const pageToggleButton = query<HTMLButtonElement>("#pageToggle");
 const openPdfWorkspaceButton = query<HTMLButtonElement>("#openPdfWorkspace");
 const videoTranslationButton = query<HTMLButtonElement>("#videoTranslation");
-const fileAccessHelp = query<HTMLDivElement>("#fileAccessHelp");
+const pageAccessNotice = query<HTMLDetailsElement>("#pageAccessNotice");
 const openFileAccessSettingsButton = query<HTMLButtonElement>("#openFileAccessSettings");
 const paragraphModeButton = query<HTMLButtonElement>("#paragraphMode");
 const paragraphModeHint = query<HTMLSpanElement>("#paragraphModeHint");
@@ -99,7 +99,7 @@ async function init(): Promise<void> {
   chrome.storage?.onChanged?.addListener(settingsChanged);
   window.addEventListener("pagehide", () => chrome.storage?.onChanged?.removeListener?.(settingsChanged), { once: true });
   openFileAccessSettingsButton.addEventListener("click", () => {
-    void chrome.tabs.create({ url: getExtensionDetailsUrl(chrome.runtime.id, navigator.userAgent) })
+    void chrome.tabs.create({ url: chrome.runtime.getURL("options.html#localPdfAccess") })
       .then(() => window.close()).catch((error: unknown) => {
         setStatus(error instanceof Error ? error.message : String(error));
       });
@@ -169,11 +169,12 @@ async function init(): Promise<void> {
   const [activeTab] = await chrome.tabs.query({ active: true, currentWindow: true });
   activePageURL = activeTab?.url;
   updateAutoTranslationSiteButton();
-  fileAccessHelp.hidden = Boolean(activeTab?.url);
   const isWebPage = isSupportedPageUrl(activePageURL);
   const restrictedWebPage = isWebPage && isRestrictedContentUrl(activePageURL);
   activeTabIsPdf = !restrictedWebPage && isLikelyPdfUrl(activePageURL);
   pageTranslationAvailable = activeTabIsPdf || (isWebPage && !restrictedWebPage);
+  const pageAddressUnavailable = !pageTranslationAvailable && !restrictedWebPage && !activePageURL;
+  pageAccessNotice.hidden = !pageAddressUnavailable;
   if (pageTranslationAvailable && !activeTabIsPdf) {
     await loadParagraphMode();
     await loadTranslationState();
@@ -183,7 +184,7 @@ async function init(): Promise<void> {
     pageToggleButton.title = t("popupSwitchToWebPage");
     debugButton.title = t("switchToARegularWebPageToOpen");
     if (restrictedWebPage) setStatus(t("popupRestrictedWebPage"));
-    else setStatus(activePageURL ? t("switchToAWebPageOrPdfTo") : t("couldNotReadTheCurrentPageAddressFor"));
+    else if (!pageAddressUnavailable) setStatus(t("switchToAWebPageOrPdfTo"));
   }
   if (activeTabIsPdf) {
     paragraphModeAvailable = false;

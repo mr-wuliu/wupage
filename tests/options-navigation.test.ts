@@ -205,6 +205,21 @@ describe("settings category navigation", () => {
     await vi.waitFor(() => expect(query<HTMLElement>("#autoTranslationSettings").hidden).toBe(false));
   });
 
+  it("opens the local PDF access block from the popup and links to browser extension details", async () => {
+    history.replaceState(null, "", "/options.html#localPdfAccess");
+    const create = vi.fn(async () => undefined);
+    vi.stubGlobal("chrome", { runtime: { sendMessage, id: "test-extension" }, tabs: { create } });
+    await mount();
+    expect(query<HTMLElement>("#generalSettings").hidden).toBe(false);
+    expect(query(".settings-nav [aria-current='page']")?.getAttribute("aria-controls")).toBe("generalSettings");
+    expect(query<HTMLElement>("#localPdfAccess").closest("#generalSettings")).not.toBeNull();
+    expect(query("#localPdfAccess h3").textContent).toBe("本地 PDF 文件访问");
+    query<HTMLButtonElement>("#openBrowserFileAccess").click();
+    await vi.waitFor(() => expect(create).toHaveBeenCalledWith({
+      url: "chrome://extensions/?id=test-extension"
+    }));
+  });
+
   it("saves exclusion drafts and reveals an invalid selector from another category", async () => {
     await mount(); navigate("elementExclusionSettings");
     query<HTMLTextAreaElement>('[data-field="selectors"]').value = "div..invalid";

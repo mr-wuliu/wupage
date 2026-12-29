@@ -232,9 +232,11 @@ describe("popup language controls", () => {
 
     await import("../src/popup/index");
     await vi.waitFor(() => {
-      expect(query<HTMLElement>("#status").textContent)
-        .toBe(url ? "此页面不支持翻译，请切换到网页或 PDF。"
-          : "无法读取当前页面地址。若为本地 PDF，请开启扩展的文件访问权限，或点击“打开 PDF”选择文件。");
+      if (url) expect(query<HTMLElement>("#status").textContent).toBe("此页面不支持翻译，请切换到网页或 PDF。");
+      else {
+        expect(query<HTMLElement>("#status").textContent).toBe("");
+        expect(query<HTMLDetailsElement>("#pageAccessNotice").hidden).toBe(false);
+      }
     });
 
     expect(query<HTMLButtonElement>("#pageToggle").disabled).toBe(true);
@@ -244,11 +246,14 @@ describe("popup language controls", () => {
 
     expect(chrome.tabs.create).not.toHaveBeenCalled();
     const close = vi.spyOn(window, "close").mockImplementation(() => undefined);
-    expect(query<HTMLElement>("#fileAccessHelp").hidden).toBe(Boolean(url));
+    expect(query<HTMLDetailsElement>("#pageAccessNotice").hidden).toBe(Boolean(url));
     if (!url) {
+      expect(query<HTMLDetailsElement>("#pageAccessNotice").open).toBe(false);
+      expect(query<HTMLElement>("#pageAccessWarning").textContent)
+        .toBe("无法读取当前页面地址。若为本地 PDF，请开启扩展的文件访问权限，或点击“打开 PDF”选择文件。");
       query<HTMLButtonElement>("#openFileAccessSettings").click();
       await vi.waitFor(() => expect(chrome.tabs.create).toHaveBeenCalledWith({
-        url: "chrome://extensions/?id=test-extension"
+        url: "chrome-extension://test-extension/options.html#localPdfAccess"
       }));
       vi.mocked(chrome.tabs.create).mockClear();
       await vi.waitFor(() => expect(close).toHaveBeenCalledOnce());

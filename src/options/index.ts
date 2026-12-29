@@ -37,6 +37,7 @@ import { setupSettingsBackupControls } from "./settings-backup";
 import { setupSettingsResetControls } from "./reset-settings";
 import { ACTION_STATUS_DURATION, setupSettingsActionFeedback } from "./action-feedback";
 import { defaultProviderPerformance, restoreProviderParameters } from "./provider-defaults";
+import { getExtensionDetailsUrl } from "../pdf/launch";
 
 await initializeInterfaceLanguage();
 localizeDocument(document);
@@ -73,6 +74,11 @@ const imageTranslationContextMenuEnabled = query<HTMLInputElement>("#imageTransl
 const imageTranslationFloatingEnabled = query<HTMLInputElement>("#imageTranslationFloatingEnabled");
 const quickTranslatePopupEnabled = query<HTMLInputElement>("#quickTranslatePopupEnabled");
 const quickTranslateFloatingEnabled = query<HTMLInputElement>("#quickTranslateFloatingEnabled");
+const openBrowserFileAccess = query<HTMLButtonElement>("#openBrowserFileAccess");
+openBrowserFileAccess.addEventListener("click", () => {
+  void chrome.tabs.create({ url: getExtensionDetailsUrl(chrome.runtime.id, navigator.userAgent) })
+    .catch((error: unknown) => setStatus(error instanceof Error ? error.message : String(error)));
+});
 imageTranslationEnabled.addEventListener("change", () => setImageTranslationToggle(imageTranslationEnabled, imageTranslationEnabled.checked));
 const translateCodeComments = query<HTMLInputElement>("#translateCodeComments");
 const translationDisplayMode = query<HTMLSelectElement>("#translationDisplayMode");

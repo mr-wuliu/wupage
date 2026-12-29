@@ -361,6 +361,25 @@ label {
   line-height: 1.4;
 }
 
+.local-pdf-access {
+  display: grid;
+  justify-items: start;
+  gap: 10px;
+  margin-top: 20px;
+  padding-top: 18px;
+  border-top: 1px solid var(--wp-border, #d7dedb);
+}
+
+.local-pdf-access h3 {
+  margin: 0;
+  font-size: 14px;
+}
+
+.local-pdf-access p {
+  margin: 0;
+  line-height: 1.6;
+}
+
 .display-mode-field {
   max-width: 430px;
 }

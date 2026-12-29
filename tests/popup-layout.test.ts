@@ -23,9 +23,11 @@ describe("popup layout structure", () => {
     expect(quick.compareDocumentPosition(menu) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(menu.compareDocumentPosition(footer) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
 
-    const fileHelp = document.querySelector<HTMLDetailsElement>("#fileAccessHelp > details")!;
-    expect(fileHelp.open).toBe(false);
-    expect(fileHelp.querySelector("summary")?.textContent).toBe("本地 PDF 打开帮助");
-    expect(fileHelp.querySelector("#openFileAccessSettings")).not.toBeNull();
+    const pageAccessNotice = document.querySelector<HTMLDetailsElement>("#pageAccessNotice")!;
+    expect(pageAccessNotice.open).toBe(false);
+    expect(pageAccessNotice.querySelector("summary")?.textContent).toBe("无法读取当前页面地址");
+    expect(pageAccessNotice.querySelector("#pageAccessWarning")).not.toBeNull();
+    expect(pageAccessNotice.querySelector("#fileAccessHelp")).not.toBeNull();
+    expect(pageAccessNotice.querySelector("#openFileAccessSettings")).not.toBeNull();
   });
 });
