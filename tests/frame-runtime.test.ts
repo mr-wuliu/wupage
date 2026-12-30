@@ -45,6 +45,18 @@ describe("document session control ordering", () => {
   afterEach(() => { vi.clearAllTimers(); vi.useRealTimers(); vi.restoreAllMocks(); vi.resetAllMocks(); vi.unstubAllGlobals(); });
   const controls = () => f.configure.mock.calls.at(-1)![0] as PageTranslationCoordinator;
 
+  it("requests and applies the widened scan for an explicit retranslation", async () => {
+    const runtime = installFrameRuntime("document", { top: true });
+    await controls().start(DEFAULT_SETTINGS, false, true);
+    expect(f.send).toHaveBeenCalledWith({ type: "FRAME_SESSION_ACTION", action: "start", reuseResults: false, fullShadowScan: true });
+    const current = snapshot(3, true);
+    await runtime.apply(current, true, false, true);
+    expect(f.start).toHaveBeenCalledWith(current.settings, false, true);
+    const next = snapshot(4, true);
+    await runtime.apply(next);
+    expect(f.start).toHaveBeenLastCalledWith(next.settings, true, false);
+  });
+
   it("applies scheduling changes to an active frame without restarting its generation", async () => {
     const runtime = installFrameRuntime("embedded", { top: false });
     const initial = snapshot(2, true);

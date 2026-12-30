@@ -2,15 +2,25 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { DEFAULT_SETTINGS } from "../src/shared/defaults";
 import { getSettings } from "../src/shared/settings";
 import { translateWithSettings } from "../src/background/translation";
-import { cancelVideo, clearVideoTab, initVideoSettings, openVideoInTab, registerVideoFrame, translateVideo } from "../src/background/video";
+import { cancelVideo, clearVideoTab, initVideoSettings, openVideoInTab, translateVideo } from "../src/background/video";
 import { SETTINGS_KEY } from "../src/shared/defaults";
-import { normalizeVideoTranslation } from "../src/shared/video";
+import { normalizeVideoTranslation, videoPriority } from "../src/shared/video";
 vi.mock("../src/shared/settings", () => ({ getSettings: vi.fn() }));
 vi.mock("../src/background/translation", () => ({ translateWithSettings: vi.fn() }));
 const sender = { tab: { id: 4 }, frameId: 0 } as chrome.runtime.MessageSender;
 const request = { type: "TRANSLATE_VIDEO_SUBTITLES", sessionId: "session", requestId: "one", texts: ["Hello"], targetLang: "zh-CN" } as const;
-beforeEach(() => { vi.mocked(getSettings).mockResolvedValue(DEFAULT_SETTINGS); vi.stubGlobal("chrome", { tabs: { sendMessage: vi.fn(async () => ({ ok: true, data: { opened: true } })) } }); });
-afterEach(() => { clearVideoTab(4); vi.clearAllMocks(); vi.unstubAllGlobals(); });
+function mockFrames(priorities: Record<number, number | Promise<number>>) {
+  const sendMessage = vi.fn(async (_tab: number, request: { type: string }, { frameId }: { frameId: number }) => ({
+    ok: true, data: request.type === "GET_VIDEO_PRIORITY" ? await priorities[frameId] : { opened: true }
+  }));
+  vi.stubGlobal("chrome", {
+    webNavigation: { getAllFrames: vi.fn(async () => Object.keys(priorities).map(id => ({ frameId: Number(id) }))) },
+    tabs: { sendMessage }
+  });
+  return sendMessage;
+}
+beforeEach(() => { vi.mocked(getSettings).mockResolvedValue(DEFAULT_SETTINGS); mockFrames({ 0: 0 }); });
+afterEach(() => { clearVideoTab(4); vi.useRealTimers(); vi.clearAllMocks(); vi.unstubAllGlobals(); });
 describe("video frame routing and cancellation", () => {
   it("rejects opening and translation while the video feature is disabled", async () => {
     vi.mocked(getSettings).mockResolvedValue({ ...DEFAULT_SETTINGS, videoTranslation: normalizeVideoTranslation({ enabled: false }) });
@@ -33,10 +43,27 @@ describe("video frame routing and cancellation", () => {
     await result;
   });
   it("opens the playing embedded video instead of an unrelated top-frame player", async () => {
-    registerVideoFrame({ type: "VIDEO_FRAME_STATUS", videos: 1, area: 1000, playing: false }, sender);
-    registerVideoFrame({ type: "VIDEO_FRAME_STATUS", videos: 1, area: 700, playing: true }, { ...sender, frameId: 3 });
+    mockFrames({ 0: videoPriority(1000, false), 3: videoPriority(700, true) });
     await expect(openVideoInTab(4)).resolves.toEqual({ opened: true });
+    expect(chrome.webNavigation.getAllFrames).toHaveBeenCalledWith({ tabId: 4 });
     expect(chrome.tabs.sendMessage).toHaveBeenCalledWith(4, { type: "OPEN_VIDEO_SUBTITLES" }, { frameId: 3 });
+  });
+  it("opens a standalone player without probing for priority", async () => {
+    await openVideoInTab(4);
+    expect(chrome.tabs.sendMessage).toHaveBeenCalledExactlyOnceWith(4, { type: "OPEN_VIDEO_SUBTITLES" }, { frameId: 0 });
+  });
+  it("skips suspended frames and falls back to the main page if an embedded player disappears", async () => {
+    vi.useFakeTimers();
+    const send = mockFrames({ 0: 0, 1: 1000, 2: new Promise<number>(() => {}) });
+    const route = send.getMockImplementation()!;
+    send.mockImplementation(async (tab, request, target) => {
+      if (request.type === "OPEN_VIDEO_SUBTITLES" && target.frameId === 1) throw new Error("Frame removed");
+      return route(tab, request, target);
+    });
+    const result = openVideoInTab(4);
+    await vi.advanceTimersByTimeAsync(500);
+    await expect(result).resolves.toEqual({ opened: true });
+    expect(send.mock.calls.filter(([, request]) => request.type === "OPEN_VIDEO_SUBTITLES").map(([, , target]) => target.frameId)).toEqual([1, 0]);
   });
   it("cancellation is restricted to the originating tab, frame and session", async () => {
     let started!: () => void; const ready = new Promise<void>(resolve => { started = resolve; });
@@ -51,8 +78,7 @@ describe("video frame routing and cancellation", () => {
     cancelVideo({ type: "CANCEL_VIDEO_SUBTITLES", sessionId: "session" }, sender); await result;
   });
   it("prefers the main paused video over a much smaller autoplay frame", async () => {
-    registerVideoFrame({ type: "VIDEO_FRAME_STATUS", videos: 1, area: 360000, playing: false }, sender);
-    registerVideoFrame({ type: "VIDEO_FRAME_STATUS", videos: 1, area: 40000, playing: true }, { ...sender, frameId: 3 });
+    mockFrames({ 0: videoPriority(360000, false), 3: videoPriority(40000, true) });
     await openVideoInTab(4);
     expect(chrome.tabs.sendMessage).toHaveBeenCalledWith(4, { type: "OPEN_VIDEO_SUBTITLES" }, { frameId: 0 });
   });

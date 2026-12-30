@@ -40,6 +40,29 @@ describe("automatic page translation", () => {
   }
   async function settle(): Promise<void> { await vi.advanceTimersByTimeAsync(400); }
 
+  it("skips background sample requests during page churn until a child frame exists", async () => {
+    const sendMessage = vi.fn(async () => ({ ok: true, data: [] }));
+    Object.assign(chrome, { runtime: { id: "test", sendMessage, onMessage: { addListener: vi.fn() } } });
+    settings.autoTranslation = { enabled: true, nonTargetLanguage: true, presetSites: [], customSites: [] };
+    detect.mockResolvedValue({ languages: [{ language: "zh-CN", percentage: 99 }] });
+    dispose = initAutoTranslation({ loadSettings: async () => settings, active: () => false,
+      subscribe: () => () => {}, detectLanguage: detect });
+    await settle();
+    for (let i = 0; i < 10; i++) {
+      document.querySelector("main")!.className = "tick-" + i;
+      await settle();
+    }
+    expect(detect).toHaveBeenCalledOnce();
+    expect(sendMessage).not.toHaveBeenCalled();
+    document.body.append(document.createElement("iframe"));
+    await settle();
+    expect(sendMessage).toHaveBeenCalledExactlyOnceWith({ type: "FRAME_SESSION_SAMPLES" });
+    storage({ "wupage.settings": { newValue: { ...settings, frameTranslation: { enabled: false, excludeMatches: [] } } } }, "local");
+    document.querySelector("main")!.className = "disabled";
+    await settle();
+    expect(sendMessage).toHaveBeenCalledOnce();
+  });
+
   it("does nothing when disabled or no rule matches", async () => {
     mount({ enabled: false, presetSites: ["github.com"] }); await settle();
     expect(start).not.toHaveBeenCalled(); expect(detect).not.toHaveBeenCalled();

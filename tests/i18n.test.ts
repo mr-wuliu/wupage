@@ -10,24 +10,35 @@ import { catalogApi } from "./helpers/browser-i18n";
 describe("extension interface language", () => {
   afterEach(() => vi.unstubAllGlobals());
 
-  it("reuses native labels and identical substitutions across repeated progress updates", () => {
+  it("reuses native templates even when the progress changes on every update", () => {
     const getMessage = vi.fn(catalogApi(english).getMessage);
     vi.stubGlobal("chrome", { i18n: { getMessage } });
-    for (let pass = 0; pass < 100; pass++) {
+    for (let pass = 0; pass < 1000; pass++) {
       expect(t("showOriginal")).toBe(english.showOriginal.message);
-      expect(t("retryInS", 7)).toBe("Retry in 7 s");
+      expect(t("retryInS", pass)).toBe(`Retry in ${pass} s`);
     }
-    expect(t("retryInS", 6)).toBe("Retry in 6 s");
-    expect(getMessage).toHaveBeenCalledTimes(3);
+    expect(getMessage).toHaveBeenCalledTimes(2);
   });
 
-  it("keeps stale labels readable after reload without retrying invalid APIs or reusing different substitutions", () => {
+  it("preserves reordered and repeated arguments and substitutes untrusted text just once", () => {
+    const getMessage = vi.fn((_key: string, [a, b]: string[]) => `${b} / ${a} / ${b}`);
+    vi.stubGlobal("chrome", { i18n: { getMessage } });
+    const value = "$& $1 \uE0000\uE001";
+    expect(t("paragraphsTranslatedScrollToContinue", 1, value)).toBe(`${value} / 1 / ${value}`);
+    expect(t("paragraphsTranslatedScrollToContinue", 2, "new")).toBe("new / 2 / new");
+    expect(getMessage).toHaveBeenCalledOnce();
+    expect(getMessage.mock.calls[0][1]).not.toContain(value);
+  });
+
+  it("formats cached templates after reload without retrying an invalid API for missing labels", () => {
     const getMessage = vi.fn(catalogApi(english).getMessage);
     vi.stubGlobal("chrome", { i18n: { getMessage } });
     expect(t("retryInS", 7)).toBe("Retry in 7 s");
     getMessage.mockImplementation(() => { throw new Error("Extension context invalidated."); });
     expect(t("retryInS", 7)).toBe("Retry in 7 s");
-    expect(t("retryInS", 8)).toBe("__MSG_retryInS__");
+    expect(t("showOriginal")).toBe("__MSG_showOriginal__");
+    expect(t("translatePage")).toBe("__MSG_translatePage__");
+    expect(t("retryInS", 8)).toBe("Retry in 8 s");
     expect(t("retryInS", 7)).toBe("Retry in 7 s");
     expect(getMessage).toHaveBeenCalledTimes(2);
   });
@@ -46,6 +57,7 @@ describe("extension interface language", () => {
       const placeholders = "placeholders" in en ? en.placeholders : {};
       expect("placeholders" in zh ? zh.placeholders : {}, key).toEqual(placeholders);
       for (const message of [en.message, zh.message]) {
+        expect(message, key).not.toMatch(/\uE000\d+\uE001/);
         const tokens = [...new Set(message.match(/\$[A-Z0-9_]+\$/g) ?? [])].sort();
         expect(tokens, key).toEqual(Object.keys(placeholders).map(name => "$" + name.toUpperCase() + "$").sort());
       }
@@ -83,6 +95,36 @@ describe("extension interface language", () => {
     expect(settings.providers.find(p => p.id === "microsoft-web-translate")?.label).toBe("Microsoft Translator");
     expect(settings.providers.find(p => p.id === "google-web-translate")?.label).toBe("我的翻译服务");
     expect(settings).toMatchObject({ sourceLang: "ja", targetLang: "fr" });
+  });
+
+  it.each([["en", english], ["zh-CN", chinese]] as const)("uses the packaged %s catalog on extension pages even in browser mode", async (locale, messages) => {
+    vi.resetModules();
+    const i18n = await import("../src/shared/i18n");
+    const getMessage = vi.fn(catalogApi(messages).getMessage);
+    const fetchCatalog = vi.fn(async () => new Response(JSON.stringify(messages)));
+    vi.stubGlobal("fetch", fetchCatalog);
+    vi.stubGlobal("chrome", { i18n: { getMessage }, runtime: { getURL: (path: string) => "chrome-extension://wupage/" + path } });
+    const doc = new DOMParser().parseFromString(readFileSync("options.html", "utf8"), "text/html");
+    await i18n.initializeInterfacePage(doc);
+    expect(doc.documentElement.lang).toBe(locale);
+    expect(doc.querySelector("[data-i18n=sourceLanguage]")?.textContent?.trim()).toBe(messages.sourceLanguage.message);
+    expect(i18n.getInterfaceLanguage()).toBe("browser");
+    expect(i18n.t("retryInS", 7)).toBe(locale === "en" ? "Retry in 7 s" : "等待 7 秒后重试");
+    expect(fetchCatalog).toHaveBeenCalledExactlyOnceWith(`chrome-extension://wupage/_locales/${locale.replace("-", "_")}/messages.json`);
+    expect(getMessage).toHaveBeenCalledOnce();
+  });
+
+  it("keeps native messages available if the packaged catalog fails to load", async () => {
+    vi.resetModules();
+    const i18n = await import("../src/shared/i18n");
+    vi.stubGlobal("chrome", { i18n: catalogApi(english), runtime: { getURL: (path: string) => path } });
+    vi.stubGlobal("fetch", vi.fn(async () => new Response("", { status: 404 })));
+    const warning = vi.spyOn(console, "warn").mockImplementation(() => {});
+    try {
+      await i18n.initializeInterfacePage(document);
+      expect(i18n.t("retryInS", 7)).toBe("Retry in 7 s");
+      expect(warning).toHaveBeenCalledOnce();
+    } finally { warning.mockRestore(); }
   });
 
   it("loads a saved interface override and follows the browser again after reset", async () => {

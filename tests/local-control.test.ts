@@ -4,9 +4,36 @@ import { setupLocalModelControl } from "../src/local/control";
 import { LOCAL_MODELS, modelBytes } from "../src/local/models";
 import type { RuntimeRequest } from "../src/shared/types";
 
-afterEach(() => { window.dispatchEvent(new Event("pagehide")); vi.unstubAllGlobals(); document.body.replaceChildren(); });
+afterEach(() => { window.dispatchEvent(new Event("pagehide")); vi.restoreAllMocks(); vi.useRealTimers(); vi.unstubAllGlobals(); document.body.replaceChildren(); });
 
 describe("local model resource and download controls", () => {
+  it("stops checking idle or hidden models and resumes a visible download", async () => {
+    vi.useFakeTimers();
+    const hidden = vi.spyOn(document, "hidden", "get").mockReturnValue(false);
+    const container = document.body.appendChild(document.createElement("div"));
+    let downloading: string | undefined;
+    const sendMessage = vi.fn(async () => ({ ok: true, data: { models: [], downloading } }));
+    vi.stubGlobal("chrome", { runtime: { sendMessage } });
+    const dispose = setupLocalModelControl(container, "ja", "zh-CN");
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(sendMessage).toHaveBeenCalledOnce();
+    hidden.mockReturnValue(true);
+    document.dispatchEvent(new Event("visibilitychange"));
+    downloading = "ja-en";
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(sendMessage).toHaveBeenCalledOnce();
+    hidden.mockReturnValue(false);
+    document.dispatchEvent(new Event("visibilitychange"));
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(sendMessage).toHaveBeenCalledTimes(3);
+    downloading = undefined;
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(sendMessage).toHaveBeenCalledTimes(4);
+    dispose();
+    document.dispatchEvent(new Event("visibilitychange"));
+    expect(sendMessage).toHaveBeenCalledTimes(4);
+  });
+
   it("discloses resources and required pivot models before the user explicitly starts downloading", async () => {
     const container = document.createElement("div"); document.body.append(container);
     const models = LOCAL_MODELS.map((model) => ({ id: model.id, state: "missing", downloaded: 0, total: modelBytes(model) }));

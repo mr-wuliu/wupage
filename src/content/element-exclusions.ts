@@ -62,7 +62,7 @@ export function forcedTextRoot(element: Element): Element | null {
 
 /** Observe both rendering changes and attributes used by region rules. */
 export function observedTranslationAttributes(document: Document): string[] {
-  const attributes = new Set(["id", "class", "style", "hidden", "aria-hidden", "placeholder", "alt", "open",
+  const attributes = new Set(["id", "class", "style", "hidden", "aria-hidden", "placeholder", "alt", "open", "is", "exportparts",
     "translate", "contenteditable", "role", "slot", "name", "href", "src", "srcset", "sizes", "tabindex", "onclick", "data-testid"]);
   const { exclude, include } = selectorsFor(document);
   for (const selector of [...exclude, ...include]) {

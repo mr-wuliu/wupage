@@ -14,6 +14,7 @@ describe("popup translation interactions", () => {
   let loadSettings: Mock<() => Promise<unknown>>;
   let paragraph: Mock<(enabled: boolean) => Promise<unknown>>;
   let stored: ExtensionSettings;
+  let pageMessage: (request: RuntimeRequest, sender: chrome.runtime.MessageSender) => void;
   let settingsChanged: (changes: Record<string, chrome.storage.StorageChange>, area: string) => void;
 
   beforeEach(async () => {
@@ -29,7 +30,10 @@ describe("popup translation interactions", () => {
     const listeners = new Set<typeof settingsChanged>();
     settingsChanged = (changes, area) => { for (const listener of listeners) listener(changes, area); };
     vi.stubGlobal("chrome", {
-      runtime: { sendMessage: async (request: RuntimeRequest): Promise<RuntimeResponse> => {
+      runtime: { onMessage: {
+        addListener: (listener: typeof pageMessage) => { pageMessage = listener; },
+        removeListener: vi.fn()
+      }, sendMessage: async (request: RuntimeRequest): Promise<RuntimeResponse> => {
         if (request.type === "GET_SETTINGS") return { ok: true, data: await loadSettings() };
         if (request.type === "GET_OCR_STATUS") return { ok: true, data: { state: "installed", downloaded: 100, total: 100 } };
         if (request.type === "SAVE_SETTINGS") { await save(request.settings); stored = structuredClone(request.settings); }
@@ -59,6 +63,20 @@ describe("popup translation interactions", () => {
     window.dispatchEvent(new Event("pagehide"));
     vi.unstubAllGlobals();
     document.documentElement.replaceChildren();
+  });
+
+  it("stays idle until the active top document reports a translation change", async () => {
+    const send = vi.mocked(chrome.tabs.sendMessage);
+    send.mockClear();
+    const changed = { type: "PAGE_TRANSLATION_STATE_CHANGED" } as const;
+    pageMessage(changed, { tab: { id: 3 }, frameId: 0 } as chrome.runtime.MessageSender);
+    pageMessage(changed, { tab: { id: 4 }, frameId: 2 } as chrome.runtime.MessageSender);
+    await new Promise(resolve => setTimeout(resolve, 600));
+    expect(send).not.toHaveBeenCalled();
+    send.mockImplementationOnce(async () => ({ ok: true, data: { translated: true } }));
+    pageMessage(changed, { tab: { id: 4 }, frameId: 0 } as chrome.runtime.MessageSender);
+    await vi.waitFor(() => expect(button().textContent).toBe("显示全文"));
+    expect(send).toHaveBeenCalledOnce();
   });
 
   it("can stop a pending translation and ignores its late response", async () => {

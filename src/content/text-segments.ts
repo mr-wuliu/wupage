@@ -10,6 +10,8 @@ export interface TextSegment {
 
 export interface ProgressiveScanOptions {
   signal?: AbortSignal;
+  /** Only an explicit retry widens the search to otherwise unmarked hosts. */
+  fullShadowScan?: boolean;
   onSegments?: (segments: TextSegment[]) => void;
   /** Synchronous checkpoint. Roots changed by the host still await reconciliation. */
   onYield?: (changed: ReadonlySet<Element>) => void;

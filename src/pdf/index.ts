@@ -1,4 +1,4 @@
-import { initializeInterfaceLanguage, localizeDocument, t } from "../shared/i18n";
+import { initializeInterfacePage, t } from "../shared/i18n";
 import { anySignal } from "../shared/abort";
 // The worker computes PDF fingerprints in its own realm. Both bundles need
 // PDF.js's compatibility helpers on browsers without Uint8Array.toHex().
@@ -49,8 +49,7 @@ import { paintMarks, setupPdfMarks, unmountMarks } from "./annotation-view";
 import "./styles.css";
 import "./annotations.css";
 
-await initializeInterfaceLanguage();
-localizeDocument(document);
+await initializeInterfacePage(document);
 renderUiIcons();
 document.documentElement.style.setProperty("--wp-select-arrow", uiIconUrl("arrow-down-03", "#edf5f1"));
 

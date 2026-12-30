@@ -1,7 +1,7 @@
 import { t } from "../shared/i18n";
 import { createDocumentKey } from "../shared/frame-session";
 import { validVideoFrameArea, type VideoFrameArea } from "../shared/video-frame";
-import { componentShadowRoot, renderedParent } from "./dom-roots";
+import { componentShadowRoot, knownShadowRoot, renderedParent } from "./dom-roots";
 import { createRenderVisibilitySnapshot } from "./visibility";
 
 const GEOMETRY_REQUEST = "wupage-video-frame-area";
@@ -84,15 +84,18 @@ export function installFrameVisibilityBridge(): { ready: Promise<void> } {
     }
   };
   const schedule = () => { if (!scheduled && children.size) { scheduled = true; requestAnimationFrame(flush); } };
-  const findHost = (source: MessageEventSource | null, root: Document | ShadowRoot = document): HTMLIFrameElement | undefined => {
+  const searchTree = (source: MessageEventSource, root: Document | ShadowRoot, probe: boolean): HTMLIFrameElement | undefined => {
     for (const element of root.querySelectorAll("iframe,frame")) {
       if ((element as HTMLIFrameElement).contentWindow === source) return element as HTMLIFrameElement;
     }
     for (const element of root.querySelectorAll("*")) {
-      const shadow = componentShadowRoot(element, "frame");
-      if (shadow) { roots.add(shadow); const found = findHost(source, shadow); if (found) return found; }
+      const shadow = probe ? componentShadowRoot(element, "frame") : knownShadowRoot(element);
+      if (shadow) { roots.add(shadow); const found = searchTree(source, shadow, probe); if (found) return found; }
     }
   };
+  // An iframe in an open component needs no browser probes, even when the
+  // component follows thousands of empty mounts in document order.
+  const findHost = (source: MessageEventSource) => searchTree(source, document, false) ?? searchTree(source, document, true);
   window.addEventListener("message", event => {
     if (event.data?.type === GEOMETRY_REQUEST && typeof event.data.key === "string" && event.data.key.length === 32
       && event.source && event.source !== window && event.source !== window.parent && validVideoFrameArea(event.data.area)) {

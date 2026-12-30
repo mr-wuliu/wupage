@@ -81,6 +81,22 @@ describe("iframe translation policy", () => {
 });
 
 describe("tab-wide document sessions", () => {
+  it("forwards full shadow discovery to participating documents for one explicit restart only", async () => {
+    const f = await fixture();
+    await f.register(0); await f.register(1);
+    const applications = () => f.deliveries.map(item => item.request).filter(request => request.type === "FRAME_APPLY");
+    f.deliveries.length = 0;
+    await f.manager.handle({ type: "FRAME_SESSION_ACTION", action: "start", reuseResults: false, fullShadowScan: true }, f.sender(0));
+    expect(applications()).toHaveLength(2);
+    expect(applications().every(request => request.fullShadowScan && !request.reuseResults)).toBe(true);
+    expect(await f.snapshot()).not.toHaveProperty("fullShadowScan");
+    f.deliveries.length = 0;
+    await f.action("stop");
+    await f.action("start");
+    expect(applications()).toHaveLength(4);
+    expect(applications().every(request => !request.fullShadowScan)).toBe(true);
+  });
+
   it("matches local iframe exclusions against the embedded file's own path", async () => {
     const f = await fixture();
     f.update({ ...f.settings(), frameTranslation: { enabled: true, excludeMatches: ["file:///books/private/*"] } });

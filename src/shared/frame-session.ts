@@ -54,11 +54,11 @@ export type FrameSessionRequest =
   | { type: "FRAME_REPORT"; documentKey: string; sessionId: string; state: DocumentTranslationState }
   | { type: "FRAME_LEAVE"; documentKey: string }
   | { type: "FRAME_SESSION_GET" }
-  | { type: "FRAME_SESSION_ACTION"; action: "start" | "stop"; settings?: ExtensionSettings; reuseResults?: boolean }
+  | { type: "FRAME_SESSION_ACTION"; action: "start" | "stop"; settings?: ExtensionSettings; reuseResults?: boolean; fullShadowScan?: boolean }
   | { type: "FRAME_SESSION_MODE"; mode: TranslationDisplayMode }
   | { type: "FRAME_SESSION_SAMPLES" }
   | { type: "FRAME_FORWARD_SHORTCUT"; command: import("./shortcuts").TranslationShortcut }
-  | { type: "FRAME_APPLY"; documentKey: string; snapshot: FrameSessionSnapshot; allowed: boolean; reuseResults: boolean }
+  | { type: "FRAME_APPLY"; documentKey: string; snapshot: FrameSessionSnapshot; allowed: boolean; reuseResults: boolean; fullShadowScan?: boolean }
   | { type: "FRAME_SNAPSHOT"; snapshot: FrameSessionSnapshot }
   | { type: "FRAME_SAMPLE" };
 

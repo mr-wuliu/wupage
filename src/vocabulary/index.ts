@@ -1,4 +1,4 @@
-import { initializeInterfaceLanguage, localizeDocument, t } from "../shared/i18n";
+import { initializeInterfacePage, t } from "../shared/i18n";
 import { sendRuntimeMessage } from "../shared/messaging";
 import { setupAppearance } from "../shared/appearance-runtime";
 import type { ExtensionSettings } from "../shared/types";
@@ -9,8 +9,7 @@ import { setHtmlContent } from "../shared/html";
 import { uiIconMarkup } from "../shared/ui-icons";
 import "./styles.css";
 
-await initializeInterfaceLanguage();
-localizeDocument(document);
+await initializeInterfacePage(document);
 const appearance = setupAppearance(undefined);
 void sendRuntimeMessage<ExtensionSettings>({ type: "GET_SETTINGS" })
   .then(settings => appearance.update(settings.appearance)).catch(() => undefined);

@@ -58,7 +58,7 @@ export function installFrameRuntime(documentKey: string, options: { top: boolean
   };
   subscribePageTranslationState(() => report());
 
-  async function apply(value: FrameSessionSnapshot, allowed = true, reuseResults = true) {
+  async function apply(value: FrameSessionSnapshot, allowed = true, reuseResults = true, fullShadowScan = false) {
     if (value.revision < appliedRevision) return documentState();
     appliedRevision = value.revision;
     updateSnapshot(value);
@@ -89,7 +89,7 @@ export function installFrameRuntime(documentKey: string, options: { top: boolean
     const version = ++applyVersion;
     applyError = undefined;
     setPageRequestIdentity({ id: value.id, documentKey });
-    const initialResult = startLocalPageTranslation(value.settings, reuseResults).then(() => report(), error => {
+    const initialResult = startLocalPageTranslation(value.settings, reuseResults, fullShadowScan).then(() => report(), error => {
       if (version === applyVersion) {
         applyError = error instanceof Error ? error.message : String(error);
         report();
@@ -121,7 +121,7 @@ export function installFrameRuntime(documentKey: string, options: { top: boolean
         const state = snapshot?.state ?? getLocalPageTranslationState();
         return desiredActive === undefined ? state : { ...state, active: desiredActive };
       },
-      start: async (_settings: ExtensionSettings, reuseResults: boolean) => {
+      start: async (_settings: ExtensionSettings, reuseResults: boolean, fullShadowScan = false) => {
         const version = ++intent;
         desiredActive = true;
         if (snapshot) { snapshot = { ...snapshot, active: true, state: { ...snapshot.state, active: true } }; notifyCoordinatedPageState(); }
@@ -129,7 +129,8 @@ export function installFrameRuntime(documentKey: string, options: { top: boolean
           await initial;
           if (!registered) await register();
           if (version !== intent) return { ...emptyDocumentState(), cancelled: true };
-          const value = await sendRuntimeRequest<FrameSessionSnapshot>({ type: "FRAME_SESSION_ACTION", action: "start", reuseResults });
+          const value = await sendRuntimeRequest<FrameSessionSnapshot>({ type: "FRAME_SESSION_ACTION", action: "start", reuseResults,
+            ...(fullShadowScan ? { fullShadowScan } : {}) });
           if (version !== intent) return { ...emptyDocumentState(), cancelled: true };
           desiredActive = undefined; updateSnapshot(value); notifyCoordinatedPageState();
           return value.active ? value.state : { ...value.state, cancelled: true };
@@ -166,7 +167,7 @@ export function installFrameRuntime(documentKey: string, options: { top: boolean
       if (request.type === "FRAME_SNAPSHOT") { updateSnapshot(request.snapshot); respond({ ok: true }); return; }
       if (request.type === "FRAME_SAMPLE") { respond({ ok: true, data: sampleDocumentText() }); return; }
       if (request.type !== "FRAME_APPLY" || request.documentKey !== documentKey) return;
-      void apply(request.snapshot, request.allowed, request.reuseResults).then(data => respond({ ok: true, data }),
+      void apply(request.snapshot, request.allowed, request.reuseResults, request.fullShadowScan).then(data => respond({ ok: true, data }),
         error => respond({ ok: false, error: String(error) }));
       return true;
     });

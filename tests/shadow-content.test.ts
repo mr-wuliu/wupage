@@ -106,6 +106,87 @@ describe("Chromium shadow-root API traffic", () => {
     expect(discoverShadowRoots(document.body)).toEqual([cardRoot, frameRoot]);
     expect(readRoot.mock.calls).toEqual([[card], [frameHost]]);
   });
+
+  it("finds a closed root added after a full translation even when the host keeps the same dimensions", async () => {
+    document.body.innerHTML = '<late-widget style="width:550px;height:60px"></late-widget>';
+    const host = document.body.firstElementChild!;
+    let root: ShadowRoot | null = null;
+    const readRoot = vi.fn(() => root);
+    vi.stubGlobal("chrome", { runtime: { id: "test" }, dom: { openOrClosedShadowRoot: readRoot } });
+    await collectTextSegmentsProgressive();
+    for (let pass = 0; pass < 10; pass++) await collectAdditionalTextSegmentsProgressive([document.body]);
+    expect(readRoot).toHaveBeenCalledOnce();
+    root = host.attachShadow({ mode: "closed" });
+    root.innerHTML = "<p>Content loaded later.</p>";
+    expect((await collectTextSegmentsProgressive()).map(segment => segment.text)).toContain("Content loaded later.");
+    expect(componentShadowRoot(host, "selection")).toBe(root);
+    await collectTextSegmentsProgressive();
+    expect(readRoot).toHaveBeenCalledTimes(2);
+  });
+
+  it("discovers real hosts after long runs of misses of one tag, different tags and slotted elements", async () => {
+    const closed = new WeakMap<Element, ShadowRoot>();
+    const readRoot = vi.fn((element: Element) => closed.get(element) ?? null);
+    vi.stubGlobal("chrome", { runtime: { id: "test" }, dom: { openOrClosedShadowRoot: readRoot } });
+    const slotted = '<div><span slot="title"></span></div>';
+    document.body.innerHTML = "<feed-item></feed-item>".repeat(17)
+      + Array.from({ length: 80 }, (_, i) => `<x-row-${i}></x-row-${i}>`).join("")
+      + "<article-reader></article-reader>" + slotted.repeat(20);
+    const hosts = [document.querySelectorAll("feed-item")[16], document.querySelector("article-reader")!, document.body.lastElementChild!];
+    const texts = ["Article in the seventeenth card.", "Article after many tags.", "Article after many slots."];
+    hosts.forEach((host, index) => {
+      const root = host.attachShadow({ mode: "closed" });
+      root.innerHTML = `<p>${texts[index]}</p>`;
+      closed.set(host, root);
+    });
+    expect((await collectTextSegmentsProgressive()).map(segment => segment.text)).toEqual(expect.arrayContaining(texts));
+    expect(readRoot).toHaveBeenCalledTimes(118);
+  });
+
+  it("shares misses between the frame bridge and incremental lookups, and retries at a selection boundary", async () => {
+    vi.resetModules();
+    const bridge = await import("../src/content/dom-roots");
+    const closed = new WeakMap<Element, ShadowRoot>();
+    const readRoot = vi.fn((element: Element) => closed.get(element) ?? null);
+    vi.stubGlobal("chrome", { runtime: { id: "test" }, dom: { openOrClosedShadowRoot: readRoot } });
+    document.body.innerHTML = "<feed-item></feed-item>".repeat(2880);
+    discoverShadowRoots(document.body);
+    for (const element of document.body.children) bridge.componentShadowRoot(element, "frame");
+    expect(readRoot).toHaveBeenCalledTimes(2880);
+    const host = document.body.lastElementChild!;
+    const root = host.attachShadow({ mode: "closed" });
+    closed.set(host, root);
+    expect(componentShadowRoot(host, "selection")).toBe(root);
+    expect(bridge.componentShadowRoot(host, "frame")).toBe(root);
+    expect(readRoot).toHaveBeenCalledTimes(2881);
+  });
+
+  it("widens only the explicit full scan to unmarked standard hosts and retains discovered roots", async () => {
+    document.body.innerHTML = "<div></div>";
+    const host = document.body.firstElementChild!;
+    const root = host.attachShadow({ mode: "closed" });
+    root.innerHTML = "<p>Anonymous component content.</p>";
+    const readRoot = vi.fn((element: Element) => element === host ? root : null);
+    vi.stubGlobal("chrome", { runtime: { id: "test" }, dom: { openOrClosedShadowRoot: readRoot } });
+    expect(await collectTextSegmentsProgressive()).toEqual([]);
+    expect(readRoot).not.toHaveBeenCalled();
+    const full = await collectTextSegmentsProgressive(true, { fullShadowScan: true });
+    expect(full.map(segment => segment.text)).toContain("Anonymous component content.");
+    expect(readRoot.mock.calls.filter(([element]) => element === host)).toHaveLength(1);
+    readRoot.mockClear();
+    expect((await collectTextSegmentsProgressive()).map(segment => segment.text)).toContain("Anonymous component content.");
+    expect(readRoot).not.toHaveBeenCalled();
+  });
+
+  it("caches every successful closed-root discovery", () => {
+    document.body.innerHTML = "<closed-reader></closed-reader>".repeat(96);
+    const closed = new Map([...document.body.children].map(host => [host, host.attachShadow({ mode: "closed" })]));
+    const readRoot = vi.fn((element: Element) => closed.get(element) ?? null);
+    vi.stubGlobal("chrome", { runtime: { id: "test" }, dom: { openOrClosedShadowRoot: readRoot } });
+    expect(discoverShadowRoots(document.body)).toHaveLength(96);
+    expect(discoverShadowRoots(document.body)).toHaveLength(96);
+    expect(readRoot).toHaveBeenCalledTimes(96);
+  });
 });
 
 describe("open component prose", () => {

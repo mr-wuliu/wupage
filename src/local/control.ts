@@ -51,6 +51,7 @@ export function setupLocalModelControl(container: HTMLElement, source: string, t
   let current: LocalModelStatus | undefined;
   let busy = false;
   let disposed = false;
+  let revision = 0;
   let timer: ReturnType<typeof setTimeout> | undefined;
   let notice = "";
   select.replaceChildren(...LOCAL_MODELS.map((model) => new Option(`${model.label} · ${size(modelBytes(model))}`, model.id)));
@@ -89,14 +90,23 @@ export function setupLocalModelControl(container: HTMLElement, source: string, t
   }
 
   async function refresh(): Promise<void> {
-    if (disposed) return;
+    if (disposed || busy || document.hidden) return;
     clearTimeout(timer);
-    try { current = await sendRuntimeMessage<LocalModelStatus>({ type: "GET_LOCAL_MODEL_STATUS" }); render(); }
-    catch (error) { if (!disposed) status.textContent = error instanceof Error ? error.message : String(error); }
-    if (!disposed) timer = setTimeout(() => void refresh(), current?.downloading ? 1000 : 5000);
+    const request = ++revision;
+    try {
+      const value = await sendRuntimeMessage<LocalModelStatus>({ type: "GET_LOCAL_MODEL_STATUS" });
+      if (disposed || request !== revision) return;
+      current = value;
+      render();
+      if (current.downloading && !document.hidden) timer = setTimeout(() => void refresh(), 1000);
+    } catch (error) {
+      if (!disposed && request === revision) status.textContent = error instanceof Error ? error.message : String(error);
+    }
   }
 
   async function act(task: () => Promise<unknown>): Promise<void> {
+    clearTimeout(timer);
+    revision++;
     busy = true; notice = ""; render();
     try { await task(); }
     catch (error) { notice = error instanceof Error ? error.message : String(error); }
@@ -118,7 +128,17 @@ export function setupLocalModelControl(container: HTMLElement, source: string, t
     });
   });
   select.addEventListener("change", () => { notice = ""; render(); });
-  const dispose = () => { disposed = true; clearTimeout(timer); window.removeEventListener("pagehide", dispose); };
+  const visibilityChanged = () => {
+    if (document.hidden) clearTimeout(timer);
+    else void refresh();
+  };
+  const dispose = () => {
+    disposed = true;
+    clearTimeout(timer);
+    document.removeEventListener("visibilitychange", visibilityChanged);
+    window.removeEventListener("pagehide", dispose);
+  };
+  document.addEventListener("visibilitychange", visibilityChanged);
   window.addEventListener("pagehide", dispose);
   void refresh();
   return dispose;
