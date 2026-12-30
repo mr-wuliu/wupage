@@ -456,8 +456,6 @@ function showFileAccessHelp(target: "file-access" | "unknown"): void {
         setStatus(error instanceof Error ? error.message : String(error));
       });
   });
-  // Keep the permission action visible even when the menu exceeds the popup height.
-  query<HTMLElement>(".popup-top").after(status, pageAccessNotice);
   pageAccessNotice.hidden = false;
 }
 
