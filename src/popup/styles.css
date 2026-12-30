@@ -605,6 +605,45 @@ button[aria-busy="true"]:disabled {
   display: none;
 }
 
+/* Keep the page-access notice, all features and footer visible when quick translate is open. */
+.popup:has(#quickTranslate:not([hidden])):has(#pageAccessNotice:not([hidden])) {
+  gap: 6px;
+}
+
+.popup:has(#quickTranslate:not([hidden])):has(#pageAccessNotice:not([hidden])) .popup-top,
+.popup:has(#quickTranslate:not([hidden])):has(#pageAccessNotice:not([hidden])) .quick-translate {
+  margin-bottom: 8px;
+}
+
+.popup:has(#quickTranslate:not([hidden])):has(#pageAccessNotice:not([hidden])) .quick-box {
+  gap: 2px 8px;
+  padding: 2px 8px;
+}
+
+.popup:has(#quickTranslate:not([hidden])):has(#pageAccessNotice:not([hidden])) .quick-box textarea {
+  height: 36px;
+  min-height: 36px;
+  max-height: 36px;
+  padding: 0;
+}
+
+.popup:has(#quickTranslate:not([hidden])):has(#pageAccessNotice:not([hidden])) .quick-actions {
+  padding-top: 2px;
+}
+
+.popup:has(#quickTranslate:not([hidden])):has(#pageAccessNotice:not([hidden])) .quick-actions button {
+  min-height: 26px;
+}
+
+.popup:has(#quickTranslate:not([hidden])):has(#pageAccessNotice:not([hidden])) .page-access-notice > summary {
+  min-height: 24px;
+  padding: 2px;
+}
+
+.popup:has(#quickTranslate:not([hidden])):has(#pageAccessNotice:not([hidden])) .footer-link {
+  min-height: 24px;
+}
+
 .page-access-notice > summary {
   min-height: 30px;
   padding: 4px 2px;
