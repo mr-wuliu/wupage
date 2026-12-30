@@ -1,5 +1,5 @@
 import { isElementVisuallyRendered, type RenderVisibilitySnapshot } from "./visibility";
-import { HEADING_SELECTOR } from "./text-flow";
+import { HEADING_SELECTOR, KATEX_SELECTOR } from "./text-flow";
 import { isLegacyScientificEquation } from "./legacy-scientific";
 import { videoPlatform } from "../video/platforms";
 import { X_VIDEO_CONTROL_SELECTOR } from "../video/x-player";
@@ -149,10 +149,10 @@ function decideSkipElement(
   includeNavigation: boolean,
   visibility?: RenderVisibilitySnapshot
 ): boolean {
+  if (element.closest(`.${TRANSLATION_CLASS},kbd,samp,${KATEX_SELECTOR}`)) return true;
   const forceRoot = forcedTextRoot(element);
   if (isNonProseElement(element) || isTextTranslationOptedOut(element, forceRoot)) return true;
   if (isLegacyScientificEquation(element)) return true;
-  if (element.closest(`.${TRANSLATION_CLASS},kbd,samp`)) return true;
   if (element.closest(VIDEO_CONTROL_SELECTOR)) return true;
   if (element.closest(videoPlatform()?.captions ?? ".vjs-text-track-display,.plyr__captions,.jw-captions")) return true;
   if (forceRoot) return hasForcedTextSkipAncestor(element);

@@ -1,7 +1,7 @@
 import { isNonProseElement, isTranslationOptedOut } from "./content-policy";
 import { containsElementRuleBoundary } from "./element-exclusions";
 import { nexusCommentBody } from "./nexus-content";
-import { HEADING_SELECTOR, TEXT_FLOW_SOURCE_SELECTOR, TextFlowSnapshot, type TextFlow } from "./text-flow";
+import { HEADING_SELECTOR, KATEX_SELECTOR, TEXT_FLOW_SOURCE_SELECTOR, TextFlowSnapshot, type TextFlow } from "./text-flow";
 import { tiktokCommentBody } from "./tiktok-content";
 import { TWITCH_MESSAGE_BODY_SELECTOR } from "./twitch-content";
 
@@ -18,7 +18,7 @@ const EXCLUDED = `pre,code,kbd,samp,nav,header,footer,button,summary,label,${HEA
   + `[role='tab'],[role='menuitem'],[tabindex]:not(${READING_PANE}),[onclick],[slot],.wupage-translation,`
   + "[data-testid='tweetText'],[id^='message-content-'],.ytAttributedStringHost,"
   + "ytd-comment-view-model,ytd-comment-renderer,#description,[data-wupage-scientific-source],.MATH,"
-  + TWITCH_MESSAGE_BODY_SELECTOR + "," + TEXT_FLOW_SOURCE_SELECTOR;
+  + TWITCH_MESSAGE_BODY_SELECTOR + "," + TEXT_FLOW_SOURCE_SELECTOR + "," + KATEX_SELECTOR;
 
 function isExcludedTextFlow(element: Element): boolean {
   return Boolean(element.closest(EXCLUDED) || tiktokCommentBody(element)
@@ -42,7 +42,7 @@ export function materializeTextFlow(unit: TextFlow): Element | null {
 
 function hasProseText(node: Node): boolean {
   if (node instanceof Text) return /\p{L}/u.test(node.data);
-  if (!(node instanceof Element) || node.matches("svg,math,canvas,script,style,noscript,template")) return false;
+  if (!(node instanceof Element) || node.matches(`svg,math,canvas,script,style,noscript,template,${KATEX_SELECTOR}`)) return false;
   return [...node.childNodes].some(hasProseText);
 }
 

@@ -1,6 +1,6 @@
 import type { TextSegment } from "./text-segments";
 import type { RenderVisibilitySnapshot } from "./visibility";
-import { TEXT_FLOW_SOURCE_SELECTOR } from "./text-flow";
+import { KATEX_SELECTOR, TEXT_FLOW_SOURCE_SELECTOR } from "./text-flow";
 import { isLegacyScientificProseBlock, isScientificCitation } from "./legacy-scientific";
 import { translationNodePath } from "./dom-roots";
 import { isNotationScript } from "./chemical-formulas";
@@ -161,7 +161,7 @@ function completeGroupedSourceNodes(
   while (walker.nextNode()) {
     const node = walker.currentNode as Text;
     const parent = node.parentElement;
-    if (trackedByText.has(node) || !parent) continue;
+    if (trackedByText.has(node) || !parent || parent.closest(KATEX_SELECTOR)) continue;
     const citation = parent.closest("a[href]");
     const script = parent.closest("sub,sup");
     // Clearing the text of a protected citation or index as ordinary prose

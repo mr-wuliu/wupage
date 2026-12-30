@@ -647,6 +647,84 @@ describe("content DOM translation extraction", () => {
     document.body.innerHTML = "";
   });
 
+  describe("KaTeX paragraphs", () => {
+    // AtCoder uses a plain span around the auto-rendered KaTeX tree.
+    const formula = (symbol: string) => `<span class="katex"><span class="katex-mathml" style="display:block">`
+      + `<math><mi>${symbol}</mi><annotation>source-${symbol}</annotation></math></span>`
+      + `<span class="katex-html" aria-hidden="true"><span class="base" style="display:inline-block">${symbol}</span></span></span>`;
+
+    it("keeps a single request and one bilingual output with the complete formulas in translated order", async () => {
+      document.body.innerHTML = `<main><p>Compare <span><span>${formula("D")}</span></span> to ${formula("C")}.</p>`
+        + `<p>Regular paragraph.</p><p><span><span class="katex-display">${formula("E")}</span></span></p></main>`;
+      stubLayout();
+      const p = document.querySelector("p")!;
+      // KaTeX 0.12 auto-render leaves empty Text siblings around the generated span.
+      p.firstElementChild!.prepend(document.createTextNode(""));
+      p.firstElementChild!.append(document.createTextNode(""));
+      const original = document.body.innerHTML;
+      const nodes = [...p.childNodes];
+      const segments = await collectTextSegmentsProgressive();
+      expect(segments.map(s => s.requestText)).toEqual(["Compare ⟪WUPAGE0⟫ to ⟪WUPAGE1⟫.", "Regular paragraph."]);
+      const id = segments[0].id;
+      expect(renderTranslations([{ id, text: "将⟪WUPAGE1⟫与⟪WUPAGE0⟫比较。" }])).toEqual([id]);
+      const output = document.querySelector(".wupage-translation")!;
+      expect(p.nextElementSibling).toBe(output);
+      expect([...p.childNodes]).toEqual(nodes);
+      expect(output.innerHTML).toBe(`将${formula("C")}与<span><span>${formula("D")}</span></span>比较。`);
+      expect(document.querySelectorAll(".wupage-translation")).toHaveLength(1);
+      expect(document.querySelector(".katex-display")!.innerHTML).toBe(formula("E"));
+      expect(await collectAdditionalTextSegmentsProgressive([p])).toEqual([]);
+      setTranslationDisplayMode("replace");
+      expect(p.querySelectorAll(".katex")).toHaveLength(2);
+      expect(p.firstElementChild).toBe(nodes[3]);
+      expect(invalidateStaleSegments()).toEqual([]);
+      setTranslationDisplayMode("bilingual");
+      expect(document.querySelectorAll(".wupage-translation .katex")).toHaveLength(2);
+      clearTranslations();
+      expect(document.body.innerHTML).toBe(original);
+      nodes.forEach((node, i) => expect(p.childNodes[i]).toBe(node));
+    });
+
+    it("allows formula reordering alongside emphasis without absorbing surrounding words", async () => {
+      document.body.innerHTML = `<p>Compare <em>both values</em> ${formula("x")} and <span>${formula("y")}</span>.</p>`;
+      stubLayout();
+      const [segment] = await collectTextSegmentsProgressive();
+      expect(segment.requestText).toBe("Compare ⟪WUPAGEOPEN0⟫both values⟪WUPAGECLOSE0⟫ ⟪WUPAGE0⟫ and ⟪WUPAGE1⟫.");
+      const text = "比较⟪WUPAGE1⟫与⟪WUPAGE0⟫这⟪WUPAGEOPEN0⟫两个值⟪WUPAGECLOSE0⟫。";
+      expect(renderTranslations([{ id: segment.id, text }])).toEqual([segment.id]);
+      expect(document.querySelector(".wupage-translation")?.innerHTML)
+        .toBe(`比较<span>${formula("y")}</span>与${formula("x")}这<em>两个值</em>。`);
+    });
+
+    it("preserves display math as a boundary without wrapping or translating its contents", async () => {
+      document.body.innerHTML = `<main><p>Before the equation.<span class="katex-display">${formula("sum")}</span>After the equation.</p></main>`;
+      stubLayout();
+      const display = document.querySelector(".katex-display")!;
+      const original = display.outerHTML;
+      const segments = await collectTextSegmentsProgressive();
+      expect(segments.map(s => s.requestText)).toEqual(["Before the equation.", "After the equation."]);
+      renderTranslations(segments.map(({ id }) => ({ id, text: "说明。" })));
+      expect(display.outerHTML).toBe(original);
+    });
+
+    it("protects HTML-only formulas, rejects missing markers and discards stale translations", () => {
+      document.body.innerHTML = '<p>Evaluate <span class="katex" style="display:inline-block"><span class="katex-html">'
+        + '<span id="symbol" onclick="return false">variable</span></span></span> first.</p>';
+      stubLayout();
+      const p = document.querySelector("p")!;
+      const segments = collectParagraphTextSegments(p);
+      expect(segments.map(s => s.requestText)).toEqual(["Evaluate ⟪WUPAGE0⟫ first."]);
+      const id = segments[0].id;
+      expect(renderTranslations([{ id, text: "先求值。" }])).toEqual([]);
+      expect(renderTranslations([{ id, text: "先求⟪WUPAGE0⟫的值。" }])).toEqual([id]);
+      expect(document.querySelector(".wupage-translation .katex")?.textContent).toBe("variable");
+      expect(document.querySelector(".wupage-translation :is([id],[onclick])")).toBeNull();
+      p.querySelector("#symbol")!.textContent = "updated";
+      expect(invalidateStaleSegments()).toContain(id);
+      expect(document.querySelector(".wupage-translation")).toBeNull();
+    });
+  });
+
   it("translates code comments without translating code", async () => {
     document.body.innerHTML = `
       <main>

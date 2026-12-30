@@ -3,6 +3,7 @@ import { isDivProseBlock } from "./readable-content";
 import { isScientificCitation, isScientificMathImage, legacyScientificProseBlock } from "./legacy-scientific";
 import { isTextTranslationOptedOut, NON_PROSE_SELECTOR } from "./content-policy";
 import { copyInlineElement } from "./inline-translation";
+import { hasInlineKatexLayout, KATEX_SELECTOR } from "./text-flow";
 import { expandChemicalFormulas, isNotationScript, protectChemicalFormulas, type FormulaText } from "./chemical-formulas";
 import { TRANSLATION_CLASS, REPLACED_SOURCE_CLASS } from "./translation-markup";
 import {
@@ -16,6 +17,7 @@ interface ProtectedToken {
   node: Element;
   sourceNode: Element | Text;
   script?: boolean;
+  katex?: boolean;
   sourceHidden?: { hadClassAttribute: boolean };
   sourceSignature?: string;
 }
@@ -23,7 +25,7 @@ interface ProtectedToken {
 export interface ReadableBlock extends FormulaText {
   tokens: ProtectedToken[];
 }
-const IMMUTABLE_INLINE_SELECTOR = "[translate='no' i],.notranslate,math";
+const IMMUTABLE_INLINE_SELECTOR = "[translate='no' i],.notranslate,math,.katex";
 
 export function restoreProtectedSource(token: ProtectedToken): void {
   if (!token.sourceHidden || !(token.sourceNode instanceof Element)) return;
@@ -131,7 +133,7 @@ export function getReadableBlockText(
   };
   protectedCandidates.forEach(({ element, sourceElement }) => {
     if (!clone.contains(element)) return;
-    if (!sourceElement) return;
+    if (!sourceElement || sourceElement.parentElement?.closest(KATEX_SELECTOR)) return;
     if (sourceElement.matches("br")) {
       const parent = sourceElement.parentElement;
       // A stylesheet can hide this break at the current width. Keep it in
@@ -142,7 +144,8 @@ export function getReadableBlockText(
       } else element.remove();
       return;
     }
-    const immutable = sourceElement.matches("math") || isTextTranslationOptedOut(sourceElement);
+    const katex = sourceElement.matches(".katex");
+    const immutable = katex || sourceElement.matches("math") || isTextTranslationOptedOut(sourceElement);
     const script = isNotationScript(sourceElement);
     if (!script && !sourceElement.matches("code,kbd,samp") && !immutable
       && !isScientificMathImage(sourceElement) && !isScientificCitation(sourceElement)) return;
@@ -152,16 +155,16 @@ export function getReadableBlockText(
     // An opt-out wrapper can contain independently enabled text. That text is
     // translated separately, so cloning the wrapper would duplicate it.
     if (immutable && sourceElement.querySelector("[translate='yes' i],[translate='']")) return;
-    const protectedElement = script ? sourceElement : getProtectedRenderElement(sourceElement);
+    const protectedElement = script ? sourceElement : getProtectedRenderElement(sourceElement, block);
     const marker = `⟪WUPAGE${tokens.length}⟫`;
     tokens.push({
       marker,
-      node: script ? copyInlineElement(protectedElement) : protectedElement.cloneNode(true) as Element,
-      script,
+      node: script || katex ? copyInlineElement(protectedElement) : protectedElement.cloneNode(true) as Element,
+      script, katex,
       sourceNode: protectedElement,
       sourceSignature: protectedSourceSignature(protectedElement)
     });
-    element.replaceWith(document.createTextNode(script ? marker : ` ${marker} `));
+    element.replaceWith(document.createTextNode(script || katex ? marker : ` ${marker} `));
   });
   for (const { source, copy } of textWithBreaks) {
     if (clone.contains(copy)) copy.data = source.data.replace(/\r\n?|\n/gu, () => protectBreak(source));
@@ -238,15 +241,25 @@ export function renderProtectedText(container: Element, block: ReadableBlock | u
 
 function isProtectedInlineElement(element: Element): boolean {
   if (element.closest("pre, .highlight, .example-wrap, .blob-code, .react-code-text")) return false;
+  if (element.matches(".katex")) return hasInlineKatexLayout(element);
   if (isCompactControlText(element)) return true;
   if (legacyScientificProseBlock(element)) return true;
   const div = element.closest("div");
   return Boolean(element.closest(`li,${SEMANTIC_TEXT_BLOCK_SELECTOR}`) || (div && isDivProseBlock(div)));
 }
 
-function getProtectedRenderElement(element: Element): Element {
+function getProtectedRenderElement(element: Element, block: Element): Element {
   const link = element.closest("a");
   if (link && link.textContent?.trim() === element.textContent?.trim()) return link;
+  // Auto-render leaves empty Text nodes beside its span. Absorb only neutral
+  // wrappers, never sibling prose, whitespace, comments or formatting.
+  if (element.matches(".katex")) {
+    for (let parent = element.parentElement; parent && parent !== block; parent = parent.parentElement) {
+      if (parent.localName !== "span" || parent.hasAttributes()
+        || ![...parent.childNodes].every(child => child === element || (child instanceof Text && !child.data))) break;
+      element = parent;
+    }
+  }
   return element;
 }
 

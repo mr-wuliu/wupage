@@ -5,8 +5,9 @@ import { TWITCH_MESSAGE_BODY_SELECTOR } from "./twitch-content";
 
 export const TEXT_FLOW_SOURCE_SELECTOR = "[data-wupage-prose-source]";
 export const HEADING_SELECTOR = "h1,h2,h3,h4,h5,h6";
+export const KATEX_SELECTOR = ".katex,.katex-display";
 const OUTPUT = ".wupage-translation";
-const ATOMIC_INLINE = "br,wbr,code,kbd,samp,math,svg,img,ruby";
+const ATOMIC_INLINE = `br,wbr,code,kbd,samp,math,svg,img,ruby,${KATEX_SELECTOR}`;
 const NON_CONTENT = "script,style,noscript,template,input,textarea,select,iframe,video,audio,canvas";
 const INLINE_FALLBACK = "a,span,b,strong,i,em,u,s,del,ins,mark,small,big,sub,sup,font,q,abbr,time,code,kbd,samp,br,wbr,ruby";
 // Headings and specialized post text own their contents even in an inline layout.
@@ -24,6 +25,12 @@ export interface TextFlow {
 function isParagraphBreak(container: Element, count: number): boolean {
   // Nexus Mods comment paragraphs use single BRs and need separate language detection.
   return count >= 2 || (count === 1 && nexusCommentBody(container) !== null);
+}
+
+// KaTeX lays out the visual glyphs and accessible MathML independently.
+// Only the outer box participates in the surrounding sentence.
+export function hasInlineKatexLayout(element: Element, display = getComputedStyle(element).display): boolean {
+  return !element.closest(".katex-display") && /^(?:inline|inline-block|contents|none)$/u.test(display);
 }
 
 /** One synchronous layout snapshot; discard it after host mutations or a yield. */
@@ -55,7 +62,10 @@ export class TextFlowSnapshot {
     const cached = this.inlineTrees.get(element);
     if (cached !== undefined) return cached;
     // Source atoms keep their existing protection protocol and original nodes.
-    if (element.matches(ATOMIC_INLINE)) return element.matches("br,wbr,math,svg") || this.display(element) !== "block";
+    if (element.matches(ATOMIC_INLINE)) {
+      if (element.matches(KATEX_SELECTOR)) return hasInlineKatexLayout(element, this.display(element));
+      return element.matches("br,wbr,math,svg") || this.display(element) !== "block";
+    }
     const inline = !element.matches(NON_CONTENT) && !element.matches(`${TEXT_FLOW_SOURCE_SELECTOR},${CONTENT_OWNER}`)
       && tiktokCommentBody(element) !== element
       && translationOwner(element) !== element
