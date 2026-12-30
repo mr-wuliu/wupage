@@ -61,6 +61,17 @@ describe("quick translate options", () => {
     const { stored } = await openOptions({ ...structuredClone(DEFAULT_SETTINGS), quickTranslatePopupEnabled: true, quickTranslateFloatingEnabled: true });
     await vi.waitFor(() => expect(document.querySelector<HTMLInputElement>("#quickTranslatePopupEnabled")!.checked).toBe(true));
     expect(document.querySelector<HTMLInputElement>("#quickTranslateFloatingEnabled")!.checked).toBe(true);
+    expect(document.querySelector<HTMLElement>("#popupMenuPreviewQuick")!.hidden).toBe(false);
     expect(stored().quickTranslatePopupEnabled).toBe(true);
+  });
+
+  it("shows the quick translate card in the appearance menu preview when enabled", async () => {
+    await openOptions({ ...structuredClone(DEFAULT_SETTINGS), quickTranslatePopupEnabled: false });
+    expect(document.querySelector<HTMLElement>("#popupMenuPreviewQuick")!.hidden).toBe(true);
+    const popup = document.querySelector<HTMLInputElement>("#quickTranslatePopupEnabled")!;
+    popup.checked = true;
+    document.querySelector<HTMLButtonElement>("#save")!.click();
+    await vi.waitFor(() => expect(document.querySelector<HTMLElement>("#popupMenuPreviewQuick")!.hidden).toBe(false));
+    expect(document.querySelector("#popupMenuPreviewQuick")?.textContent).toContain("输入文字，或者粘贴图片。");
   });
 });

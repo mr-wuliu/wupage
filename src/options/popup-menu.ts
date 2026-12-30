@@ -5,9 +5,10 @@ import { uiIconMarkup } from "../shared/ui-icons";
 import "./popup-menu.css";
 import { showActionStatus } from "./action-feedback";
 
-export function setupPopupMenuControls(root: HTMLElement): { render: (value: unknown) => void; read: () => PopupMenuLayout } {
+export function setupPopupMenuControls(root: HTMLElement): { render: (value: unknown, quickTranslateEnabled?: boolean) => void; read: () => PopupMenuLayout } {
   const query = <T extends HTMLElement>(selector: string) => root.querySelector<T>(selector)!;
   const list = query("#popupMenuItems"), preview = query("#popupMenuPreview"), grid = query("[data-popup-menu-grid]");
+  const quickPreview = query("#popupMenuPreviewQuick");
   const status = query("#popupMenuStatus"), footer = query("[data-popup-menu-footer]");
   const buttons = new Map<PopupMenuItem, HTMLButtonElement>(), available = new Map<PopupMenuItem, HTMLButtonElement>();
   let draft = normalizePopupMenu(undefined);
@@ -208,7 +209,11 @@ export function setupPopupMenuControls(root: HTMLElement): { render: (value: unk
     finish(true); draft = normalizePopupMenu(DEFAULT_POPUP_MENU); paint(); showActionStatus(status, t("defaultLayoutRestoredSaveToApply"));
   });
   return {
-    render(value) { finish(true); draft = normalizePopupMenu(value); status.textContent = ""; paint(); },
+    render(value, quickTranslateEnabled = false) {
+      finish(true); draft = normalizePopupMenu(value); status.textContent = "";
+      quickPreview.hidden = !quickTranslateEnabled;
+      paint();
+    },
     read: () => normalizePopupMenu(draft)
   };
 }

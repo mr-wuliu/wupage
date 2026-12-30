@@ -9,7 +9,7 @@ import { setupPopupMenuControls } from "./popup-menu";
 import { showActionStatus } from "./action-feedback";
 
 export function setupAppearanceControls(root: HTMLElement): {
-  render: (value: unknown) => void;
+  render: (value: unknown, quickTranslateEnabled?: boolean) => void;
   read: () => AppearanceSettings;
 } {
   const query = <T extends HTMLElement>(selector: string): T => root.querySelector<T>(selector)!;
@@ -355,9 +355,9 @@ export function setupAppearanceControls(root: HTMLElement): {
   });
 
   return {
-    render(value) {
+    render(value, quickTranslateEnabled = false) {
       draft = normalizeAppearance(value);
-      menu.render(draft.popupMenu);
+      menu.render(draft.popupMenu, quickTranslateEnabled);
       status.textContent = "";
       if (!initialized) {
         tone = draft.mode === "system"

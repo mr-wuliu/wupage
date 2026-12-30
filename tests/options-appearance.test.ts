@@ -85,6 +85,11 @@ describe("appearance editor", () => {
     await mount();
     query<HTMLButtonElement>("#appearanceMenuTab").click();
     expect(query<HTMLElement>("#appearanceMenuPanel").hidden).toBe(false);
+    const preview = query<HTMLElement>("#popupMenuPreview");
+    expect(preview.querySelectorAll(".menu-layout-preview-settings .menu-layout-preview-setting-row")).toHaveLength(2);
+    expect(preview.querySelector(".menu-layout-preview-settings")?.textContent).toContain("翻译服务");
+    expect(preview.querySelector(".menu-layout-preview-settings")?.textContent).toContain("显示模式");
+    expect(query<HTMLElement>("#popupMenuPreviewQuick").hidden).toBe(true);
     query<HTMLButtonElement>('#popupMenuPreview [data-popup-menu-item="videoTranslation"]').click();
     query<HTMLButtonElement>('#popupMenuPreview [data-popup-menu-item="floatingBall"]').dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowLeft", altKey: true, bubbles: true, cancelable: true }));
     expect(query('#popupMenuPreview [data-popup-menu-item="videoTranslation"]').hasAttribute("data-popup-menu-hidden")).toBe(true);

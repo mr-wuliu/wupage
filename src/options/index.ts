@@ -248,7 +248,7 @@ function render(): void {
 function renderGeneralSettings(): void {
   statisticsControls.render(settings.statisticsEnabled === true);
   shortcutControls.render(settings.shortcuts, settings.shortcutEnabled, settings.localShortcuts);
-  appearanceControls.render(settings.appearance);
+  appearanceControls.render(settings.appearance, settings.quickTranslatePopupEnabled === true);
   autoTranslationControls.render(settings.autoTranslation);
   elementRuleControls.render(settings);
   glossaryControls.render(settings.glossaryGroups);
@@ -752,7 +752,7 @@ function restorePageDefaults(): void {
     case "elementExclusionSettings": elementRuleControls.render(DEFAULT_SETTINGS); break;
     case "glossarySettings": glossaryControls.render(DEFAULT_SETTINGS.glossaryGroups); break;
     case "shortcutSettings": shortcutControls.reset(); break;
-    case "appearanceSettings": appearanceControls.render(DEFAULT_SETTINGS.appearance); break;
+    case "appearanceSettings": appearanceControls.render(DEFAULT_SETTINGS.appearance, false); break;
     case "statisticsSettings": statisticsControls.reset(); break;
     case "providerSettings": {
       const provider = getEditingProvider();

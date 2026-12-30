@@ -444,8 +444,24 @@
                         <span class="menu-layout-preview-select" data-i18n="chinese">中文<span data-wupage-icon="arrow-down-03" aria-hidden="true"></span></span>
                         <span class="menu-layout-preview-auto" data-i18n="auto">自动</span>
                       </div>
-                      <div class="menu-layout-preview-label" data-i18n="translationService">翻译服务<div class="menu-layout-preview-field" data-i18n="translationService">翻译服务<span data-wupage-icon="arrow-down-03" aria-hidden="true"></span></div></div>
-                      <div class="menu-layout-preview-label menu-layout-preview-mode"><span data-i18n="displayMode">显示模式</span><div class="menu-layout-preview-field" data-i18n="originalColors">原色<span data-wupage-icon="arrow-down-03" aria-hidden="true"></span></div></div>
+                      <div class="menu-layout-preview-settings">
+                        <div class="menu-layout-preview-setting-row">
+                          <span data-i18n="translationService">翻译服务</span>
+                          <span class="menu-layout-preview-field">DeepSeek<span data-wupage-icon="arrow-down-03" aria-hidden="true"></span></span>
+                        </div>
+                        <div class="menu-layout-preview-setting-row">
+                          <span data-i18n="displayMode">显示模式</span>
+                          <span class="menu-layout-preview-field" data-i18n="originalColors">原色<span data-wupage-icon="arrow-down-03" aria-hidden="true"></span></span>
+                        </div>
+                      </div>
+                      <div id="popupMenuPreviewQuick" class="menu-layout-preview-quick" hidden>
+                        <div class="menu-layout-preview-quick-input" data-i18n="quickTranslatePlaceholder">输入文字，或者粘贴图片。</div>
+                        <div class="menu-layout-preview-quick-actions">
+                          <span data-i18n="quickTranslatePickImage">图片</span>
+                          <span data-i18n="quickTranslateClear">清空</span>
+                          <span class="menu-layout-preview-quick-primary" data-i18n="quickTranslateAction">翻译</span>
+                        </div>
+                      </div>
                       <div data-popup-menu-grid class="menu-layout-preview-grid" aria-describedby="popupMenuKeyboardHint"></div>
                       <p id="popupMenuPreviewEmpty" class="menu-preview-empty" hidden data-i18n="addFeaturesFromTheList">从右侧添加常用功能</p>
                       <div data-popup-menu-footer class="menu-layout-preview-footer" aria-label="固定底部链接" data-i18n-aria-label="pinnedFooterLinks"></div>
