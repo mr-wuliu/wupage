@@ -5,6 +5,16 @@ import { canonicalLocalShortcut, DEFAULT_LOCAL_SHORTCUTS, formatLocalShortcut,
 import { normalizeSettings } from "../src/shared/settings";
 
 describe("custom local shortcuts", () => {
+  it("only enables hover shortcuts explicitly and with a valid binding", () => {
+    const enabled = { "hover-word": true, "hover-paragraph": true };
+    expect(normalizeSettings({}).shortcutEnabled).toMatchObject({ "hover-word": false, "hover-paragraph": false });
+    expect(normalizeSettings({ shortcutEnabled: enabled, localShortcuts: {
+      "hover-word": "Shift", "hover-paragraph": "Shift+Ctrl+F8"
+    } }).localShortcuts).toMatchObject({ "hover-word": "Shift", "hover-paragraph": "Ctrl+Shift+F8" });
+    expect(normalizeSettings({ shortcutEnabled: enabled, localShortcuts: {
+      "hover-word": "", "hover-paragraph": "Alt+Ctrl"
+    } }).shortcutEnabled).toMatchObject({ "hover-word": false, "hover-paragraph": false });
+  });
   it("migrates old settings, retains cleared keys and keeps independent defaults", () => {
     const settings = normalizeSettings({ localShortcuts: { "selection-submit": "", "floating-activate": "", "floating-menu": "" } });
     expect(settings.localShortcuts?.["paragraph-click"]).toBe("Ctrl");

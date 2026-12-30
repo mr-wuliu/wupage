@@ -1,11 +1,28 @@
 import { describe, expect, it, vi } from "vitest";
 import { OPS, type PDFPageProxy } from "pdfjs-dist/legacy/build/pdf.mjs";
-import { renderPageWithoutText, renderRotatedPdfText, rotatedTextFilter } from "../src/pdf/rendering";
+import { finishPdfRender, renderPageWithoutText, renderRotatedPdfText, rotatedTextFilter } from "../src/pdf/rendering";
 
 vi.mock("pdfjs-dist/legacy/build/pdf.mjs", () => ({ OPS: { save: 10, restore: 11, transform: 12, fill: 22, endPath: 28,
   clip: 29, beginText: 31, setFont: 37, setTextMatrix: 42, showText: 44, showSpacedText: 45,
   nextLineShowText: 46, nextLineSetSpacingShowText: 47, setGState: 9, paintFormXObjectBegin: 74,
   paintFormXObjectEnd: 75, paintImageXObject: 85, constructPath: 91 } }));
+
+describe("PDF render lifetime", () => {
+  it("stops consuming drawing commands when the page is no longer needed", async () => {
+    const task = { cancel: vi.fn(), promise: Promise.resolve() } as unknown as ReturnType<PDFPageProxy["render"]>;
+    const resume = vi.fn();
+    let needed = true;
+    const finished = finishPdfRender(task, () => needed);
+    task.onContinue(resume);
+    expect(resume).toHaveBeenCalledOnce();
+    expect(task.cancel).not.toHaveBeenCalled();
+    needed = false;
+    task.onContinue(resume);
+    expect(resume).toHaveBeenCalledOnce();
+    expect(task.cancel).toHaveBeenCalledOnce();
+    await finished;
+  });
+});
 
 describe("rotated PDF text background", () => {
   const viewport = [1, 0, 0, -1, 0, 800];

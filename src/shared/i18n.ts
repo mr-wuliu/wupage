@@ -1,5 +1,6 @@
 import type messages from "../../public/_locales/en/messages.json";
 import { isContextInvalidatedError } from "./extension-context";
+import { escapeHtml } from "./html";
 
 export type MessageKey = keyof typeof messages;
 export type InterfaceLanguage = "browser" | "zh-CN" | "en";
@@ -16,8 +17,8 @@ let selectedLanguage: InterfaceLanguage = "browser";
 let catalog: Catalog | undefined;
 let ready: Promise<void> | undefined;
 let runtimeLanguageRequest: Promise<void> | undefined;
-// Keep at most the last result per message, so stale controls can retain their
-// labels during teardown without repeatedly calling an invalid extension API.
+// Repeated UI refreshes should not emit a browser API call per label. Keep
+// only the last substitution set per key, even for changing progress counters.
 const nativeMessages = new WeakMap<object, Map<MessageKey, { values: string; text: string }>>();
 const invalidatedApis = new WeakSet<object>();
 
@@ -28,23 +29,22 @@ function messageApi() {
 function nativeMessage(key: MessageKey, values: unknown[] = []): string | undefined {
   const api = messageApi();
   if (!api) return;
-  const substitutions = values.map(String), signature = JSON.stringify(substitutions);
+  const substitutions = values.map(String), signature = substitutions.length ? JSON.stringify(substitutions) : "";
   let cached = nativeMessages.get(api);
-  if (!invalidatedApis.has(api)) {
-    try {
-      const text = api.getMessage(key, substitutions.length ? substitutions : undefined);
-      if (text) {
-        if (!cached) { cached = new Map(); nativeMessages.set(api, cached); }
-        cached.set(key, { values: signature, text });
-      }
-      return text;
-    } catch (error) {
-      if (!isContextInvalidatedError(error)) throw error;
-      invalidatedApis.add(api);
-    }
-  }
   const previous = cached?.get(key);
-  return previous?.values === signature ? previous.text : undefined;
+  if (previous?.values === signature) return previous.text;
+  if (invalidatedApis.has(api)) return;
+  try {
+    const text = api.getMessage(key, substitutions.length ? substitutions : undefined);
+    if (text) {
+      if (!cached) { cached = new Map(); nativeMessages.set(api, cached); }
+      cached.set(key, { values: signature, text });
+    }
+    return text;
+  } catch (error) {
+    if (!isContextInvalidatedError(error)) throw error;
+    invalidatedApis.add(api);
+  }
 }
 
 function normalizeLanguage(value: unknown): InterfaceLanguage {
@@ -150,8 +150,7 @@ export function resolveBridgeMessage(value: string): string {
 }
 
 export function htmlMessage(key: MessageKey, ...values: unknown[]): string {
-  return t(key, ...values).replaceAll("&", "&amp;").replaceAll("<", "&lt;")
-    .replaceAll(">", "&gt;").replaceAll('"', "&quot;").replaceAll("'", "&#39;");
+  return escapeHtml(t(key, ...values));
 }
 
 /** Applies only to marked, extension-owned static markup, before controls are populated. */

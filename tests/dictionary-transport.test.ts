@@ -111,3 +111,51 @@ describe("dictionary network transport", () => {
     expect(chrome.runtime.sendMessage).not.toHaveBeenCalled();
   });
 });
+
+describe("target-specific Youdao dictionaries", () => {
+  it.each([
+    ["en", "ce", "translate"], ["ko", "ck", "번역하다"], ["ja", "cj", "翻訳する"],
+    ["fr", "cf", "traduire"], ["de", "multle", "übersetzen"],
+    ["es", "multle", "Traducción"], ["ru", "multle", "Трансляция"]
+  ])("requests and reads only the %s definition", async (lang, field, definition) => {
+    const fetcher = vi.fn(async (url: string) => {
+      const params = new URL(url).searchParams;
+      expect(params.get("le")).toBe(lang);
+      expect(JSON.parse(params.get("dicts")!)).toEqual({ count: 1, dicts: [[field]] });
+      const lines = lang === "de" ? ["fān yì", definition] : [definition];
+      return Response.json({ input: "翻译", le: lang,
+        newhh: { dataList: [{ pinyin: "fānyì", sense: [{ def: ["汉语释义"] }] }] },
+        [field]: { word: [{ phone: "fānyì", trs: lines.map(line => ({ tr: [{ l: { i: [line] } }] })) }] }
+      });
+    });
+    vi.stubGlobal("fetch", fetcher);
+    const result = await lookupDictionary("bing", "翻译", lang);
+    expect(result.meanings.map(item => item.definition)).toEqual([definition]);
+    expect(new URL(result.sourceUrl).searchParams.get("lang")).toBe(lang);
+  });
+
+  it("keeps concurrent targets separate, including dictionaries sharing multle", async () => {
+    const fetcher = vi.fn(async (url: string) => {
+      const le = new URL(url).searchParams.get("le");
+      return Response.json({ le, input: "苹果", multle: { word: { trs: [{ tran: le === "es" ? "manzana" : "Apfel" }] } } });
+    });
+    vi.stubGlobal("fetch", fetcher);
+    const results = await Promise.all(["de", "es"].map(lang => lookupDictionary("youdao", "苹果", lang)));
+    expect(results.map(result => result.meanings[0].definition)).toEqual(["Apfel", "manzana"]);
+  });
+
+  it("reads English definitions without using Chinese translations", async () => {
+    vi.stubGlobal("fetch", async () => Response.json({ input: "apple", ec: { word: { trs: [{ tran: "苹果" }] } },
+      ee: { word: { trs: [{ tr: [{ l: { i: "a fruit" } }] }] } } }));
+    const result = await lookupDictionary("youdao", "apple", "en");
+    expect(result.meanings.map(item => item.definition)).toEqual(["a fruit"]);
+  });
+});
+
+it("rejects incompatible source languages before starting a dictionary request", () => {
+  const fetcher = vi.fn();
+  vi.stubGlobal("fetch", fetcher);
+  expect(() => lookupDictionary("youdao", "Gift", "en", "de")).toThrow();
+  expect(() => lookupDictionary("bing", "手紙", "en", "ja")).toThrow();
+  expect(fetcher).not.toHaveBeenCalled();
+});

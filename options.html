@@ -186,6 +186,15 @@
             <h3 data-i18n="featureShortcuts">局部操作</h3>
             <p class="field-description" data-i18n="chooseAModifierForParagraphClicksClickOther">段落点击可选择修饰键；其余点击按键框录入。悬浮球翻译与进入菜单可分别设置，仅在对应功能中生效。</p>
             <dl id="localShortcutBindings" class="shortcut-list" aria-label="局部快捷操作" data-i18n-aria-label="featureSpecificShortcuts"></dl>
+            <h3>
+              <label class="setting-toggle hover-shortcut-master">
+                <span id="hoverShortcutsTitle" data-i18n="hoverTranslation">鼠标悬停翻译</span>
+                <input id="hoverTranslationEnabled" type="checkbox" role="switch" aria-controls="hoverShortcutBindings" aria-describedby="hoverShortcutHelp" disabled />
+                <span class="setting-toggle-control" aria-hidden="true"></span>
+              </label>
+            </h3>
+            <p id="hoverShortcutHelp" class="field-description" data-i18n="hoverShortcutHelp">将鼠标移到文字上，轻按并松开快捷键。取词需开启划词翻译。关闭总开关会保留下方的按键和开关设置。</p>
+            <dl id="hoverShortcutBindings" class="shortcut-list" aria-labelledby="hoverShortcutsTitle"></dl>
           </section>
 
           <section id="selectionTranslationSettings" class="settings-panel" aria-labelledby="selectionTranslationSettingsTitle" hidden>
@@ -214,7 +223,11 @@
                 <label data-i18n="selectionShortcutStyle">划词入口样式
                   <select id="selectionTriggerStyle"><option value="dot" data-i18n="dot">小圆点</option><option value="underline" data-i18n="underline">下划线</option></select>
                 </label>
+                <label data-i18n="selectionTriggerAutoHideSeconds">入口自动隐藏时间（秒）
+                  <input id="selectionTriggerAutoHideSeconds" type="number" min="0" step="1" required aria-describedby="selectionTriggerAutoHideHelp" />
+                </label>
               </div>
+              <p id="selectionTriggerAutoHideHelp" class="hint" data-i18n="selectionTriggerAutoHideHelp">输入 0 到 60 之间的整数。设为 0 时，小圆点和下划线不会自动隐藏。</p>
               <p id="selectionDictionaryHelp" class="hint" data-i18n="singleChineseCharactersAndTermsOfUpTo">中文单字和不超过 8 个汉字的词语使用有道汉语词典，显示拼音和释义；字母单词使用上方选择的词典。</p>
               <p class="hint" data-i18n="selectionQueryCommonHelp">所有查询方式均可收藏不超过 1000 个字符的原文及其结果。输入框中的选区始终直接翻译；完全命中术语库时优先显示固定译文。</p>
             </fieldset>
@@ -276,7 +289,7 @@
           <section id="autoTranslationSettings" class="settings-panel" aria-labelledby="autoTranslationSettingsTitle" hidden>
             <div class="settings-panel-heading">
               <h2 id="autoTranslationSettingsTitle" data-i18n="automaticTranslation">自动翻译</h2>
-              <p data-i18n="translatePagesAutomaticallyByLanguageOrSite">按页面语言或站点规则自动开启翻译。</p>
+              <p id="autoTranslateScope" role="status"></p>
             </div>
             <div class="auto-translation-controls">
               <div class="auto-translation-master-group">
@@ -292,7 +305,7 @@
               </div>
               <label id="autoTranslateNonTargetOption" class="auto-language-option" title="在本机识别页面语言，无法可靠识别时跳过；取消勾选后仅按站点列表翻译。" hidden data-i18n-title="pageLanguageIsDetectedLocallyUncertainResultsAre">
                 <input id="autoTranslateNonTarget" type="checkbox" />
-                <span data-i18n="automaticallyTranslatePagesInOtherLanguages">页面语言不是目标语言时自动翻译</span>
+                <span data-i18n="automaticallyTranslatePagesInOtherLanguages">也翻译其他网站上的非目标语言页面</span>
               </label>
             </div>
             <fieldset class="performance-group">

@@ -81,6 +81,16 @@ describe("iframe translation policy", () => {
 });
 
 describe("tab-wide document sessions", () => {
+  it("matches local iframe exclusions against the embedded file's own path", async () => {
+    const f = await fixture();
+    f.update({ ...f.settings(), frameTranslation: { enabled: true, excludeMatches: ["file:///books/private/*"] } });
+    for (const [frameId, url] of ["file:///books/index.html", "file:///books/private/a.htm", "file:///books/public/b.xhtml"].entries()) {
+      await f.manager.handle({ type: "FRAME_REGISTER", documentKey: `key-${frameId}`, url }, { ...f.sender(frameId), url });
+    }
+    expect((await f.action("start")).translated).toBe(2);
+    expect((await f.snapshot()).frames.find(frame => frame.frameId === 1)?.status).toBe("excluded");
+  });
+
   it("starts static top and embedded documents after the background loses its in-memory registry", async () => {
     const f = await fixture(); await f.register(0); await f.register(1); f.discovery();
     const { FrameSessionManager } = await import("../src/background/frame-sessions");

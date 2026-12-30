@@ -31,12 +31,13 @@ function capturePdfSelection(): SelectionSource | undefined {
 }
 
 export function pdfSelectionContext(
-  getSettings: SelectionTranslationContext["getSettings"],
+  getSettings: () => Awaited<ReturnType<SelectionTranslationContext["getSettings"]>>,
   websiteUrl: SelectionTranslationContext["websiteUrl"]
 ): SelectionTranslationContext {
   return {
     captureSelection: capturePdfSelection,
     getSettings,
+    getLanguages: getSettings,
     websiteUrl,
     translate(request, source, signal) {
       const page = source.kind === "range" && originalPage(source.range);

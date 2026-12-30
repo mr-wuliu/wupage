@@ -1,4 +1,4 @@
-import { isLikelyPdfUrl, pdfRedirectKey } from "../pdf/launch";
+import { isLikelyPdfUrl, pdfRedirectKey } from "../shared/pdf-launch";
 
 // A PDF viewer exposes the final download URL, which may already have expired
 // when the user clicks Translate. Retain the publisher URL for this document.

@@ -46,6 +46,24 @@ flowchart LR
 
 主要入口是 `src/background/index.ts`、`src/content/index.ts`，以及根目录的 `popup.html`、`options.html`、`pdf.html`、`vocabulary.html`。消息协议在 `src/shared/types.ts`，默认配置与旧设置兼容分别由 `defaults.ts`、`settings.ts` 管理。
 
+### 模块边界
+
+入口负责挂载界面、注册浏览器事件和连接各功能。其他模块通过函数、类型和回调协作，避免导入会执行初始化的入口。扩展页面和内容脚本通过消息调用后台。`shared/` 只依赖通用代码，跨页面使用的 PDF 启动逻辑位于 `shared/pdf-launch.ts`，需要语言模型目录的状态提示位于 `local/notice.ts`。
+
+| 修改目标 | 负责模块 |
+| --- | --- |
+| 后台消息与设置 | `background/messages.ts` 分派请求并检查发送方。`settings-requests.ts` 在读取与保存设置时核对 OCR 配置和模型状态。 |
+| 翻译请求 | `background/translation.ts` 处理术语、缓存命中和结果顺序。`translation-cache.ts` 管理缓存键、读写及失效。`translation-batches.ts` 负责分批和拆批重试，`translation-scheduler.ts` 管理并发、优先级、排队取消及调试记录，`provider-input.ts` 处理上下文和受保护文本。 |
+| 网页原文 | `content/text-eligibility.ts` 判定可翻译内容，`text-blocks.ts` 判断布局边界，`text-grouping.ts` 分组，`readable-block.ts` 提取正文并保护公式、引用和换行。`paragraph-target.ts` 定位用户点选的段落。 |
+| 网页译文 | `content/dom.ts` 维护原文、译文与段落的绑定，负责失效检查和恢复。`translation-placement.ts` 决定插入位置，`translation-appearance.ts` 管理配色与换行，`translation-placeholders.ts` 管理等待占位。 |
+| 悬浮球 | `content/floating.ts` 管理交互和状态。`floating-menu.ts` 创建菜单，`floating-position.ts` 管理定位与吸附，`debug-panel.ts` 独立处理调试面板。 |
+| 服务设置 | `options/provider-fields.ts` 根据服务配置生成表单，`provider-draft.ts` 读取表单草稿并创建自定义服务。保存、切换和测试由 `options/index.ts` 协调。 |
+| PDF 阅读器 | `pdf/page-extraction.ts` 解析页面，`page-view.ts` 创建页面与原文层，`scheduling.ts` 调度预览，`translation-layer.ts` 绘制译文，`text-fit.ts` 测量字号与溢出，`editor.ts` 处理编辑。文档切换、翻译会话和下载由 `pdf/index.ts` 协调。 |
+
+`tests/module-boundaries.test.ts` 检查静态运行时依赖，防止共享层依赖具体功能、前端直接引用后台实现、业务模块导入应用入口，以及模块循环初始化。Vitest 只扫描 `tests/`，单元测试不会触发扩展资源打包。浏览器验证前需单独构建。
+
+### 功能与数据流
+
 单词本数据模型和规范化位于 `src/shared/vocabulary.ts`，由 `src/background/vocabulary.ts` 统一校验并串行读写 `chrome.storage.local` 中的独立数据项；收藏按规范化词条去重，不记录语言元数据。不要将收藏写入扩展设置、翻译缓存或统计。单词本页面通过后台消息读取和修改数据，设置备份及清缓存不会触碰单词本。Chrome / Edge 与 Firefox 构建都包含 `vocabulary.html` 页面入口。
 
 翻译区域的预置规则位于 `src/shared/element-exclusions.ts`，通过网站和 CSS 选择器复用内容排除逻辑。X 默认保留左侧导航、右侧新闻、趋势、推荐关注和页脚的原文，包含卡片内的关注按钮和更多入口；选择器使用 `data-testid` 或固定链接地址，不依赖界面语言或生成的类名。`elementExclusionDefaultsVersion` 标记新预置规则的迁移，按引入版本补充新增规则，保留同 ID 的修改与关闭状态、显式空列表及此前版本中删除的规则。配置备份保留此标记。`tests/element-exclusions*.test.ts` 和 `npm run test:element-exclusions`（Edge 加 `-- --edge`）验证配置、动态内容与实际扩展行为。
@@ -60,9 +78,17 @@ PDF 的参考文献边界由 `src/pdf/document.ts` 按标题所属栏及上下�
 
 跨页段落由起始页拥有一个共享请求，后续页登记依赖。`src/pdf/translation-queue.ts` 根据请求涉及的任一页判断阅读优先级、取消和重试；注册依赖页不扩大普通段落的翻译范围，翻页及导出复用已完成结果。独立标题、表格、参考文献及归属不明的区域不参与合并。修改此逻辑时运行 `tests/pdf-document.test.ts`、`tests/pdf-paragraph-flow.test.ts`、`tests/pdf-translation-queue.test.ts`、`tests/pdf-opening.test.ts` 和 `tests/pdf-download.test.ts`，再用真实多栏文档检查预览与导出。
 
+PDF 预览优先绘制离阅读位置最近的一页。快速滚动时暂缓启动和拆除预览，已发出的请求可继续写入草稿。停稳后只排版最新结果，折返时复用仍在范围内的页面。离开预览范围的绘制任务在 PDF.js 下次让出执行权时取消。导出直接请求所需页面和最新译文。离屏时释放译文画布和编辑节点。`src/pdf/raster-cache.ts` 仅保留已完成的复杂页原文画布和无文字底图，复用时无需复制像素。离屏缓存按最近使用顺序淘汰，按 RGBA 像素估算每个文档最多保留 40 MiB。切换文档时清空，缩放比例或像素尺寸变化时重新绘制。
+
+PDF.js 会为单词、空格和字形分别创建定位节点。密集页在 `src/pdf/page-view.ts` 中保留精确定位层供划词和查找使用，辅助功能树只暴露一份按原始顺序和换行拼接的文本。阅读文本与查找共用 `originalReadingText`，读屏内容保留原始字符，不做查找用的大小写、连字和连字符归一化。修改时运行 `tests/pdf-page-view.test.ts`、`tests/pdf-selection.test.ts` 和 `tests/pdf-search.test.ts`。在专用 Edge 环境中启用完整辅助功能，检查密集页原文在辅助功能树中只出现一次，验证鼠标拖选、查找高亮、翻译中连续滚动和折返。记录浏览器主进程响应时间及页面长任务，主进程出现阻塞时停止输入。
+
+PDF 标注由 `src/pdf/annotations.ts` 读取和定位，坐标以旋转、裁切后的页面左上角为原点，缩放为 1。原文页读入标准 Highlight 和 Text 批注，`rendering.ts` 按批注 ID 跳过相应的绘制指令，避免删除后仍留在底图。译文标注按块 ID、文字和偏移重新定位。`annotation-view.ts` 只在已挂载的页面上绘制标注，与排版共用撤销历史。`annotation-export.ts` 将原文副本的标注反算回原页坐标，双语导出按左右分栏写入 PDF 批注。验证覆盖 `tests/pdf-annotations.test.ts` 和 `tests/pdf-annotation-view.test.ts`。手动检查多行拖选、划词入口、页面回收再显示、切换视图及下载后重新打开。
+
+译文层按页面缩放比例复用取色结果。多行取色共用一次画布读取，临时像素超过 16 MiB 时按区域读取。完整译文在相同尺寸下重新显示时可以复用初次字号适配结果，手动编辑优先，每次挂载仍检查碰撞和溢出。修改测量逻辑时保留同一轮候选字号的批量写入和读取，避免逐段触发布局。相关回归测试见 `tests/pdf-scheduling.test.ts`、`tests/pdf-rendering.test.ts`、`tests/pdf-raster-cache.test.ts`、`tests/pdf-editor.test.ts` 和 `tests/pdf-translation-layer.test.ts`。
+
 文本翻译先经过后台的缓存与批次调度，再进入服务适配层；返回值通过格式与受保护内容校验后交还调用方。网页 DOM 操作留在内容脚本，服务协议处理留在后台，公共配置和类型放入共享层。
 
-`src/background/providers.ts` 是服务工厂；`providers/` 按在线翻译服务、LLM 和 HTTP 模板组织适配器，`provider-transport.ts` 统一管理超时、重试与响应读取。网页渐进扫描的分块、让出主线程及变更补扫位于 `src/content/progressive-scan.ts`，内容判断与渲染仍由 `dom.ts` 处理。正文采集测试使用与产品相同的渐进扫描入口。
+`src/background/providers.ts` 是服务工厂。`providers/` 按在线翻译服务、LLM 和 HTTP 模板组织适配器，`provider-transport.ts` 统一管理超时、重试与响应读取。网页渐进扫描的分块、让出主线程及变更补扫位于 `src/content/progressive-scan.ts`，被遮挡内容的重扫队列位于 `hidden-scan-roots.ts`。正文采集测试使用与产品相同的渐进扫描入口。
 
 Google 免费翻译由 `google-web-transport.ts` 管理两个批量协议，优先 `translateHtml`，必要时切换到 `clients5.google.com/translate_a/t`。前端请求信息仅从固定 Google 来源读取并短暂缓存在内存中，不执行下载脚本；`google-context.ts` 负责转义原文和严格校验 HTML 段落对应，无法对应时使用备用协议按段翻译。备用 GET 请求保留本地换行并限制编码后的 URL 长度；两条协议共用单次操作期限，取消后不再切换，限流时保留 `Retry-After`。`tests/google-web-transport.test.ts` 与 `tests/google-context.test.ts` 覆盖协议、响应校验和生命周期。
 
@@ -74,7 +100,11 @@ DeepL 适配位于 `src/background/providers/deepl.ts`，负责语言代码、�
 
 可见性判断沿插槽实际渲染路径检查样式，分别处理顶层浮层、定位包含块、根容器的溢出传播、绘制包含和基本裁剪形状。内容归属与原文恢复继续使用原 DOM 路径。构建后运行 `node scripts/test-content-visibility.mjs`，可加 `--edge` 或 `--firefox`，使用离线样例和本地模拟翻译验证浏览器原生交叉区域、三种显示模式、链接、动态弹窗及原文恢复；报告保存在 `.npm-cache/content-visibility/`。修改可见性逻辑时，应保留可见与不可见的成对样例。
 
-网页翻译使用绑定到原节点的写入计划。`translation-boundaries.ts` 将自定义组件、插槽和交互元素作为独立范围；`dom-roots.ts` 通过扩展接口发现开放及封闭的 Shadow DOM，并记录实际插槽路径。`TextSegment.text` 保留可读原文，`requestText` 按需生成用于传输的格式标记。`inline-translation.ts` 只接纳已确认的句内格式，替换模式复用原文本和格式节点，双语模式生成展示副本。共享校验器检查标记数量、配对、嵌套和非空内容；失效结果不写入页面，后台对损坏标记执行有界重试和保留结构的分片回退。本地引擎将这些格式标记转换为受限 HTML，利用 Bergamot 对齐后再还原标记；其他服务继续使用受保护的文本协议。
+网页翻译使用绑定到原节点的写入计划。`translation-boundaries.ts` 将自定义组件、插槽和交互元素作为独立范围；`dom-roots.ts` 发现组件并记录实际插槽路径。`TextSegment.text` 保留可读原文，`requestText` 按需生成用于传输的格式标记。`inline-translation.ts` 只接纳已确认的句内格式，替换模式复用原文本和格式节点，双语模式生成展示副本。共享校验器检查标记数量、配对、嵌套和非空内容；失效结果不写入页面，后台对损坏标记执行有界重试和保留结构的分片回退。本地引擎将这些格式标记转换为受限 HTML，利用 Bergamot 对齐后再还原标记；其他服务继续使用受保护的文本协议。
+
+开放的 Shadow DOM 直接读取 `element.shadowRoot`，Firefox 也可直接读取封闭根。为减少 Edge 的扩展活动日志写入，Chromium 整页扫描只对自定义元素、有 `is` 或 `exportparts` 属性的宿主、带 ID 的空挂载点以及含直接插槽子元素（`[slot]`）的宿主查询封闭根。没有这些特征的普通元素若使用封闭根，整页扫描可能遗漏其内部文本。定位框架时还检查匿名空挂载点，划词时按焦点和选区边界查找。
+
+封闭根按宿主弱引用缓存。未命中的宿主在自定义元素升级或重新开始整页扫描时可重查。布局、插槽路径和译文校验只读取原生属性与已有结果。界面文案在同一浏览器接口下按消息键复用最近一组参数的结果。`tests/shadow-content.test.ts` 和 `tests/i18n.test.ts` 检查重复扫描、动态增删和界面刷新时的扩展 API 调用次数。
 
 `npm run test:structured:edge` 和 `npm run test:structured:firefox` 使用独立浏览器配置与本地翻译服务，检查开放/封闭组件、原节点身份、格式顺序、点击行为、动态更新及精确恢复。真实本地模型验证使用 `npm run test:structured:local`，需先构建 Firefox，并通过 `LOCAL_MODEL_FIXTURE_DIR` 指向已有的 `en-zh-Hans` 模型目录；测试校验模型文件哈希，不下载模型。模型 HTML 对齐结果不符合结构约束时，测试同时检查受保护文本回退。
 

@@ -125,6 +125,8 @@ export function serializeSrt(cues: readonly SubtitleCue[], offset = 0): string {
 const MAX_BATCH_CUES = 8;
 const MAX_BATCH_CHARS = 3000;
 const MAX_LOOKAHEAD_CUES = 128;
+const LOOKAHEAD_SECONDS = 45;
+const REFILL_SECONDS = 30;
 type TranslateSubtitles = (texts: string[], signal?: AbortSignal) => Promise<string[]>;
 
 function storeTranslations(cache: Map<string, string>, texts: string[], result: string[]): void {
@@ -178,23 +180,26 @@ export class SubtitleTranslator {
   private windowStart = Infinity;
   private windowEnd = -Infinity;
   private time = 0;
-  private busy = false;
+  private readonly pending = new Map<AbortController, string[]>();
   private disposed = false;
-  private controller?: AbortController;
   error = "";
 
   constructor(
     private readonly readCues: () => SubtitleCue[],
     private readonly translate: TranslateSubtitles,
-    private readonly changed: () => void
-  ) {}
+    private readonly changed: () => void,
+    private readonly concurrency = 1,
+    previous?: { source: string; translation: string }
+  ) {
+    if (previous?.source && previous.translation) this.cache.set(previous.source, previous.translation);
+  }
 
   update(time: number): void {
     if (this.disposed) return;
-    if (Math.abs(time - this.time) > 2) this.controller?.abort();
+    if (Math.abs(time - this.time) > 2) this.cancelPending();
     this.time = time;
     this.changed();
-    void this.pump();
+    this.pump();
   }
 
   current(progressive = false): { source: string; translation: string } {
@@ -215,7 +220,12 @@ export class SubtitleTranslator {
   cachedTranslation(text: string): string | undefined { return this.cache.get(text); }
 
   retry(): void { this.error = ""; this.update(this.time); }
-  dispose(): void { this.disposed = true; this.controller?.abort(); this.cache.clear(); }
+  dispose(): void { this.disposed = true; this.cancelPending(); this.cache.clear(); }
+
+  private cancelPending(): void {
+    for (const controller of this.pending.keys()) controller.abort();
+    this.pending.clear();
+  }
 
   private readWindow(): SubtitleCue[] {
     const cues = this.readCues();
@@ -264,24 +274,46 @@ export class SubtitleTranslator {
     return this.activeCues;
   }
 
-  private async pump(): Promise<void> {
-    if (this.disposed || this.busy || this.error) return;
+  private pump(): void {
+    const limit = Math.min(2, this.concurrency);
+    if (this.disposed || this.pending.size >= limit || this.error) return;
     const upcoming = [...this.readWindow()];
     for (let index = this.nextCue; upcoming.length < MAX_LOOKAHEAD_CUES && index < this.sentences.length; index++) {
       const cue = this.sentences[index];
-      if (cue.start > this.time + 45) break;
+      if (cue.start > this.time + LOOKAHEAD_SECONDS) break;
       upcoming.push(cue);
     }
-    const texts: string[] = [];
-    let size = 0;
+    const scheduled = new Set([...this.pending.values()].flat());
+    const missing: SubtitleCue[] = [];
     for (const cue of upcoming) {
-      if (this.cache.has(cue.text) || texts.includes(cue.text)) continue;
-      if (texts.length && (size + cue.text.length > MAX_BATCH_CHARS || texts.length >= MAX_BATCH_CUES)) break;
-      texts.push(cue.text); size += cue.text.length;
+      if (this.cache.has(cue.text) || scheduled.has(cue.text)) continue;
+      scheduled.add(cue.text);
+      missing.push(cue);
     }
-    if (!texts.length) return;
-    this.busy = true;
-    const controller = new AbortController(); this.controller = controller;
+    // Once playback is buffered, refill in groups instead of sending one
+    // request per distant line as it enters the window.
+    if (!missing.length || (missing.length < MAX_BATCH_CUES && missing[0].start > this.time + REFILL_SECONDS
+      && upcoming[0].start < missing[0].start)) return;
+    // Isolate current cues from a long batch so they can render before
+    // prefetch finishes. Keep one- and two-line requests together.
+    const urgentUntil = missing.length > 2 && missing[0].start <= this.time + 1 ? Math.max(this.time, missing[0].start) : -Infinity;
+    for (let index = 0; index < missing.length && this.pending.size < limit;) {
+      const urgent = missing[index].start <= urgentUntil;
+      const texts: string[] = [];
+      let size = 0;
+      while (index < missing.length && texts.length < MAX_BATCH_CUES) {
+        const cue = missing[index];
+        if (urgent && cue.start > urgentUntil) break;
+        if (texts.length && size + cue.text.length > MAX_BATCH_CHARS) break;
+        texts.push(cue.text); size += cue.text.length; index++;
+      }
+      void this.runBatch(texts);
+    }
+  }
+
+  private async runBatch(texts: string[]): Promise<void> {
+    const controller = new AbortController();
+    this.pending.set(controller, texts);
     try {
       const result = await this.translate(texts, controller.signal);
       if (this.disposed || controller.signal.aborted) return;
@@ -289,11 +321,9 @@ export class SubtitleTranslator {
     } catch (error) {
       if (!this.disposed && !controller.signal.aborted) this.error = error instanceof Error ? error.message : String(error);
     } finally {
-      this.busy = false;
-      if (!this.disposed) {
+      if (this.pending.delete(controller) && !this.disposed) {
         this.changed();
-        // A seek may have changed the desired window while this request was pending.
-        if (!this.error) void this.pump();
+        this.pump();
       }
     }
   }

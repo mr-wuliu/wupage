@@ -1,6 +1,7 @@
 import { t } from "../shared/i18n";
 import { validatePdfMathTranslation } from "./math";
-import { PDF_TOC_LOCATOR, type PdfTextBlock } from "./model";
+import type { PdfTextBlock } from "./model";
+import { preserveReferences } from "./references";
 import { normalizeProtectedText } from "../shared/protected-text";
 
 export interface PdfDocumentPage {
@@ -15,34 +16,17 @@ export interface PdfDocumentContext {
   abbreviations: Map<string, string>;
 }
 
-const REFERENCE_HEADING = /^(?:(?:\d+|[IVX]+)[.)]?\s+)?(?:references|bibliography|literature cited|参考文献|參考文獻)$/iu;
-const NEXT_SECTION = /^(?:(?:\d+|[A-Z])[.)]?\s+)?(?:appendix(?:\s+[A-Z\d]+)?|acknowledg(?:e)?ments?|funding|contributors|author contributions|declaration of interests|competing interests|supplementary (?:material|information)|附录|附錄|致谢|致謝)$/iu;
-const BOOK_DIVISION = /^(?:(?:chapter|part)\s+(?:\d+|[ivxlcdm]+)\b(?:\s*[:.–—-]\s*.+)?|第[零〇一二三四五六七八九十百千\d]+[章节節部篇](?:\s+.+)?|(?:about the )?(?:authors|editors)(?: and contributors)?|about the contributors|index|索引)$/iu;
-const AUTHOR_REFERENCE = /^[\p{Lu}][\p{L}'’\-]+,?\s+(?:[A-Z][.,]?\s*){1,4}(?:[,;]|\(?\d{4}|[\p{Lu}][\p{L}'’\-]+)/u;
-
-function isReferenceEntry(block: PdfTextBlock): boolean {
-  const text = block.text.trim();
-  if (/^\[\d+\]\s*\p{L}/u.test(text)) return true;
-  const entry = text.replace(/^\d+[.)]?\s+/u, "");
-  // A numbered section title alone is weak evidence. Look for author initials
-  // or a publication year following the author names as in an unnumbered list.
-  return AUTHOR_REFERENCE.test(entry) || /^\p{Lu}[\p{L}\p{M} ,.'&’–-]{2,140}[(\s](?:1[5-9]|20)\d{2}\b/u.test(entry);
-}
-
-function hasContentsLocator(block: PdfTextBlock, page: PdfDocumentPage): boolean {
-  const title = block.lines.at(-1);
-  if (!title) return false;
-  return page.blocks.some(({ text, lines }) => lines.length === 1 && PDF_TOC_LOCATOR.test(text.trim())
-    && lines[0].x > title.x + title.width && Math.abs(lines[0].baselineY - title.baselineY) < block.fontSize * 0.4);
-}
-
 export function preparePdfDocument(pages: PdfDocumentPage[], name: string): PdfDocumentContext {
   preserveReferences(pages);
   const headers = new Map<string, number>();
   for (const page of pages) for (const text of new Set(page.blocks.filter((block) => isMarginBlock(block, page.height)).map((block) => block.text))) {
     headers.set(text, (headers.get(text) ?? 0) + 1);
   }
-  const source = pages.map((page) => page.sourceText).join("\n");
+  // Bibliographies can define unrelated abbreviations. Keep those out of the
+  // glossary as well as the paragraphs sent for translation.
+  const source = pages.map(page => page.blocks.some(block => block.role === "reference")
+    ? page.blocks.filter(block => block.role !== "reference" && !block.backgroundText).map(sourceBlockText).join(" ")
+    : page.sourceText).join("\n");
   // An adsorbed species (CO*) may be referred to without the star in prose
   // or a table. Keep its plain spelling as searchable text. Requiring the
   // marked form avoids treating ordinary words like NO as chemistry globally.
@@ -116,59 +100,21 @@ function isMarginBlock(block: PdfTextBlock, height: number): boolean {
   return block.text.length < 300 && (y < height * 0.06 || y > height * 0.9);
 }
 
-function preserveReferences(pages: PdfDocumentPage[]): void {
-  let active = false;
-  for (let pageIndex = 0; pageIndex < pages.length; pageIndex++) {
-    const page = pages[pageIndex];
-    const first = page.blocks.find(block => !isMarginBlock(block, page.height));
-    if (active && first && BOOK_DIVISION.test(first.lines[0]?.text.trim() ?? "")) active = false;
-    const heading = page.blocks.find(block => !block.tocPart && REFERENCE_HEADING.test(block.text.trim())
-      && !hasContentsLocator(block, page));
-    if (!active) {
-      if (!heading) continue;
-      const entriesFollow = page.blocks.some(block => isReferenceEntry(block) && afterHeading(block, heading, page))
-        || pages[pageIndex + 1]?.blocks.some(isReferenceEntry);
-      if (!entriesFollow) continue;
-    }
-    // Extraction can join a heading to the paragraph below it. Its first
-    // visual line still marks the end of the bibliography.
-    const nextSections = page.blocks.filter((block) => {
-      const line = block.lines[0]?.text.trim() ?? "";
-      return !block.tocPart && (NEXT_SECTION.test(line) || BOOK_DIVISION.test(line)) && (!heading || afterHeading(block, heading, page));
+// Format 0 is the original bold prefix. Link labels get their own protected
+// pairs, so a translator may reorder them without receiving the link targets.
+function formattedSource(block: PdfTextBlock): string {
+  const boldEnd = block.boldPrefix && block.text.startsWith(block.boldPrefix) ? block.boldPrefix.length : 0;
+  const section = (start: number, end: number) => {
+    let text = "", cursor = start;
+    block.links?.forEach((span, i) => {
+      if (span.start < start || span.end > end || span.end <= span.start) return;
+      text += block.text.slice(cursor, span.start) + `⟪WUPAGEOPEN${i + 1}⟫`
+        + block.text.slice(span.start, span.end) + `⟪WUPAGECLOSE${i + 1}⟫`;
+      cursor = span.end;
     });
-    for (const block of page.blocks) {
-      if (block === heading || block.tocPart || nextSections.includes(block)) continue;
-      const line = block.lines[0];
-      if (!line || line.baselineY < page.height * 0.045 || line.baselineY > page.height * 0.94) continue;
-      if (!active && heading && !afterHeading(block, heading, page)) continue;
-      if (nextSections.some((section) => afterHeading(block, section, page))) continue;
-      block.translatable = false;
-      block.preserveOriginal = true;
-      block.role = "reference";
-    }
-    active = nextSections.length === 0;
-  }
-}
-
-function afterHeading(block: PdfTextBlock, heading: PdfTextBlock, page: PdfDocumentPage): boolean {
-  const line = block.lines[0];
-  if (!line || !heading.lines.length) return false;
-  const left = Math.min(...block.lines.map((entry) => entry.x));
-  const right = Math.max(...block.lines.map((entry) => entry.x + entry.width));
-  const headingLeft = Math.min(...heading.lines.map((entry) => entry.x));
-  const headingRight = Math.max(...heading.lines.map((entry) => entry.x + entry.width));
-  const center = (headingLeft + headingRight) / 2;
-  const columns = page.blocks.filter((entry) => entry.lines.length >= 2 && entry.text.length >= 60
-    && entry.fontSize <= heading.fontSize * 1.35).map((entry) => ({
-    left: Math.min(...entry.lines.map(line => line.x)),
-    right: Math.max(...entry.lines.map(line => line.x + line.width))
-  })).filter((entry) => entry.left <= center && entry.right >= center && entry.right - entry.left < page.width * 0.7)
-    .sort((a, b) => (b.right - b.left) - (a.right - a.left));
-  const column = columns[0] ?? { left: headingLeft, right: headingRight };
-  // Use the column's actual horizontal span so a narrow gutter does not put
-  // the tail of the preceding column below a heading in the next one.
-  return left > column.right + block.fontSize * 0.4 || (right >= column.left && left <= column.right
-    && line.baselineY < heading.lines[0].baselineY - block.fontSize * 0.3);
+    return text + block.text.slice(cursor, end);
+  };
+  return (boldEnd ? `⟪WUPAGEOPEN0⟫${section(0, boldEnd)}⟪WUPAGECLOSE0⟫` : "") + section(boldEnd, block.text.length);
 }
 
 export function preparePdfTranslation(block: PdfTextBlock, abbreviations: ReadonlyMap<string, string>): {
@@ -182,8 +128,7 @@ export function preparePdfTranslation(block: PdfTextBlock, abbreviations: Readon
     literals.push({ placeholder, text });
     return placeholder;
   };
-  const source = block.boldPrefix && block.text.startsWith(block.boldPrefix)
-    ? `⟪WUPAGEOPEN0⟫${block.boldPrefix}⟪WUPAGECLOSE0⟫${block.text.slice(block.boldPrefix.length)}` : block.text;
+  const source = formattedSource(block);
   let text = source.split(/(⟪WUPAGE(?:OPEN|CLOSE)?\d+⟫)/gu).map((part) => {
     if (/^⟪WUPAGE(?:OPEN|CLOSE)?\d+⟫$/u.test(part)) return part;
     return part.replace(/\[\d+(?:\s*[,;–−-]\s*\d+)*\]|https?:\/\/[^\s]+|\b[A-Z][A-Z\d-]{0,11}\b|(?<![\p{L}\p{N}])\d+(?:[·.,]\d+)*(?:\s*[–−-]\s*\d+(?:[·.,]\d+)*)?(?:%|‰)?(?!\p{L})/gu,
@@ -192,7 +137,7 @@ export function preparePdfTranslation(block: PdfTextBlock, abbreviations: Readon
   }).join("");
   if (block.role === "figure-label") text = text.replace(/^([A-Z])(?=\s)/u, protect);
   return { text, restore: (translation) => {
-    if (block.boldPrefix) {
+    if (block.boldPrefix || block.links?.length) {
       const normalized = normalizeProtectedText(text, translation);
       if (normalized === undefined) throw new Error(t("theServiceDidNotPreserveTextFormattingRetry"));
       translation = normalized;

@@ -1,10 +1,12 @@
 import { initializeInterfaceLanguage, t } from "../shared/i18n";
 import { SETTINGS_KEY } from "../shared/defaults";
 import { getSettings } from "../shared/settings";
+import { isLocalHtmlUrl } from "../shared/file-access";
 import type { ExtensionSettings, RuntimeRequest, RuntimeResponse } from "../shared/types";
 
 export const PAGE_MENU_ID = "wupage-toggle-page-translation";
 const LEGACY_MENU_IDS = ["wupage-translate-paragraph", "wupage-restore-paragraph"];
+const WEB_PATTERNS = ["http://*/*", "https://*/*"];
 let refreshActivePage = async (): Promise<void> => {};
 
 export function initPageContextMenu(): void {
@@ -14,6 +16,7 @@ export function initPageContextMenu(): void {
   });
   let enabled = false;
   let translated = false;
+  let localHtml = false;
   let revision = 0;
   let settingsRevision = 0;
   // Old persistent items must be removed before the new entry appears.
@@ -27,7 +30,8 @@ export function initPageContextMenu(): void {
         title: translated ? t("restoreOriginal") : t("translateFullPage"),
         // 'page' also covers ordinary text in frames. Adding 'frame', 'link' or
         // 'selection' can overlap the image entry and recreate Chrome's submenu.
-        contexts: ["page"], documentUrlPatterns: ["http://*/*", "https://*/*"], visible: enabled
+        contexts: ["page"], visible: enabled,
+        documentUrlPatterns: localHtml ? [...WEB_PATTERNS, "file:///*"] : WEB_PATTERNS
       });
     });
     return updates;
@@ -35,16 +39,20 @@ export function initPageContextMenu(): void {
   refreshActivePage = async () => {
     const current = ++revision;
     let next = false;
+    let nextLocalHtml = false;
     try {
       const [tab] = await chrome.tabs.query({ active: true, lastFocusedWindow: true });
       if (tab?.id !== undefined) {
         const response = await chrome.tabs.sendMessage(tab.id, { type: "GET_TRANSLATION_STATE" } satisfies RuntimeRequest,
           { frameId: 0 }) as RuntimeResponse | undefined;
         next = response?.ok === true && (response.data as { translated?: unknown } | undefined)?.translated === true;
+        // Only offer the file menu after the authorized HTML document has answered.
+        nextLocalHtml = response?.ok === true && isLocalHtmlUrl(tab.url);
       }
     } catch { /* New, restricted and stale pages have no content listener. */ }
     if (current !== revision) return;
     translated = next;
+    localHtml = nextLocalHtml;
     await sync();
   };
   const refresh = () => { void refreshActivePage().catch(reportError); };
@@ -93,6 +101,8 @@ function upsertMenu(properties: chrome.contextMenus.CreateProperties): Promise<v
 
 export async function handlePageMenuClick(info: chrome.contextMenus.OnClickData, tab?: chrome.tabs.Tab): Promise<void> {
   if (info.menuItemId !== PAGE_MENU_ID || tab?.id === undefined) return;
+  const address = tab.url ?? info.pageUrl;
+  if (address?.startsWith("file:") && !isLocalHtmlUrl(address)) return;
   if (!(await getSettings()).contextMenuTranslationEnabled) return;
   try {
     // The content action rechecks live state, including pending translations.

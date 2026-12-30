@@ -1,7 +1,7 @@
-import { t } from "./i18n";
-import type { ExtensionSettings } from "./types";
-import type { sendRuntimeMessage } from "./messaging";
-import { getLocalRoute, type LocalModelStatus } from "../local/models";
+import { t } from "../shared/i18n";
+import type { ExtensionSettings } from "../shared/types";
+import type { sendRuntimeMessage } from "../shared/messaging";
+import { getLocalRoute, type LocalModelStatus } from "./models";
 
 export function localProviderNotice(settings: ExtensionSettings): string | undefined {
   if (settings.providers.find((provider) => provider.id === settings.activeProviderId)?.type !== "firefox-local") return undefined;

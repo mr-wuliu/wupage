@@ -8,12 +8,27 @@ import { getPageTranslationState, hidePageTranslation, setPageTranslationDisplay
   subscribePageTranslationState, type PageTranslationResult } from "./page-translation";
 import { sendRuntimeRequest } from "./runtime";
 import { translateShortcutParagraphs } from "./paragraph-shortcut";
+import { hoverTranslation } from "./hover-translation";
+import type { HoverAction } from "./keyboard-shortcuts";
+import type { SelectionTranslationController } from "./selection-translation";
 
 let pageRevision = 0;
 let startingPage = false;
 let modeUpdate = Promise.resolve();
 let noticeTimer: number | undefined;
 let stopPageNotice: (() => void) | undefined;
+
+export function pageHoverShortcuts(selection?: SelectionTranslationController): HoverAction {
+  const translate = hoverTranslation(selection);
+  return async (command, x, y) => {
+    try {
+      await translate(command, x, y);
+      if (command === "hover-paragraph") refreshTranslationState();
+    } catch (error) {
+      showShortcutNotice(error instanceof Error ? error.message : String(error), true);
+    }
+  };
+}
 
 /** Shared actions for configurable page shortcuts and internal extension messages. */
 export async function executeTranslationShortcut(command: TranslationShortcut): Promise<void> {

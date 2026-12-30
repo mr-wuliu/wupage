@@ -27,9 +27,15 @@ export default defineConfig(({ mode }) => {
   const target = firefox ? "firefox154" : "chrome120";
   const sourcemap = process.env.WUPAGE_SOURCEMAP === "1";
   return {
-    test: { setupFiles: ["./tests/helpers/browser-i18n.ts"], maxWorkers: 2, css: { include: [/\.css\?raw$/] } },
+    test: {
+      dir: "tests",
+      setupFiles: ["./tests/helpers/browser-i18n.ts"],
+      maxWorkers: 2,
+      css: { include: [/\.css\?raw$/] }
+    },
     plugins: [{
       name: "bundle-local-ocr-runtime",
+      apply: "build",
       async closeBundle() {
         const [runtime, bergamot] = await Promise.all([verifyOcrRuntime(__dirname), verifyBergamotRuntime(__dirname)]);
         // Manifest content scripts are classic scripts. Bundle them independently

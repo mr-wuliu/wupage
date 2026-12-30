@@ -231,6 +231,30 @@ describe("options provider model and test state", () => {
     expect(JSON.parse(query<HTMLTextAreaElement>("[data-field='requestBodyTemplate']").value).thinking.type).toBe("enabled");
   });
 
+  it("uses the draft OpenAI endpoint when previewing and loading the default request", async () => {
+    stored.activeProviderId = "openai-compatible";
+    await mount();
+    const url = query<HTMLInputElement>("[data-field='baseURL']");
+    const body = query<HTMLTextAreaElement>("[data-field='requestBodyTemplate']");
+    expect(JSON.parse(body.value).reasoning_effort).toBe("none");
+
+    url.value = "https://proxy.example.com/v1";
+    url.dispatchEvent(new Event("input", { bubbles: true }));
+    expect(JSON.parse(body.value)).not.toHaveProperty("reasoning_effort");
+    url.value = "https://api.openai.com:443/v1/";
+    url.dispatchEvent(new Event("change", { bubbles: true }));
+    expect(JSON.parse(body.value).reasoning_effort).toBe("none");
+
+    url.value = "https://proxy.example.com/v1";
+    url.dispatchEvent(new Event("change", { bubbles: true }));
+    query<HTMLButtonElement>("#providerAdvancedTab").click();
+    query<HTMLButtonElement>("[data-action='load-default-request-template']").click();
+    expect(JSON.parse(body.value)).not.toHaveProperty("reasoning_effort");
+    query<HTMLButtonElement>("#save").click();
+    await vi.waitFor(() => expect(stored.providers.find(p => p.id === "openai-compatible"))
+      .toMatchObject({ baseURL: url.value, requestTemplate: { enabled: true, body: body.value } }));
+  });
+
   it("updates default authentication placeholders with the draft key without overwriting custom headers", async () => {
     await mount();
     const key = query<HTMLInputElement>("[data-field='apiKey']");
@@ -329,28 +353,28 @@ describe("options provider model and test state", () => {
     await vi.waitFor(() => expect(stored.providers.find(entry => entry.id === "http-template")).toMatchObject({ headers: { "x-session": "http" } }));
   });
 
-  it("reveals the default language checkbox with the master switch and preserves an unchecked choice", async () => {
+  it.each(["site", "master"])("keeps a new allowlist site-only when selecting the %s first", async first => {
     await mount();
     const enabled = query<HTMLInputElement>("#autoTranslateEnabled");
     const foreign = query<HTMLInputElement>("#autoTranslateNonTarget");
     const option = query<HTMLElement>("#autoTranslateNonTargetOption");
-    const siteInput = query<HTMLInputElement>(".auto-site-pattern");
+    const site = query<HTMLInputElement>("#autoTranslateSites input[data-preset='github.com']");
     expect(option.hidden).toBe(true);
     expect(foreign.disabled).toBe(true);
+    if (first === "site") site.click();
     enabled.click();
+    if (first === "master") site.click();
     expect(option.hidden).toBe(false);
-    expect(foreign.type).toBe("checkbox");
     expect(foreign.disabled).toBe(false);
-    expect(foreign.checked).toBe(true);
-    foreign.click();
+    expect(foreign.checked).toBe(false);
     enabled.click();
     expect(option.hidden).toBe(true);
     expect(foreign.disabled).toBe(true);
     enabled.click();
     expect(foreign.checked).toBe(false);
-    expect(query<HTMLInputElement>(".auto-site-pattern")).toBe(siteInput);
+    expect(site.checked).toBe(true);
     query<HTMLButtonElement>("#save").click();
-    await vi.waitFor(() => expect(stored.autoTranslation).toMatchObject({ enabled: true, nonTargetLanguage: false }));
+    await vi.waitFor(() => expect(stored.autoTranslation).toMatchObject({ enabled: true, nonTargetLanguage: false, presetSites: ["github.com"] }));
     expect(option.hidden).toBe(false);
     expect(foreign.checked).toBe(false);
   });

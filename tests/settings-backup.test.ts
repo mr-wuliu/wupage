@@ -43,6 +43,16 @@ function fixture(): ExtensionSettings {
 }
 
 describe("settings backup format", () => {
+  it("preserves disabled auto-hide, upgrades older backups and rejects invalid delays", () => {
+    const settings = fixture();
+    settings.selectionTranslation!.triggerAutoHideSeconds = 0;
+    const text = serializeSettingsBackup(createSettingsBackup(settings, "1.28.0", now));
+    expect(parseSettingsBackup(text).settings.selectionTranslation?.triggerAutoHideSeconds).toBe(0);
+    const legacy = text.replace(/^triggerAutoHideSeconds = 0\r?\n/mu, "");
+    expect(parseSettingsBackup(legacy).settings.selectionTranslation?.triggerAutoHideSeconds).toBe(2);
+    expect(() => parseSettingsBackup(text.replace("triggerAutoHideSeconds = 0", "triggerAutoHideSeconds = 61"))).toThrow();
+  });
+
   it.each(["auto", "dictionary-first", "translation-first"] as const)("round-trips the selection lookup mode %s in preferences and full backups", queryMode => {
     const settings = fixture();
     settings.selectionTranslation!.queryMode = queryMode;
@@ -50,6 +60,22 @@ describe("settings backup format", () => {
       const backup = createSettingsBackup(settings, "1.25.0", now, { includeKeys });
       expect(parseSettingsBackup(serializeSettingsBackup(backup)).settings.selectionTranslation?.queryMode).toBe(queryMode);
     }
+  });
+
+  it("restores custom hover keys and treats old backups as opted out", () => {
+    const settings = fixture();
+    settings.localShortcuts!["hover-word"] = "Shift+F8";
+    settings.shortcutEnabled!["hover-word"] = true;
+    const text = serializeSettingsBackup(createSettingsBackup(settings, "1.28.0", now));
+    const saved = parseSettingsBackup(text).settings;
+    expect(saved.localShortcuts?.["hover-word"]).toBe("Shift+F8");
+    expect(saved.shortcutEnabled).toMatchObject({ "hover-translation": false, "hover-word": true });
+    const withoutMaster = text.replace(/^hover-translation = false$/mu, "");
+    expect(parseSettingsBackup(withoutMaster).settings.shortcutEnabled?.["hover-translation"]).toBe(true);
+    const legacy = parseSettingsBackup(withoutMaster.replace(/^hover-(word|paragraph) = .*$/gmu, "")).settings;
+    expect(legacy.localShortcuts).toMatchObject({ "hover-word": "Alt", "hover-paragraph": "Ctrl" });
+    expect(legacy.shortcutEnabled).toMatchObject({ "hover-translation": false, "hover-word": false, "hover-paragraph": false });
+    expect(() => parseSettingsBackup(text.replace('"Shift+F8"', '"Ctrl+Ctrl"'))).toThrow();
   });
 
   it("uses automatic lookup for older backups and rejects unsupported lookup modes", () => {

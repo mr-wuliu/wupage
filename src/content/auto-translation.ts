@@ -5,6 +5,7 @@ import { hasPageTranslations } from "./dom";
 import { getPageTranslationState, hidePageTranslation, loadPageTranslationSettings, startPageTranslation, subscribePageTranslationState } from "./page-translation";
 import { sendRuntimeRequest } from "./runtime";
 import { observeDocumentSample, sampleDocumentText } from "./frame-sample";
+import { isHtmlDocument } from "../shared/html";
 
 interface AutoTranslationDependencies {
   loadSettings: () => Promise<ExtensionSettings>;
@@ -19,7 +20,7 @@ const OWNED = '.wupage-translation,.wupage-translation-pending,#wupage-floating-
 
 export function initAutoTranslation(overrides: Partial<AutoTranslationDependencies> = {}): () => void {
   if (typeof document === "undefined" || typeof window === "undefined" || window.top !== window
-    || !/^https?:$/u.test(location.protocol) || !["text/html", "application/xhtml+xml"].includes(document.contentType)) return () => {};
+    || !/^https?:$/u.test(location.protocol) || !isHtmlDocument()) return () => {};
   const deps: AutoTranslationDependencies = {
     loadSettings: loadPageTranslationSettings,
     start: startPageTranslation,

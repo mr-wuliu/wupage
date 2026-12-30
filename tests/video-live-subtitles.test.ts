@@ -3,6 +3,55 @@ import { LiveSubtitleTranslator } from "../src/video/live-subtitles";
 beforeEach(() => vi.useFakeTimers());
 afterEach(() => vi.useRealTimers());
 describe("rendered subtitle scheduling", () => {
+  it("dispatches a growing first caption within 300 ms and bounds the update rate and concurrency", async () => {
+    const translate = vi.fn(() => new Promise<string[]>(() => {}));
+    const session = new LiveSubtitleTranslator(translate, vi.fn(), 5);
+    let text = "This";
+    for (let index = 0; index < 20; index++) {
+      session.update(text += " word");
+      await vi.advanceTimersByTimeAsync(100);
+      if (index === 2 || index === 6) expect(translate).toHaveBeenCalledTimes(1);
+    }
+    expect(translate).toHaveBeenCalledTimes(2);
+    session.dispose();
+  });
+  it("never lets a slow rolling reply replace a newer translation", async () => {
+    const replies: Array<(values: string[]) => void> = [];
+    const translate = vi.fn(() => new Promise<string[]>(resolve => replies.push(resolve)));
+    const session = new LiveSubtitleTranslator(translate, vi.fn(), 2);
+    session.update("This tool"); await vi.advanceTimersByTimeAsync(180);
+    session.update("This tool works."); await vi.advanceTimersByTimeAsync(500);
+    expect(replies).toHaveLength(2);
+    replies[1](["这工具有效。"]); await vi.advanceTimersByTimeAsync(0);
+    replies[0](["这工具"]); await vi.advanceTimersByTimeAsync(0);
+    expect(session.current()).toEqual({ source: "This tool works.", translation: "这工具有效。" });
+    expect(translate).toHaveBeenCalledTimes(2);
+    session.dispose();
+  });
+  it("coalesces to the latest text while a single provider slot is occupied", async () => {
+    let finish!: (values: string[]) => void;
+    const translate = vi.fn().mockImplementationOnce(() => new Promise<string[]>(resolve => { finish = resolve; }))
+      .mockResolvedValue(["最新"]);
+    const session = new LiveSubtitleTranslator(translate, vi.fn(), 1);
+    session.update("One"); await vi.advanceTimersByTimeAsync(300);
+    session.update("One two"); await vi.advanceTimersByTimeAsync(600);
+    session.update("One two three"); await vi.advanceTimersByTimeAsync(600);
+    expect(translate).toHaveBeenCalledOnce();
+    finish(["一"]); await vi.advanceTimersByTimeAsync(1);
+    expect(translate.mock.calls[1][0]).toEqual(["One two three"]);
+    expect(session.current().translation).toBe("最新");
+    session.dispose();
+  });
+  it("translates a short new sentence before it expires even when a canceled reply never settles", async () => {
+    const translate = vi.fn().mockImplementationOnce(() => new Promise<string[]>(() => {}))
+      .mockImplementation(async () => { await new Promise(resolve => setTimeout(resolve, 700)); return ["新句。"]; });
+    const session = new LiveSubtitleTranslator(translate, vi.fn());
+    session.update("First."); await vi.advanceTimersByTimeAsync(840);
+    session.update("Next."); await vi.advanceTimersByTimeAsync(710);
+    expect(translate.mock.calls[0][1].aborted).toBe(true);
+    expect(session.current()).toEqual({ source: "Next.", translation: "新句。" });
+    session.dispose();
+  });
   it("shows the latest original in Western layout while a translated snapshot is still displayed", async () => {
     const translate = vi.fn(async (texts: string[]) => texts.map(text => `译:${text}`));
     const session = new LiveSubtitleTranslator(translate, vi.fn());

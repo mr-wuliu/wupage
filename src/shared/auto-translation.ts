@@ -130,9 +130,11 @@ export function matchesAutoTranslationSite(settings: AutoTranslationSettings, ad
 }
 
 export function setAutoTranslationEnabled(value: unknown, enabled: boolean): AutoTranslationSettings {
-  const settings = normalizeAutoTranslation(value);
-  const unconfigured = !settings.presetSites.length && !settings.customSites.length && !settings.nonTargetLanguage && !settings.removedPresetSites?.length && !settings.excludedSites?.length;
-  return { ...settings, enabled, nonTargetLanguage: settings.nonTargetLanguage || (enabled && unconfigured) };
+  return { ...normalizeAutoTranslation(value), enabled };
+}
+
+export function hasAutoTranslationRules(settings: AutoTranslationSettings): boolean {
+  return settings.nonTargetLanguage || settings.presetSites.length > 0 || settings.customSites.some(site => site.enabled);
 }
 
 export function currentWebsitePattern(address: string | undefined): string | undefined {

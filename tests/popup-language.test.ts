@@ -206,7 +206,13 @@ describe("popup language controls", () => {
     });
   });
 
-  it.each(["edge://extensions/", undefined])("disables translation on unsupported tabs: %s", async (url) => {
+  it.each([
+    ["edge://extensions/", "此页面不支持翻译，请切换到网页或 PDF。", "", undefined, false],
+    ["file:///C:/private/notes.txt", "此页面不支持翻译，请切换到网页或 PDF。", "", undefined, false],
+    ["file:///C:/private/index.html", "", "翻译本地 HTML 需要文件访问权限。", "翻译本地 HTML 需要文件访问权限。", true],
+    [undefined, "", "无法读取当前页面地址。若为本地 HTML 或 PDF，请开启文件访问权限。PDF 也可通过“打开 PDF”选择。", "无法读取当前页面地址。若为本地 HTML 或 PDF，请开启文件访问权限。PDF 也可通过“打开 PDF”选择。", false]
+  ] as const)("disables translation on unsupported or inaccessible tabs: %s", async (url, statusMessage, warning, noticeWarning, firefox) => {
+    if (firefox) vi.spyOn(navigator, "userAgent", "get").mockReturnValue("Firefox/154");
     document.open();
     document.write(readFileSync(resolve(process.cwd(), "popup.html"), "utf8"));
     document.close();
@@ -217,6 +223,7 @@ describe("popup language controls", () => {
     });
     const sendTabMessage = vi.fn(async (): Promise<RuntimeResponse> => ({ ok: true }));
     vi.stubGlobal("chrome", {
+      extension: { isAllowedFileSchemeAccess: vi.fn(async () => false) },
       runtime: {
         id: "test-extension",
         sendMessage,
@@ -231,12 +238,10 @@ describe("popup language controls", () => {
     });
 
     await import("../src/popup/index");
+    const notice = query<HTMLDetailsElement>("#pageAccessNotice");
     await vi.waitFor(() => {
-      if (url) expect(query<HTMLElement>("#status").textContent).toBe("此页面不支持翻译，请切换到网页或 PDF。");
-      else {
-        expect(query<HTMLElement>("#status").textContent).toBe("");
-        expect(query<HTMLDetailsElement>("#pageAccessNotice").hidden).toBe(false);
-      }
+      expect(query<HTMLElement>("#status").textContent).toBe(statusMessage);
+      expect(notice.hidden).toBe(!noticeWarning);
     });
 
     expect(query<HTMLButtonElement>("#pageToggle").disabled).toBe(true);
@@ -246,11 +251,11 @@ describe("popup language controls", () => {
 
     expect(chrome.tabs.create).not.toHaveBeenCalled();
     const close = vi.spyOn(window, "close").mockImplementation(() => undefined);
-    expect(query<HTMLDetailsElement>("#pageAccessNotice").hidden).toBe(Boolean(url));
-    if (!url) {
-      expect(query<HTMLDetailsElement>("#pageAccessNotice").open).toBe(false);
-      expect(query<HTMLElement>("#pageAccessWarning").textContent)
-        .toBe("无法读取当前页面地址。若为本地 PDF，请开启扩展的文件访问权限，或点击“打开 PDF”选择文件。");
+    if (noticeWarning) {
+      expect(notice.open).toBe(false);
+      expect(query<HTMLElement>("#pageAccessWarning").textContent).toBe(warning);
+      expect(query(".file-access-instructions").textContent).toContain(firefox ? "访问计算机上的本地文件" : "允许访问文件网址");
+      expect(query("#status").nextElementSibling).toBe(notice);
       query<HTMLButtonElement>("#openFileAccessSettings").click();
       await vi.waitFor(() => expect(chrome.tabs.create).toHaveBeenCalledWith({
         url: "chrome-extension://test-extension/options.html#localPdfAccess"
@@ -298,7 +303,9 @@ describe("popup language controls", () => {
     expect(sendToTab).not.toHaveBeenCalled();
   });
 
-  it("uses the same button to translate a web page and restore its original text", async () => {
+  it.each([
+    "https://example.com/article", "file:///C:/My%20Files/Book.HTML?part=1#title"
+  ])("translates and restores %s in place", async (url) => {
     document.open();
     document.write(readFileSync(resolve(process.cwd(), "popup.html"), "utf8"));
     document.close();
@@ -316,13 +323,18 @@ describe("popup language controls", () => {
     });
     const createTab = vi.fn();
     vi.stubGlobal("chrome", {
+      extension: { isAllowedFileSchemeAccess: vi.fn(async () => true) },
       runtime: { sendMessage },
-      tabs: { query: vi.fn(async () => [{ id: 4, url: "https://example.com/article" }]), sendMessage: sendToTab, create: createTab }
+      tabs: { query: vi.fn(async () => [{ id: 4, url }]), sendMessage: sendToTab, create: createTab }
     });
     await import("../src/popup/index");
     const translate = query<HTMLButtonElement>("#pageToggle");
     await vi.waitFor(() => expect(translate.disabled).toBe(false));
     expect(translate.textContent).toBe("翻译全文");
+    expect(chrome.extension.isAllowedFileSchemeAccess).toHaveBeenCalledTimes(url.startsWith("file:") ? 1 : 0);
+    expect(query<HTMLDetailsElement>("#pageAccessNotice").hidden).toBe(true);
+    expect(query<HTMLButtonElement>("#paragraphMode").disabled).toBe(false);
+    expect(query<HTMLButtonElement>("#debug").disabled).toBe(false);
     expect(document.querySelector("#openPdf")).toBeNull();
     translate.click();
     await vi.waitFor(() => {

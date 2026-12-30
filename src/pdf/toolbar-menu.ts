@@ -1,10 +1,7 @@
-import type { PdfExportLayout } from "./export";
-
-export function setupPdfDownloadMenu(toggle: HTMLButtonElement, download: (layout: PdfExportLayout) => void) {
+export function setupPdfToolbarMenu(toggle: HTMLButtonElement, choose: (item: HTMLButtonElement) => void) {
   const container = toggle.parentElement!;
-  const menu = document.querySelector<HTMLElement>("#pdfDownloadMenu")!;
-  const translated = menu.querySelector<HTMLButtonElement>("#downloadTranslated")!;
-  const bilingual = menu.querySelector<HTMLButtonElement>("#downloadBilingual")!;
+  const menu = container.querySelector<HTMLElement>('[role="menu"]')!;
+  const items = [...menu.querySelectorAll("button")];
 
   function close(): void {
     menu.hidden = true;
@@ -24,26 +21,29 @@ export function setupPdfDownloadMenu(toggle: HTMLButtonElement, download: (layou
     item.focus();
   }
 
-  function choose(layout: PdfExportLayout): void {
+  toggle.addEventListener("click", () => menu.hidden
+    ? open(items.find(item => item.getAttribute("aria-checked") === "true") ?? items[0])
+    : close());
+  for (const item of items) item.addEventListener("click", () => {
     if (menu.hidden || toggle.disabled) return;
     close();
     toggle.focus();
-    download(layout);
-  }
-
-  toggle.addEventListener("click", () => menu.hidden ? open(translated) : close());
-  translated.addEventListener("click", () => choose("translated"));
-  bilingual.addEventListener("click", () => choose("bilingual"));
+    choose(item);
+  });
   container.addEventListener("focusout", event => {
     if (!container.contains(event.relatedTarget as Node | null)) close();
   });
   container.addEventListener("keydown", event => {
     if (event.key === "ArrowDown" || event.key === "ArrowUp") {
-      if (menu.hidden) open(event.key === "ArrowDown" ? translated : bilingual);
-      else (document.activeElement === translated ? bilingual : translated).focus();
+      const down = event.key === "ArrowDown";
+      if (menu.hidden) open(down ? items[0] : items.at(-1)!);
+      else {
+        const index = items.findIndex(item => item === document.activeElement);
+        items[(index + (down ? 1 : -1) + items.length) % items.length].focus();
+      }
     } else if (menu.hidden) return;
-    else if (event.key === "Home") translated.focus();
-    else if (event.key === "End") bilingual.focus();
+    else if (event.key === "Home") items[0].focus();
+    else if (event.key === "End") items.at(-1)!.focus();
     else if (event.key === "Escape" || event.key === "Tab") {
       close();
       toggle.focus();

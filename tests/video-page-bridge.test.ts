@@ -4,6 +4,51 @@ import { VIDEO_BRIDGE_CHANNEL } from "../src/video/site-cues";
 
 afterEach(() => { document.body.replaceChildren(); vi.restoreAllMocks(); vi.unstubAllGlobals(); });
 
+it.each(["player first", "player last", "new catalogue", "failed observed URL"])(
+  "recovers YouTube captions without reusing our empty fetch (%s)", async scenario => {
+    vi.resetModules();
+    vi.stubGlobal("location", new URL("https://www.youtube.com/watch?v=fixture"));
+    document.body.innerHTML = '<div id="movie_player"></div>';
+    const base = "https://www.youtube.com/api/timedtext?v=fixture&lang=en&kind=asr&fmt=json3";
+    const fresh = base + "&label=two%20words";
+    let catalogueUrl = base;
+    Object.assign(document.querySelector("#movie_player")!, { getPlayerResponse: () => ({
+      videoDetails: { videoId: "fixture" }, captions: { playerCaptionsTracklistRenderer: { captionTracks: [
+        { baseUrl: catalogueUrl, languageCode: "en", vssId: "a.en", kind: "asr" }
+      ] } }
+    }) });
+    const entries: Array<{ name: string; startTime: number; initiatorType: string }> = [];
+    const player = { name: fresh, startTime: 2, initiatorType: "xmlhttprequest" };
+    if (scenario === "failed observed URL") entries.push({ ...player, name: base + "&stale=1" });
+    vi.stubGlobal("performance", { getEntriesByType: () => entries });
+    const fetchMock = vi.fn(async (input: URL) => {
+      if (String(input) === fresh) return Response.json({ events: [{ tStartMs: 0, dDurationMs: 2000, segs: [{ utf8: "Ready" }] }] });
+      if (scenario === "player first") entries.push(player);
+      entries.push({ name: String(input), startTime: 1, initiatorType: "fetch" });
+      return new Response("");
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    let listener!: EventListener;
+    vi.spyOn(window, "addEventListener").mockImplementation((type, callback) => { if (type === "message") listener = callback as EventListener; });
+    const post = vi.spyOn(window, "postMessage").mockImplementation(() => {});
+    await import("../src/video/page-bridge");
+    const request = async (action: string) => {
+      listener(new MessageEvent("message", { source: window, origin: location.origin,
+        data: { channel: VIDEO_BRIDGE_CHANNEL, direction: "request", id: "wp-cc", action, track: "a.en" } }));
+      for (let i = 0; i < 30; i++) await Promise.resolve();
+      return post.mock.calls.at(-1)?.[0];
+    };
+    await request("catalogue");
+    expect((await request("load")).error).toBeTruthy();
+    if (scenario === "player last") entries.push(player);
+    if (scenario === "new catalogue" || scenario === "failed observed URL") catalogueUrl = fresh;
+    entries.push({ ...player, name: fresh + "&tlang=fr", startTime: 3 });
+    await request("catalogue");
+    expect((await request("load")).data.cues[0].text).toBe("Ready");
+    expect(String(fetchMock.mock.calls[1][0])).toBe(fresh);
+  }
+);
+
 it('reports the original subtitle language selected in the Bilibili player', async () => {
   vi.resetModules(); vi.stubGlobal('location', new URL('https://www.bilibili.com/video/BVfixture/'));
   document.body.innerHTML = '<div class="bpx-player-ctrl-subtitle-major"><div class="bpx-state-active" data-lan="zh-CN"></div></div>';

@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { localModelNotice, renderLocalModelNotice } from "../src/shared/local-notice";
+import { localModelNotice, renderLocalModelNotice } from "../src/local/notice";
 import { DEFAULT_SETTINGS } from "../src/shared/defaults";
 import type { LocalModelStatus } from "../src/local/models";
 import type { sendRuntimeMessage } from "../src/shared/messaging";

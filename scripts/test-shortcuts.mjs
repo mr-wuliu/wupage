@@ -1,5 +1,6 @@
-// Real keyboard events, saved in-page configuration, isolated profiles and a local service.
+// Real keyboard events, saved in-page configuration and a local translation service.
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { createServer } from 'node:http';
@@ -27,18 +28,41 @@ const origin = `http://127.0.0.1:${server.address().port}`;
 let context;
 try {
   const chromeBrowser = process.env.CHROME_TEST_BROWSER;
-  context = await chromium.launchPersistentContext(path.join(output, `profile-${Date.now()}`), {
-    ...(chromeBrowser || process.env.PDF_TEST_BROWSER ? { executablePath: chromeBrowser || process.env.PDF_TEST_BROWSER } : { channel: 'chromium' }),
-    headless: true, ignoreDefaultArgs: ['--disable-extensions'],
-    args: chromeBrowser ? ['--lang=zh-CN', '--enable-unsafe-extension-debugging'] : ['--lang=zh-CN', `--load-extension=${path.join(root, 'dist')}`],
+  const executablePath = chromeBrowser || process.env.PDF_TEST_BROWSER;
+  const channel = !executablePath || /ms-playwright/i.test(executablePath) ? 'Chromium' : isEdge ? 'Edge' : 'Chrome';
+  const profile = process.platform === 'win32' ? path.join(process.env.LOCALAPPDATA, 'WuPage', 'Automation', channel) : '';
+  // Chromium caches extension workers by ID on a reused profile. The path of
+  // this keyless test copy determines the ID. Change it with the worker bundle.
+  const dist = path.join(root, 'dist');
+  const revision = createHash('sha256').update(await fs.readFile(path.join(dist, 'background.js'))).digest('hex').slice(0, 16);
+  const build = path.join(output, 'extension-' + revision);
+  await fs.cp(dist, build, { recursive: true });
+  const manifest = JSON.parse(await fs.readFile(path.join(build, 'manifest.json'), 'utf8'));
+  delete manifest.key;
+  await fs.writeFile(path.join(build, 'manifest.json'), JSON.stringify(manifest));
+  context = await chromium.launchPersistentContext(profile, {
+    ...(executablePath ? { executablePath } : { channel: 'chromium' }),
+    headless: true, locale: 'zh-CN', ignoreDefaultArgs: ['--disable-extensions'],
+    args: ['--lang=zh-CN', `--disable-extensions-except=${build}`,
+      chromeBrowser ? '--enable-unsafe-extension-debugging' : `--load-extension=${build}`],
     viewport: { width: 1200, height: 1000 }
   });
   if (chromeBrowser) {
     const session = await context.browser().newBrowserCDPSession();
-    await session.send('Extensions.loadUnpacked', { path: path.join(root, 'dist') }); await session.detach();
+    const { extensions } = await session.send('Extensions.getExtensions');
+    if (!extensions.some(item => item.enabled && item.path && path.relative(build, item.path) === '')) {
+      await session.send('Extensions.loadUnpacked', { path: build });
+    }
+    await session.detach();
   }
-  const worker = context.serviceWorkers()[0] || await context.waitForEvent('serviceworker', { timeout: 15000 });
+  const isExtension = worker => worker.url().startsWith('chrome-extension://') && worker.url().endsWith('/background.js');
+  const worker = context.serviceWorkers().find(isExtension) || await context.waitForEvent('serviceworker', { predicate: isExtension, timeout: 15000 });
   const extensionId = new URL(worker.url()).host;
+  await worker.evaluate(async () => {
+    if (chrome.runtime.getManifest().key || !chrome.runtime.getManifest().name.includes('WuPage')) throw new Error('Expected isolated WuPage test extension');
+    await chrome.storage.local.remove('wupage.settings');
+    await chrome.storage.local.set({ 'wupage.interface-language': 'zh-CN' });
+  });
   const options = await context.newPage();
   options.on('pageerror', error => errors.push(error.message));
   const optionsURL = `chrome-extension://${extensionId}/options.html#shortcutSettings`;
@@ -46,10 +70,12 @@ try {
   await options.locator('#shortcut-toggle-page-translation:enabled').waitFor();
   await options.evaluate(async baseURL => {
     const { data: settings } = await chrome.runtime.sendMessage({ type: 'GET_SETTINGS' });
+    if (settings.shortcutEnabled['hover-translation'] !== false) throw new Error('Expected a fresh background with hover translation off');
     settings.providers.push({ type: 'http-template', id: 'shortcut-test', label: 'Shortcut test', method: 'POST',
       url: `${baseURL}/translate`, headers: { 'Content-Type': 'application/json' }, bodyTemplate: '{"texts":{{json texts}}}', responsePath: 'translations' });
     settings.activeProviderId = 'shortcut-test'; settings.floatingBallEnabled = false;
     settings.cacheEnabled = false; settings.selectionTranslation.enabled = true;
+    settings.selectionTranslation.queryMode = 'translation-first';
     settings.translationDisplayMode = 'bilingual'; settings.sourceLang = 'en'; settings.targetLang = 'zh-CN';
     await chrome.runtime.sendMessage({ type: 'SAVE_SETTINGS', settings });
   }, origin);
@@ -57,16 +83,21 @@ try {
   const field = options.locator('#shortcut-toggle-page-translation');
   await options.locator('#shortcut-toggle-page-translation:enabled').waitFor();
   assert.equal(await options.locator('#shortcutBindings input').count(), 4);
-  assert.equal(await options.getByRole('switch').count(), 8);
+  assert.equal(await options.getByRole('switch').count(), 11);
   assert.equal(await options.locator('#manageShortcuts').count(), 0);
   const record = async combination => { await field.focus(); await field.press(combination); };
-  const save = async (binding, enabled = Boolean(binding)) => {
+  const saveSettings = async () => {
     await options.locator('#save').click();
-    await options.waitForFunction(async expected => {
-      const response = await chrome.runtime.sendMessage({ type: 'GET_SETTINGS' });
-      return response.data.shortcuts['toggle-page-translation'] === expected.binding
-        && response.data.shortcutEnabled['toggle-page-translation'] === expected.enabled;
-    }, { binding, enabled });
+    await options.locator('#status').filter({ hasText: '已保存' }).waitFor();
+    return options.evaluate(async () => {
+      const { data } = await chrome.runtime.sendMessage({ type: 'GET_SETTINGS' });
+      return { shortcuts: data.shortcuts, enabled: data.shortcutEnabled, local: data.localShortcuts };
+    });
+  };
+  const save = async (binding, enabled = Boolean(binding)) => {
+    const saved = await saveSettings();
+    assert.equal(saved.shortcuts['toggle-page-translation'], binding);
+    assert.equal(saved.enabled['toggle-page-translation'], enabled);
   };
   await field.focus(); await field.press('Tab');
   const special = options.locator('#shortcut-toggle-page-translation + .shortcut-special-keys');
@@ -169,6 +200,92 @@ try {
   assert.equal(calls.length, selectionRequests);
   checks.push('typing protection and visible selection guidance');
   await page.screenshot({ path: path.join(output, 'page-feedback.png'), fullPage: true });
+  const hoverSwitch = name => options.locator(`[data-shortcut-toggle="hover-${name}"]`);
+  const hoverMaster = options.getByRole('switch', { name: '鼠标悬停翻译', exact: true });
+  const toggleHover = () => options.locator('.hover-shortcut-master .setting-toggle-control').click();
+  const hoverField = name => options.locator(`#shortcut-local-hover-${name}`);
+  const saveHover = async (paragraph, word, enabled = true) => {
+    assert.equal(await hoverMaster.isChecked(), enabled, 'master before saving');
+    const saved = await saveSettings();
+    assert.equal(saved.enabled['hover-translation'], enabled, 'saved master');
+    assert.equal(await hoverMaster.isChecked(), enabled, 'rendered master after saving');
+    for (const [name, key] of Object.entries({ 'hover-paragraph': paragraph, 'hover-word': word })) {
+      assert.equal(saved.enabled[name], true, name);
+      assert.equal(saved.local[name], key, name);
+    }
+  };
+  const pointAtWord = async () => {
+    await page.bringToFront();
+    const { x, y } = await page.locator('#paragraph').evaluate(p => {
+      const range = document.createRange();
+      range.setStart(p.firstChild, 8); range.setEnd(p.firstChild, 17);
+      const rect = range.getBoundingClientRect();
+      return { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 };
+    });
+    await page.mouse.move(x, y);
+  };
+  await pointAtWord(); await press('Control'); await press('Alt');
+  await page.waitForTimeout(120); assert.equal(calls.length, selectionRequests);
+  await options.bringToFront();
+  assert.equal(await hoverMaster.isChecked(), false);
+  for (const name of ['paragraph', 'word']) {
+    assert.equal(await hoverSwitch(name).getAttribute('aria-checked'), 'false');
+    assert.equal(await hoverSwitch(name).isDisabled(), true);
+  }
+  await toggleHover();
+  assert.equal(await hoverMaster.isChecked(), true);
+  await saveHover('Ctrl', 'Alt');
+  await pointAtWord();
+  await press('Control+c');
+  await page.keyboard.down('Control'); await page.mouse.click(75, 90); await page.keyboard.up('Control');
+  await pointAtWord();
+  await page.keyboard.down('Control'); await page.mouse.wheel(0, 1); await page.keyboard.up('Control');
+  await page.keyboard.down('Alt'); await page.waitForTimeout(350); await page.keyboard.up('Alt');
+  const draft = page.getByRole('textbox', { name: 'Private draft', exact: true });
+  await draft.focus(); await press('Control'); await press('Alt');
+  await draft.blur();
+  await page.waitForTimeout(120); assert.equal(calls.length, selectionRequests);
+  await page.locator('#selection').evaluate(element => window.getSelection().selectAllChildren(element));
+  await pointAtWord(); await press('Alt');
+  const card = page.locator('#wupage-selection-tools .card');
+  await card.locator('.selection-translation').waitFor();
+  assert.equal(await card.locator('.word').inputValue(), 'paragraph');
+  assert.equal(await page.evaluate(() => getSelection().toString()), 'A selected sentence for translation.');
+  await press('Escape'); await card.waitFor({ state: 'hidden' });
+  await press('Control'); await page.locator('.wupage-translation').filter({ hasText: '译文' }).waitFor();
+  assert.equal(await page.locator('#selection').getAttribute('data-wupage-target-id'), null);
+  await press('Control'); await page.waitForFunction(() => !document.querySelector('.wupage-translation'));
+  await page.evaluate(() => getSelection().removeAllRanges());
+  await options.bringToFront();
+  await hoverField('paragraph').press('Shift');
+  await hoverField('word').press('Control+Shift+k');
+  await saveHover('Shift', 'Ctrl+Shift+K');
+  await options.reload(); await hoverField('word').waitFor();
+  await options.locator('#shortcut-local-hover-word:enabled').waitFor();
+  assert.equal(await hoverField('paragraph').inputValue(), 'Shift');
+  assert.equal(await hoverField('word').inputValue(), 'Ctrl＋Shift＋K');
+  const beforeRemap = calls.length;
+  await toggleHover();
+  await saveHover('Shift', 'Ctrl+Shift+K', false);
+  await options.reload(); await options.locator('#hoverTranslationEnabled:enabled').waitFor({ state: 'attached' });
+  assert.equal(await hoverMaster.isChecked(), false);
+  assert.equal(await hoverSwitch('word').isDisabled(), true);
+  await pointAtWord(); await press('Shift'); await press('Control+Shift+k');
+  await page.waitForTimeout(150);
+  assert.equal(calls.length, beforeRemap);
+  assert.equal(await card.isVisible(), false);
+  assert.equal(await translationCount(), 0);
+  await options.bringToFront();
+  await toggleHover();
+  await saveHover('Shift', 'Ctrl+Shift+K');
+  checks.push('hover master switch pauses both remapped shortcuts across reloads without losing their settings');
+  await pointAtWord(); await press('Control'); await press('Alt');
+  await page.waitForTimeout(120); assert.equal(calls.length, beforeRemap);
+  await press('Control+Shift+k'); await card.locator('.selection-translation').waitFor();
+  await press('Escape'); await card.waitFor({ state: 'hidden' });
+  await press('Shift'); await page.locator('.wupage-translation').filter({ hasText: '译文' }).waitFor();
+  await press('Shift'); await page.waitForFunction(() => !document.querySelector('.wupage-translation'));
+  checks.push('hover taps, selection preservation, click/zoom/long press/typing guards and live modifier/chord remapping');
   await options.bringToFront(); await record('Control+c');
   assert.equal(await field.inputValue(), 'Ctrl＋C');
   assert.equal(await field.getAttribute('aria-invalid'), null);
@@ -184,7 +301,7 @@ try {
   await press('Control+c'); await page.waitForFunction(() => document.querySelectorAll('.wupage-translation').length === 0);
   checks.push('advisory warning does not block recording, saving, reloading or actual shortcut execution');
   const popup = await context.newPage(); popup.on('pageerror', error => errors.push(error.message));
-  const readingTab = await worker.evaluate(async url => (await chrome.tabs.query({ url }))[0], page.url());
+  const readingTab = await options.evaluate(async url => (await chrome.tabs.query({ url }))[0], page.url());
   await popup.addInitScript(tab => { chrome.tabs.query = async () => [tab]; }, readingTab);
   await popup.goto(`chrome-extension://${extensionId}/popup.html`);
   await popup.locator('#translationDisplayMode:enabled').waitFor();
@@ -202,7 +319,7 @@ try {
     await popup.screenshot({ path: path.join(output, `popup-${width}.png`), fullPage: true });
   }
   await popup.screenshot({ path: path.join(output, 'popup-entry.png'), fullPage: true });
-  assert.equal(await popup.locator('header button').count(), 1);
+  assert.equal(await popup.locator('header button:visible').count(), 1);
   assert.equal(await popup.getByRole('button', { name: '打开设置', exact: true }).isVisible(), true);
   assert.equal(await popup.locator('#openOptions svg').count(), 1);
   assert.equal(await popup.locator('#openOptions').textContent().then(text => text.trim()), '');
@@ -212,7 +329,10 @@ try {
   await popup.waitForFunction(() => document.querySelector('#selectionTranslation').getAttribute('aria-pressed') === 'false');
   await popup.reload(); await popup.locator('#selectionTranslation:enabled').waitFor();
   assert.equal(await selectionToggle.getAttribute('aria-pressed'), 'false');
-  await page.bringToFront();
+  const beforeDisabledLookup = calls.length;
+  await pointAtWord(); await press('Control+Shift+k'); await page.waitForTimeout(150);
+  assert.equal(await card.isVisible(), false);
+  assert.equal(calls.length, beforeDisabledLookup);
   await page.locator('#selection').evaluate(element => {
     const range = document.createRange(); range.selectNodeContents(element);
     const selection = window.getSelection(); selection.removeAllRanges(); selection.addRange(range);

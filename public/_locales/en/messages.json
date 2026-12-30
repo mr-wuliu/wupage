@@ -319,7 +319,10 @@
     "message": "Open browser extension details"
   },
   "enableAllowAccessToFileUrlsInThe": {
-    "message": "Enable “Allow access to file URLs” in the extension details, then reopen WuPage from the PDF."
+    "message": "In the extension details, enable “Allow access to file URLs”, then reload the page."
+  },
+  "allowLocalFilesFirefox": {
+    "message": "In WuPage’s permissions, enable “Access local files on your computer”, then reload the page."
   },
   "openExtensionSettings": {
     "message": "Open extension settings"
@@ -393,6 +396,18 @@
   "featureShortcuts": {
     "message": "Feature shortcuts"
   },
+  "hoverTranslation": {
+    "message": "Translate on hover"
+  },
+  "hoverShortcutHelp": {
+    "message": "Hover over text and tap the shortcut. Word lookup requires selection translation. Turning off this switch keeps the keys and choices below."
+  },
+  "hoverParagraph": {
+    "message": "Translate or restore the paragraph under the pointer"
+  },
+  "hoverWord": {
+    "message": "Look up or translate the word under the pointer"
+  },
   "chooseAModifierForParagraphClicksClickOther": {
     "message": "Choose a modifier for paragraph clicks. Click other fields to record a shortcut. The floating button has separate shortcuts for translating and opening its menu."
   },
@@ -447,6 +462,12 @@
   "selectionShortcutStyle": {
     "message": "Selection shortcut style"
   },
+  "selectionTriggerAutoHideSeconds": {
+    "message": "Auto-hide shortcut after (seconds)"
+  },
+  "selectionTriggerAutoHideHelp": {
+    "message": "Enter a whole number from 0 to 60. Set it to 0 to keep the dot or underline visible."
+  },
   "dot": {
     "message": "Dot"
   },
@@ -454,10 +475,16 @@
     "message": "Underline"
   },
   "singleChineseCharactersAndTermsOfUpTo": {
-    "message": "Single Chinese characters and terms of up to eight characters use the Youdao Chinese dictionary for pinyin and definitions. Alphabetic words use the selected dictionary."
+    "message": "Youdao supports up to eight Chinese characters. If no dictionary or definition matches, the translation service uses your selected source and target languages."
   },
-  "translatePagesAutomaticallyByLanguageOrSite": {
-    "message": "Translate pages automatically by language or site."
+  "autoTranslationOffHint": {
+    "message": "Automatic translation is off. Your site selections are saved and will apply when you turn it on."
+  },
+  "autoTranslationSitesHint": {
+    "message": "Only the sites selected below are translated automatically."
+  },
+  "autoTranslationLanguageHint": {
+    "message": "Language matching also applies to other sites. Clear the language option below to translate only selected sites."
   },
   "enableAutomaticTranslation": {
     "message": "Enable automatic translation"
@@ -472,7 +499,7 @@
     "message": "Page language is detected locally. Uncertain results are skipped. Clear this option to translate only listed sites."
   },
   "automaticallyTranslatePagesInOtherLanguages": {
-    "message": "Automatically translate pages in other languages"
+    "message": "Also translate pages in other languages on unselected sites"
   },
   "sitesToTranslateAutomatically": {
     "message": "Sites to translate automatically"
@@ -900,6 +927,8 @@
   "saveAndUse": {
     "message": "Save and use"
   },
+  "pdfReadingView": { "message": "Reading view" },
+  "pdfSideBySide": { "message": "Side by side" },
   "pdfFind": { "message": "Find" },
   "pdfFindShortcut": { "message": "Find in PDF (Ctrl+F / ⌘F)" },
   "pdfFindHint": { "message": "Find original or translated text" },
@@ -918,7 +947,7 @@
     "message": "Bilingual PDF reader"
   },
   "openAnotherDocument": {
-    "message": "Open another document"
+    "message": "Open PDF"
   },
   "pdfDownload": { "message": "Download" },
   "pdfBilingual": { "message": "Bilingual" },
@@ -3953,7 +3982,7 @@
     "message": "PDF parsing"
   },
   "parsingPageOf": {
-    "message": "Parsing page $ARG1$ of $ARG2$",
+    "message": "Parsed $ARG1$ of $ARG2$ pages",
     "placeholders": {
       "arg1": {
         "content": "$1"
@@ -4131,20 +4160,14 @@
       }
     }
   },
-  "scrollToTranslateNearbyPagesAutomatically": {
-    "message": "Scroll to translate nearby pages automatically."
-  },
   "translationCompleteParagraphsCacheHits": {
-    "message": "Translation complete. Paragraphs: $ARG1$. Cache hits: $ARG2$. $ARG3$",
+    "message": "Translation complete. Paragraphs: $ARG1$. Cache hits: $ARG2$.",
     "placeholders": {
       "arg1": {
         "content": "$1"
       },
       "arg2": {
         "content": "$2"
-      },
-      "arg3": {
-        "content": "$3"
       }
     }
   },
@@ -4316,7 +4339,76 @@
     "message": "Switch to a web page or PDF to translate."
   },
   "couldNotReadTheCurrentPageAddressFor": {
-    "message": "Could not read the current page address. For a local PDF, allow file access or choose Open PDF to select the file."
+    "message": "Could not read the current page address. For a local HTML or PDF file, allow file access. You can also choose Open PDF to select a PDF."
+  },
+  "localHtmlNeedsFileAccess": {
+    "message": "Allow file access to translate local HTML files."
+  },
+  "pdfMarks": {
+    "message": "Annotations"
+  },
+  "pdfMarksHint": {
+    "message": "Select text in either pane and right-click or choose Annotations. Click a mark to edit it."
+  },
+  "pdfMarksSaveHint": {
+    "message": "Annotations stay in this tab until downloaded. Side-by-side PDFs include both panes’ annotations. Translation-only PDFs include translated text annotations."
+  },
+  "pdfMarksOriginal": {
+    "message": "Download annotated original"
+  },
+  "pdfMarkHighlight": {
+    "message": "Highlight"
+  },
+  "pdfMarkAdd": {
+    "message": "Add comment"
+  },
+  "pdfMarkNote": {
+    "message": "Comment"
+  },
+  "pdfMarkEdit": {
+    "message": "Edit comment"
+  },
+  "pdfMarkClear": {
+    "message": "Remove comment"
+  },
+  "pdfMarkDelete": {
+    "message": "Delete annotation"
+  },
+  "pdfMarkMissing": {
+    "message": "Could not locate an annotation in the original PDF. Check the source file."
+  },
+  "pdfMarksDiscard": {
+    "message": "This document has unsaved annotations. Discard the changes and open a new document?"
+  },
+  "pdfMarkYellow": {
+    "message": "Yellow"
+  },
+  "pdfMarkGreen": {
+    "message": "Green"
+  },
+  "pdfMarkBlue": {
+    "message": "Light blue"
+  },
+  "pdfMarkPink": {
+    "message": "Pink"
+  },
+  "pdfMarkRed": {
+    "message": "Red"
+  },
+  "pdfMarkCopy": {
+    "message": "Copy"
+  },
+  "pdfMarkCopyFailed": {
+    "message": "Could not copy. Select the text again and use the copy shortcut."
+  },
+  "pdfMarkDetached": {
+    "message": "The annotated translation has changed. Review unanchored annotations in Annotations. Restore their text or remove them and try again."
+  },
+  "pdfMarkOrphan": {
+    "message": "Unanchored"
+  },
+  "pdfMarkSaved": {
+    "message": "The annotated original is ready."
   },
   "pdfsOpenInASeparateSideBySide": {
     "message": "PDFs open in a separate side-by-side translation view."
@@ -4382,13 +4474,13 @@
     }
   },
   "automaticTranslationIsOnEnableASiteOr": {
-    "message": "Automatic translation is on. Enable a site or language rule in settings."
+    "message": "Add the current site or choose automatic translation rules in settings."
   },
   "translatePagesInOtherLanguagesAutomaticallyLimitSites": {
-    "message": "Translate pages in other languages automatically. Limit sites in settings."
+    "message": "Automatically translate selected sites and pages in other languages on other sites"
   },
   "translateAutomaticallyUsingConfiguredSiteRules": {
-    "message": "Translate automatically using configured site rules"
+    "message": "Automatically translate selected sites only"
   },
   "addedToAutomaticTranslation": {
     "message": "Added $ARG1$ to automatic translation.",

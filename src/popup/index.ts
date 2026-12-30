@@ -1,6 +1,7 @@
 import { initializeInterfaceLanguage, localizeDocument, t, htmlMessage } from "../shared/i18n";
 import { sendRuntimeMessage, sendTabMessage } from "../shared/messaging";
-import { SOURCE_LANGUAGES, TARGET_LANGUAGES } from "../shared/languages";
+import { query, escapeHtml } from "../shared/html";
+import { renderLanguageOptions, SOURCE_LANGUAGES, TARGET_LANGUAGES } from "../shared/languages";
 import { TRANSLATION_DISPLAY_MODES } from "../shared/display-modes";
 import type { ExtensionSettings } from "../shared/types";
 import type { DocumentTranslationState } from "../shared/frame-session";
@@ -8,10 +9,11 @@ import "./styles.css";
 import "../shared/appearance.css";
 import { setupAppearance } from "../shared/appearance-runtime";
 import { setImageTranslationToggle, setupOcrControl } from "../shared/ocr-control";
-import { getPdfTabSource, isLikelyPdfUrl, openPdfWorkspaceInNewTab } from "../pdf/launch";
-import { localProviderNotice, renderLocalModelNotice } from "../shared/local-notice";
+import { getPdfTabSource, isLikelyPdfUrl, openPdfWorkspaceInNewTab } from "../shared/pdf-launch";
+import { hasFileAccess, isLocalHtmlUrl } from "../shared/file-access";
+import { localProviderNotice, renderLocalModelNotice } from "../local/notice";
 import { enhanceDisplayModeSelect, enhanceProviderSelect } from "../shared/provider-picker";
-import { addAutoTranslationWebsite, currentWebsitePattern, excludeAutoTranslationWebsite, hasAutoTranslationWebsite, normalizeAutoTranslation, setAutoTranslationEnabled } from "../shared/auto-translation";
+import { addAutoTranslationWebsite, currentWebsitePattern, excludeAutoTranslationWebsite, hasAutoTranslationRules, hasAutoTranslationWebsite, normalizeAutoTranslation, setAutoTranslationEnabled } from "../shared/auto-translation";
 import { normalizeSelectionTranslation } from "../shared/dictionary";
 import { SETTINGS_KEY } from "../shared/defaults";
 import { doubaoProviderNotice, isDoubaoProviderUnavailable, syncDoubaoTargetControls } from "../shared/doubao-ui";
@@ -39,6 +41,7 @@ const pageToggleButton = query<HTMLButtonElement>("#pageToggle");
 const openPdfWorkspaceButton = query<HTMLButtonElement>("#openPdfWorkspace");
 const videoTranslationButton = query<HTMLButtonElement>("#videoTranslation");
 const pageAccessNotice = query<HTMLDetailsElement>("#pageAccessNotice");
+const pageAccessWarning = query<HTMLElement>("#pageAccessWarning");
 const openFileAccessSettingsButton = query<HTMLButtonElement>("#openFileAccessSettings");
 const paragraphModeButton = query<HTMLButtonElement>("#paragraphMode");
 const paragraphModeHint = query<HTMLSpanElement>("#paragraphModeHint");
@@ -60,11 +63,17 @@ const quickTranslateSection = query<HTMLElement>("#quickTranslate");
 const GITHUB_URL = "https://github.com/mr-wuliu/wupage";
 const WEBSITE_URL = "https://wupage.mrwuliu.top/";
 const SUPPORT_URL = `${WEBSITE_URL}#pricing`;
+const PAGE_UNAVAILABLE_MESSAGES = {
+  "file-access": "localHtmlNeedsFileAccess",
+  unknown: "couldNotReadTheCurrentPageAddressFor",
+  restricted: "popupRestrictedWebPage",
+  unsupported: "switchToAWebPageOrPdfTo"
+} as const;
+type PageTarget = "page" | "pdf" | keyof typeof PAGE_UNAVAILABLE_MESSAGES;
 
 let settings: ExtensionSettings;
 let paragraphMode = false;
 let paragraphModeRevision = 0;
-let paragraphModeAvailable = true;
 let paragraphModeError: string | undefined;
 let autoTranslationNotice: string | undefined;
 let pageTranslated = false;
@@ -72,9 +81,8 @@ let waitingForPage = false;
 let followingPageProgress = false;
 let pageActionVersion = 0;
 let floatingBallEnabled = true;
-let activeTabIsPdf = false;
+let activeTarget: PageTarget = "unknown";
 let activePageURL: string | undefined;
-let pageTranslationAvailable = true;
 let settingsReady = false;
 let settingsSave: Promise<unknown> = Promise.resolve();
 let touchControls = hasTouchInput();
@@ -83,7 +91,7 @@ let quickTranslate: QuickTranslateController | undefined;
 const settingsSnapshot = createSettingsSnapshot(() => sendRuntimeMessage<ExtensionSettings>({ type: "GET_SETTINGS" }));
 
 void init().catch((error: unknown) => {
-  pageTranslationAvailable = false;
+  activeTarget = "unsupported";
   updatePageActionAvailability();
 
   setStatus(error instanceof Error ? error.message : String(error));
@@ -98,12 +106,6 @@ async function init(): Promise<void> {
   window.addEventListener("pagehide", stopParagraphMode, { once: true });
   chrome.storage?.onChanged?.addListener(settingsChanged);
   window.addEventListener("pagehide", () => chrome.storage?.onChanged?.removeListener?.(settingsChanged), { once: true });
-  openFileAccessSettingsButton.addEventListener("click", () => {
-    void chrome.tabs.create({ url: chrome.runtime.getURL("options.html#localPdfAccess") })
-      .then(() => window.close()).catch((error: unknown) => {
-        setStatus(error instanceof Error ? error.message : String(error));
-      });
-  });
   // Manual selection works even when file access hides the active tab's URL.
   openPdfWorkspaceButton.addEventListener("click", () => {
     void openPdfWorkspaceInNewTab(
@@ -115,8 +117,8 @@ async function init(): Promise<void> {
   });
   settings = await settingsSnapshot.read();
   setupAppearance(settings.appearance);
-  renderLanguageOptions(sourceLang, settings.sourceLang, SOURCE_LANGUAGES);
-  renderLanguageOptions(targetLang, settings.targetLang, TARGET_LANGUAGES);
+  renderPopupLanguage(sourceLang, settings.sourceLang, SOURCE_LANGUAGES);
+  renderPopupLanguage(targetLang, settings.targetLang, TARGET_LANGUAGES);
   provider.innerHTML = settings.providers
     .filter((entry) => entry.enabled !== false)
     .map((entry) => `<option value="${escapeHtml(entry.id)}" ${isDoubaoProviderUnavailable(entry) ? `disabled title="${htmlMessage("doubaoTranslationIsUnavailableInThisBrowser")}"` : ""}>${escapeHtml(entry.label)}</option>`)
@@ -167,31 +169,7 @@ async function init(): Promise<void> {
   settingsReady = true;
   applyPopupSettings(settingsSnapshot.current() ?? settings);
   const [activeTab] = await chrome.tabs.query({ active: true, currentWindow: true });
-  activePageURL = activeTab?.url;
-  updateAutoTranslationSiteButton();
-  const isWebPage = isSupportedPageUrl(activePageURL);
-  const restrictedWebPage = isWebPage && isRestrictedContentUrl(activePageURL);
-  activeTabIsPdf = !restrictedWebPage && isLikelyPdfUrl(activePageURL);
-  pageTranslationAvailable = activeTabIsPdf || (isWebPage && !restrictedWebPage);
-  const pageAddressUnavailable = !pageTranslationAvailable && !restrictedWebPage && !activePageURL;
-  pageAccessNotice.hidden = !pageAddressUnavailable;
-  if (pageTranslationAvailable && !activeTabIsPdf) {
-    await loadParagraphMode();
-    await loadTranslationState();
-  } else if (!pageTranslationAvailable) {
-    paragraphModeAvailable = false;
-    paragraphModeButton.title = t("paragraphModeIsUnavailableOnBrowserSettingsAnd");
-    pageToggleButton.title = t("popupSwitchToWebPage");
-    debugButton.title = t("switchToARegularWebPageToOpen");
-    if (restrictedWebPage) setStatus(t("popupRestrictedWebPage"));
-    else if (!pageAddressUnavailable) setStatus(t("switchToAWebPageOrPdfTo"));
-  }
-  if (activeTabIsPdf) {
-    paragraphModeAvailable = false;
-    paragraphModeButton.title = t("pdfsOpenInASeparateSideBySide");
-    updatePageToggleButton();
-  }
-  updatePageActionAvailability();
+  await initPageActions(activeTab?.url);
 
   const saveSelection = () => { void savePopupSettings().catch((error: unknown) => setStatus(error instanceof Error ? error.message : String(error))); };
   targetLang.addEventListener("change", saveSelection);
@@ -238,7 +216,7 @@ async function init(): Promise<void> {
     void chrome.tabs.create({ url: SUPPORT_URL });
   });
   let syncing = false;
-  const timer = !activeTabIsPdf && pageTranslationAvailable && activeTab?.id
+  const timer = activeTarget === "page" && activeTab?.id
     ? window.setInterval(() => {
       if (syncing || (!waitingForPage && pageToggleButton.getAttribute("aria-busy") === "true")) return;
       syncing = true;
@@ -288,8 +266,8 @@ function settingsChanged(changes: Record<string, chrome.storage.StorageChange>, 
 function applyPopupSettings(incoming: ExtensionSettings): void {
   settings = incoming;
   refreshMenuLayout();
-  if (sourceLang.value !== settings.sourceLang) renderLanguageOptions(sourceLang, settings.sourceLang, SOURCE_LANGUAGES);
-  if (targetLang.value !== settings.targetLang) renderLanguageOptions(targetLang, settings.targetLang, TARGET_LANGUAGES);
+  if (sourceLang.value !== settings.sourceLang) renderPopupLanguage(sourceLang, settings.sourceLang, SOURCE_LANGUAGES);
+  if (targetLang.value !== settings.targetLang) renderPopupLanguage(targetLang, settings.targetLang, TARGET_LANGUAGES);
   const providers = settings.providers.filter(entry => entry.enabled !== false);
   const signature = JSON.stringify(providers.map(({ id, label, type }) => [id, label, type]));
   if (provider.dataset.options !== signature || provider.value !== settings.activeProviderId) {
@@ -374,18 +352,8 @@ function updateLocalNotice(): void {
   }
 }
 
-function renderLanguageOptions(
-  select: HTMLSelectElement,
-  value: string,
-  languages: ReadonlyArray<{ code: string; label: string }>
-): void {
-  const options = languages.some((entry) => entry.code === value)
-    ? languages
-    : [{ code: value, label: value }, ...languages];
-  select.innerHTML = options
-    .map((entry) => `<option value="${escapeHtml(entry.code)}">${escapeHtml(entry.label)}</option>`)
-    .join("");
-  select.value = value;
+function renderPopupLanguage(select: HTMLSelectElement, value: string, languages: typeof SOURCE_LANGUAGES): void {
+  renderLanguageOptions(select, value, languages);
   syncLanguageValue(select);
 }
 
@@ -395,11 +363,11 @@ function syncLanguageValue(select: HTMLSelectElement): void {
 }
 
 async function togglePageTranslation(): Promise<void> {
-  if (!pageTranslationAvailable) {
+  if (!canTranslatePage()) {
     setStatus(t("switchToARegularWebPageToTranslate"));
     return;
   }
-  if (activeTabIsPdf) {
+  if (activeTarget === "pdf") {
     setPageToggleBusy(true);
     setStatus(t("openingPdfAndStartingTranslation"));
     try {
@@ -467,18 +435,61 @@ async function openPdfTranslator(): Promise<void> {
   window.close();
 }
 
-function isSupportedPageUrl(value: string | undefined): boolean {
-  if (!value) return false;
-  try {
-    const url = new URL(value);
-    return url.protocol === "http:" || url.protocol === "https:";
-  } catch {
-    return false;
+async function resolvePageTarget(address?: string): Promise<PageTarget> {
+  // Without file access the browser may hide the URL, including its file type.
+  if (!address) return "unknown";
+  if (isLocalHtmlUrl(address)) return await hasFileAccess() ? "page" : "file-access";
+  const web = /^https?:\/\//iu.test(address);
+  if (web && isRestrictedContentUrl(address)) return "restricted";
+  if (isLikelyPdfUrl(address)) return "pdf";
+  return web ? "page" : "unsupported";
+}
+
+function showFileAccessHelp(target: "file-access" | "unknown"): void {
+  if (navigator.userAgent.includes("Firefox/")) {
+    query<HTMLElement>(".file-access-instructions").textContent = t("allowLocalFilesFirefox");
   }
+  if (target === "file-access") pageAccessWarning.textContent = t("localHtmlNeedsFileAccess");
+  openFileAccessSettingsButton.addEventListener("click", () => {
+    void chrome.tabs.create({ url: chrome.runtime.getURL("options.html#localPdfAccess") })
+      .then(() => window.close()).catch((error: unknown) => {
+        setStatus(error instanceof Error ? error.message : String(error));
+      });
+  });
+  // Keep the permission action visible even when the menu exceeds the popup height.
+  query<HTMLElement>(".popup-top").after(status, pageAccessNotice);
+  pageAccessNotice.hidden = false;
+}
+
+async function initPageActions(address?: string): Promise<void> {
+  activePageURL = address;
+  updateAutoTranslationSiteButton();
+  activeTarget = await resolvePageTarget(address);
+  const showNotice = activeTarget === "file-access" || activeTarget === "unknown";
+  if (activeTarget === "file-access" || activeTarget === "unknown") showFileAccessHelp(activeTarget);
+  if (activeTarget === "page") {
+    await loadParagraphMode();
+    await loadTranslationState();
+  } else if (activeTarget === "pdf") {
+    paragraphModeButton.title = t("pdfsOpenInASeparateSideBySide");
+    updatePageToggleButton();
+  } else {
+    const message = t(PAGE_UNAVAILABLE_MESSAGES[activeTarget]);
+    const permissionHint = activeTarget === "file-access" ? message : undefined;
+    paragraphModeButton.title = permissionHint ?? t("paragraphModeIsUnavailableOnBrowserSettingsAnd");
+    pageToggleButton.title = permissionHint ?? t("popupSwitchToWebPage");
+    debugButton.title = permissionHint ?? t("switchToARegularWebPageToOpen");
+    if (!showNotice) setStatus(message);
+  }
+  updatePageActionAvailability();
+}
+
+function canTranslatePage(): boolean {
+  return activeTarget === "page" || activeTarget === "pdf";
 }
 
 function setPageToggleBusy(value: boolean, cancellable = false): void {
-  pageToggleButton.disabled = (value && !cancellable) || !pageTranslationAvailable;
+  pageToggleButton.disabled = (value && !cancellable) || !canTranslatePage();
   pageToggleButton.classList.toggle("is-loading", value);
   pageToggleButton.setAttribute("aria-busy", String(value));
 }
@@ -499,25 +510,6 @@ function showPageTranslationStatus(result: Partial<DocumentTranslationState>): v
         : result.pending ? t("translatingThisAreaNewContentWillBeTranslated") : success,
     Boolean(result.pending)
   );
-}
-
-function query<T extends Element>(selector: string): T {
-  const element = document.querySelector<T>(selector);
-  if (!element) throw new Error(`Missing element: ${selector}`);
-  return element;
-}
-
-function escapeHtml(value: string): string {
-  return value.replace(/[&<>"']/g, (char) => {
-    const entities: Record<string, string> = {
-      "&": "&amp;",
-      "<": "&lt;",
-      ">": "&gt;",
-      '"': "&quot;",
-      "'": "&#039;"
-    };
-    return entities[char];
-  });
 }
 
 async function loadParagraphMode(): Promise<void> {
@@ -584,10 +576,10 @@ async function toggleAutoTranslation(): Promise<void> {
   setButtonBusy(autoTranslationButton, true);
   updateAutoTranslationSiteButton();
   try {
-    await updatePopupSettings(latest => ({ autoTranslation: setAutoTranslationEnabled(normalizeAutoTranslation(latest.autoTranslation), enabled) }));
+    await updatePopupSettings(latest => ({ autoTranslation: setAutoTranslationEnabled(latest.autoTranslation, enabled) }));
     updateAutoTranslationButton();
     const rules = settings.autoTranslation!;
-    if (enabled && !rules.nonTargetLanguage && !rules.presetSites.length && !rules.customSites.some(site => site.enabled)) {
+    if (enabled && !hasAutoTranslationRules(rules)) {
       autoTranslationNotice = t("automaticTranslationIsOnEnableASiteOr");
       setStatus(autoTranslationNotice);
     }
@@ -677,7 +669,7 @@ async function toggleParagraphMode(): Promise<void> {
   if (paragraphModeError && status.textContent === paragraphModeError) setStatus("");
   paragraphModeError = undefined;
   try {
-    if (!paragraphModeAvailable) throw new Error(t("paragraphModeIsUnavailableOnThisPage"));
+    if (activeTarget !== "page") throw new Error(t("paragraphModeIsUnavailableOnThisPage"));
     const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
     if (!tab?.id) throw new Error(t("noActiveTab"));
     if (touchControls || lastPointerTouch) {
@@ -725,7 +717,7 @@ async function toggleFloatingBall(): Promise<void> {
     await updatePopupSettings({ floatingBallEnabled });
     saved = true;
     const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
-    if (pageTranslationAvailable && !activeTabIsPdf && tab.id) {
+    if (activeTarget === "page" && tab.id) {
       await sendTabMessage<{ enabled: boolean }>(tab.id, {
         type: "SET_FLOATING_BALL",
         enabled: floatingBallEnabled
@@ -745,7 +737,7 @@ async function toggleFloatingBall(): Promise<void> {
 }
 
 async function openDebugPanel(): Promise<void> {
-  if (!pageTranslationAvailable || activeTabIsPdf) {
+  if (activeTarget !== "page") {
     setStatus(t("switchToARegularWebPageToUse"));
     return;
   }
@@ -832,7 +824,7 @@ function updateParagraphModeButton(): void {
 }
 
 function updatePageToggleButton(): void {
-  const label = activeTabIsPdf
+  const label = activeTarget === "pdf"
     ? t("translatePdf")
     : pageTranslated ? t("showOriginalPage") : t("translatePage");
   if (pageToggleButton.textContent !== label) pageToggleButton.textContent = label;
@@ -843,7 +835,7 @@ function updateFloatingBallButton(): void {
 }
 
 function updatePageActionAvailability(): void {
-  pageToggleButton.disabled = !pageTranslationAvailable;
-  paragraphModeButton.disabled = !paragraphModeAvailable;
-  debugButton.disabled = !pageTranslationAvailable || activeTabIsPdf;
+  pageToggleButton.disabled = !canTranslatePage();
+  paragraphModeButton.disabled = activeTarget !== "page";
+  debugButton.disabled = activeTarget !== "page";
 }

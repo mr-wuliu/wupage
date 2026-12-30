@@ -1,6 +1,8 @@
 import { t } from "../shared/i18n";
 import { paintFormulaText } from "./math-rendering";
 import type { PdfTextBlock } from "./model";
+import type { PdfPageLinks } from "./links";
+import type { PdfMark } from "./annotations";
 import type { PdfExportScene, PdfExportText } from "./vector-export";
 import { validateTranslationLayout } from "./layout-quality";
 import type { PDFDocument, PDFPage } from "pdf-lib";
@@ -12,6 +14,8 @@ export type RasterPdfPage = {
   height: number;
   format: "jpeg" | "png";
   scene?: PdfExportScene;
+  links?: PdfPageLinks;
+  marks?: PdfMark[];
   /** When present, place the matching original to the left of the translation. */
   original?: RasterPdfImage;
 } & RasterPdfImage;
@@ -40,7 +44,10 @@ export async function buildRasterPdf(
     const { buildSearchablePdf } = await import("./vector-export");
     return buildSearchablePdf(pages, title, sourceBytes, fontBytes, onFontFallback);
   }
-  const { PDFDocument } = await import("pdf-lib");
+  const [{ PDFDocument }, { PdfLinkWriter }, { writePdfMarks }] = await Promise.all([
+    import("pdf-lib"), import("./link-export"), import("./annotation-export")
+  ]);
+  const links = new PdfLinkWriter();
   const document = await PDFDocument.create();
   document.setTitle(title);
   document.setCreator("WuPage");
@@ -48,10 +55,13 @@ export async function buildRasterPdf(
 
   for await (const source of pages) {
     const { page, translationX } = addExportPage(document, source);
+    links.add(source.links, translationX);
+    writePdfMarks(page, source.marks, translationX);
     if (source.original) await drawRasterPdfPage(page, source, 0, source.original);
     await drawRasterPdfPage(page, source, translationX);
   }
   if (!document.getPageCount()) throw new Error(t("noPdfPagesToExport"));
+  links.write(document);
   return document.save({ useObjectStreams: true });
 }
 
@@ -92,7 +102,6 @@ export async function collectPdfExportScene(original: HTMLCanvasElement, layer: 
     const style = getComputedStyle(element), bounds = element.getBoundingClientRect();
     const fontSize = Number.parseFloat(element.style.fontSize);
     if (measure) measure.font = `${style.fontWeight} ${fontSize}px ${style.fontFamily}`;
-    const color = (style.color.match(/[\d.]+/gu)?.slice(0, 3).map((channel) => Number(channel) / 255) ?? [0, 0, 0]) as [number, number, number];
     const point = (rect: DOMRect) => ({ x: (rect.left - layerBounds.left + element.scrollLeft * cssScale) * toPdf,
       y: (rect.bottom - layerBounds.top + element.scrollTop * cssScale) * toPdf });
     const read = async (node: Node): Promise<void> => {
@@ -100,9 +109,11 @@ export async function collectPdfExportScene(original: HTMLCanvasElement, layer: 
         const rect = node.getBoundingClientRect(), position = point(rect);
         await image(node, position.x, position.y - rect.height * toPdf, rect.width * toPdf, rect.height * toPdf);
         scene.text.push({ text: node.getAttribute("aria-label") ?? "", x: position.x, y: position.y,
-          width: rect.width * toPdf, size: fontSize / coordinateScale / pixelScale, color, invisible: true });
+          width: rect.width * toPdf, size: fontSize / coordinateScale / pixelScale, color: [0, 0, 0], invisible: true });
       } else if (node.nodeType === Node.TEXT_NODE) {
         const runStyle = getComputedStyle(node.parentElement ?? element);
+        const color = ((runStyle.color || style.color).match(/[\d.]+/gu)?.slice(0, 3)
+          .map(channel => Number(channel) / 255) ?? [0, 0, 0]) as [number, number, number];
         const runSize = Number.parseFloat(runStyle.fontSize) || fontSize;
         const runWeight = runStyle.fontWeight || style.fontWeight;
         if (measure) measure.font = `${runWeight} ${runSize}px ${runStyle.fontFamily || style.fontFamily}`;
@@ -230,7 +241,7 @@ export async function canvasToJpegBytes(
   return new Uint8Array(await blob.arrayBuffer());
 }
 
-export function translatedPdfFileName(sourceName: string, layout: PdfExportLayout = "translated"): string {
+export function translatedPdfFileName(sourceName: string, layout: PdfExportLayout | "annotated" = "translated"): string {
   const base = sourceName
     .replace(/\.pdf$/iu, "")
     .replace(/[<>:"/\\|?*\u0000-\u001f]/gu, "_")

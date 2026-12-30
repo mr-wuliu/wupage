@@ -33,13 +33,13 @@
       "run_at": "document_start"
     },
     {
-      "matches": ["http://*/*", "https://*/*"],
+      "matches": ["http://*/*", "https://*/*", "file:///*"],
       "css": ["provider-picker.css", "provider-icons.css", "floating.css"],
       "js": ["content.js"],
       "run_at": "document_idle"
     },
     {
-      "matches": ["http://*/*", "https://*/*"],
+      "matches": ["http://*/*", "https://*/*", "file:///*"],
       "js": ["region-regex.js", "frame-bootstrap.js"],
       "css": ["translation.css"],
       "all_frames": true,

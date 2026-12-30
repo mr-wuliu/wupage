@@ -26,7 +26,7 @@ const altShift = { altKey: true, shiftKey: true };
 
 describe("in-page shortcut editor", () => {
   it("switches every action independently, preserves bindings and restores defaults", () => {
-    mount(); expect(root.querySelectorAll("[role='switch']")).toHaveLength(8);
+    mount(); expect(root.querySelectorAll("[role='switch']")).toHaveLength(11);
     const toggle = root.querySelector<HTMLButtonElement>("[data-shortcut-toggle='toggle-page-translation']")!;
     toggle.click();
     expect(toggle.getAttribute("aria-checked")).toBe("false");
@@ -39,6 +39,70 @@ describe("in-page shortcut editor", () => {
     expect(controls.readEnabled()["selection-submit"]).toBe(false);
     controls.reset();
     expect(controls.readEnabled()).toEqual(DEFAULT_SHORTCUT_ENABLED);
+  });
+  it("pauses both hover actions together and restores the selected actions and bindings after reloading", () => {
+    mount();
+    const master = root.querySelector<HTMLInputElement>("#hoverTranslationEnabled")!;
+    const word = root.querySelector<HTMLButtonElement>("[data-shortcut-toggle='hover-word']")!;
+    const paragraph = root.querySelector<HTMLButtonElement>("[data-shortcut-toggle='hover-paragraph']")!;
+    expect(master.checked).toBe(false);
+    expect(word.disabled && paragraph.disabled).toBe(true);
+    master.click();
+    expect(controls.readEnabled()).toMatchObject({ "hover-translation": true, "hover-word": true, "hover-paragraph": true });
+    paragraph.click();
+    root.querySelector<HTMLInputElement>("#shortcut-local-hover-word")!.focus();
+    press("F8");
+    master.click();
+    controls.render(controls.read(), controls.readEnabled(), controls.readLocal());
+    expect(master.checked).toBe(false);
+    expect(word.disabled && paragraph.disabled).toBe(true);
+    master.click();
+    expect(controls.readEnabled()).toMatchObject({ "hover-translation": true, "hover-word": true, "hover-paragraph": false });
+    expect(controls.readLocal()["hover-word"]).toBe("F8");
+    controls.reset();
+    expect(master.checked).toBe(false);
+    expect(controls.readEnabled()).toEqual(DEFAULT_SHORTCUT_ENABLED);
+  });
+  it("does not enable a cleared binding when switching on the group", () => {
+    mount();
+    root.querySelector<HTMLInputElement>("#shortcut-local-hover-word")!.focus();
+    press("Delete");
+    root.querySelector<HTMLInputElement>("#hoverTranslationEnabled")!.click();
+    expect(controls.readEnabled()).toMatchObject({ "hover-translation": true, "hover-word": false, "hover-paragraph": true });
+  });
+  it("records modifier taps, single keys and chords only for the intended hover action", () => {
+    mount();
+    const paragraph = root.querySelector<HTMLInputElement>("#shortcut-local-hover-paragraph")!;
+    const word = root.querySelector<HTMLInputElement>("#shortcut-local-hover-word")!;
+    const toggle = root.querySelector<HTMLButtonElement>("[data-shortcut-toggle='hover-word']")!;
+    expect(controls.readEnabled()).toMatchObject({ "hover-word": false, "hover-paragraph": false });
+    expect(controls.readLocal()).toMatchObject({ "hover-word": "Alt", "hover-paragraph": "Ctrl" });
+    const release = (key: string) => word.dispatchEvent(new KeyboardEvent("keyup", { key, bubbles: true }));
+    word.focus(); press("Control", "ControlLeft", { ctrlKey: true }); release("Control");
+    expect(word.getAttribute("aria-invalid")).toBe("true");
+    expect(controls.readLocal()["hover-word"]).toBe("Alt");
+    press("Shift", "ShiftLeft", { shiftKey: true }); release("Shift");
+    expect(word.value).toBe("Shift");
+    expect(controls.readEnabled()["hover-word"]).toBe(false);
+    root.querySelector<HTMLInputElement>("#hoverTranslationEnabled")!.click();
+    root.querySelector<HTMLButtonElement>("[data-shortcut-toggle='hover-paragraph']")!.click();
+    word.focus(); press("Control", "ControlLeft", { ctrlKey: true }); press("j", "KeyJ", { ctrlKey: true }); release("Control");
+    expect(controls.readLocal()["hover-word"]).toBe("Ctrl+J");
+    paragraph.focus(); press("j", "KeyJ", { ctrlKey: true });
+    expect(paragraph.getAttribute("aria-invalid")).toBe("true");
+    press("Q", "KeyQ", altShift);
+    expect(paragraph.getAttribute("aria-invalid")).toBe("true");
+    press("F8");
+    controls.render(controls.read(), controls.readEnabled(), controls.readLocal());
+    expect(controls.readLocal()).toMatchObject({ "hover-word": "Ctrl+J", "hover-paragraph": "F8" });
+    expect(controls.readEnabled()).toMatchObject({ "hover-word": true, "hover-paragraph": false });
+    word.focus(); press("Delete");
+    expect(toggle.disabled).toBe(true);
+    word.closest(".shortcut-local-binding")!.querySelector<HTMLButtonElement>("button[data-settings-feedback]")!.click();
+    expect(controls.readLocal()["hover-word"]).toBe("Alt");
+    expect(controls.readEnabled()["hover-word"]).toBe(false);
+    controls.reset();
+    expect(paragraph.value).toBe("Ctrl");
   });
   it.each(TRANSLATION_SHORTCUTS)("keeps an empty $name disabled until a binding is explicitly assigned", ({ name }) => {
     mount(); binding(name).focus(); press("Delete");

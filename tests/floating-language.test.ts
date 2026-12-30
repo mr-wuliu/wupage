@@ -65,11 +65,13 @@ describe("floating language controls", () => {
     const automatic = query<HTMLButtonElement>("[data-action='auto-translation']");
     automatic.click();
     await vi.waitFor(() => expect(automatic.getAttribute("aria-pressed")).toBe("true"));
-    expect(stored.autoTranslation).toMatchObject({ enabled: true, nonTargetLanguage: true });
+    expect(stored.autoTranslation).toMatchObject({ enabled: true, nonTargetLanguage: false });
     await vi.waitFor(() => expect(automatic.disabled).toBe(false));
+    expect(query("[data-role='translation-status']").textContent).toContain("添加当前网站");
     automatic.click();
     await vi.waitFor(() => expect(automatic.getAttribute("aria-pressed")).toBe("false"));
-    expect(stored.autoTranslation?.nonTargetLanguage).toBe(true);
+    expect(stored.autoTranslation?.nonTargetLanguage).toBe(false);
+    expect(query("[data-role='translation-status']").textContent).not.toContain("添加当前网站");
   });
 
   it("isolates the floating control from host positioning and button typography", async () => {

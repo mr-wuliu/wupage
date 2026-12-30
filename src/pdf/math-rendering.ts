@@ -1,4 +1,6 @@
 import type { PdfFormula } from "./math";
+import type { PdfLinkSpan } from "./links";
+import { pdfAnchor } from "./link-view";
 
 export interface PdfFormulaImage {
   formula: PdfFormula;
@@ -30,18 +32,20 @@ export function createFormulaImages(
   });
 }
 
-export function renderFormulaText(element: HTMLElement, text: string, images: ReadonlyArray<PdfFormulaImage>, fontSize: number): void {
+export function renderFormulaText(element: HTMLElement, text: string, images: ReadonlyArray<PdfFormulaImage>,
+  fontSize: number, links?: readonly PdfLinkSpan[]): void {
   const byToken = new Map(images.map((image) => [image.formula.placeholder, image]));
   const parents = [element];
   for (const part of text.split(/(⟪WUPAGE(?:OPEN|CLOSE)?\d+⟫)/gu)) {
     const format = /^⟪WUPAGE(OPEN|CLOSE)(\d+)⟫$/u.exec(part);
     if (format) {
       if (format[1] === "OPEN") {
-        const strong = document.createElement("strong");
-        strong.dataset.pdfFormatId = format[2];
-        strong.style.fontWeight = "700";
-        parents.at(-1)!.append(strong);
-        parents.push(strong);
+        const link = links?.[Number(format[2]) - 1]?.link;
+        const child = link ? pdfAnchor(link.target) : document.createElement("strong");
+        child.dataset.pdfFormatId = format[2];
+        if (!link) child.style.fontWeight = "700";
+        parents.at(-1)!.append(child);
+        parents.push(child);
       } else if (parents.length > 1 && parents.at(-1)!.dataset.pdfFormatId === format[2]) parents.pop();
       continue;
     }
@@ -94,6 +98,7 @@ export function paintFormulaText(context: CanvasRenderingContext2D, layer: HTMLE
       context.drawImage(node, point.x, point.y - rect.height / scale, rect.width / scale, rect.height / scale);
     } else if (node.nodeType === Node.TEXT_NODE) {
       const style = getComputedStyle(node.parentElement ?? element);
+      if (style.color) context.fillStyle = style.color;
       const size = Number.parseFloat(style.fontSize) || Number.parseFloat(element.style.fontSize);
       if (size) context.font = `${style.fontWeight || element.style.fontWeight || "400"} ${size}px ${style.fontFamily || element.style.fontFamily || "sans-serif"}`;
       const range = document.createRange();

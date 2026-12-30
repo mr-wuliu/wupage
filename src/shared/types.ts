@@ -222,6 +222,7 @@ export interface ExtensionSettings {
   glossaryGroups?: import("./glossary").GlossaryGroup[];
   elementExclusions?: import("./element-exclusions").ElementRule[];
   elementExclusionDefaultsVersion?: number;
+  openaiModelMigrationVersion?: number;
   elementInclusions?: import("./element-exclusions").ElementRule[];
   frameTranslation?: import("./frame-session").FrameTranslationSettings;
   videoTranslation?: VideoTranslationSettings;
@@ -372,7 +373,7 @@ export interface TranslatorProvider {
 export type RuntimeRequest =
   | import("./frame-session").FrameSessionRequest
   | { type: "EXECUTE_TRANSLATION_SHORTCUT"; command: TranslationShortcut }
-  | { type: "LOOKUP_DICTIONARY"; query: string; provider: DictionaryProvider }
+  | { type: "LOOKUP_DICTIONARY"; query: string; sourceLang?: string; targetLang?: string; provider: DictionaryProvider }
   | { type: "VOCABULARY_LIST" }
   | { type: "VOCABULARY_GET"; term: string }
   | { type: "VOCABULARY_SAVE"; entry: import("./vocabulary").VocabularySnapshot }

@@ -1,6 +1,8 @@
 import { t } from "../shared/i18n";
-const SETTLE_MS = 250;
-const ROLLING_MS = 900;
+const SETTLE_MS = 160;
+const FIRST_ROLL_MS = 300;
+const ROLLING_MS = 600;
+const MIN_UPDATE_MS = 480;
 const CARRY_MS = 1500;
 const EMPTY_MS = 180;
 
@@ -54,16 +56,18 @@ export class LiveSubtitleTranslator {
   private carryUntil = 0;
   private timer?: ReturnType<typeof setTimeout>;
   private emptyTimer?: ReturnType<typeof setTimeout>;
-  private controller?: AbortController;
-  private busy = false;
+  private pending = new Map<string, AbortController>();
   private disposed = false;
-  private stableAt = 0;
+  private firstChanged = 0;
+  private lastSent = -Infinity;
   private lastChanged = 0;
-  private revision = 0;
+  private sequence = 0;
+  private displayed = 0;
   private carryMs = CARRY_MS;
   error = "";
 
-  constructor(private translate: (texts: string[], signal?: AbortSignal) => Promise<string[]>, private changed: () => void) {}
+  constructor(private translate: (texts: string[], signal?: AbortSignal) => Promise<string[]>, private changed: () => void,
+    private readonly concurrency = 1) {}
   current(progressive = false): { source: string; translation: string } {
     if (this.shown && (this.shown.source === this.text || Date.now() < this.carryUntil)) {
       return progressive ? { source: this.visibleText, translation: this.shown.translation } : this.shown;
@@ -90,58 +94,86 @@ export class LiveSubtitleTranslator {
       this.emptyTimer = setTimeout(() => { if (!this.text) this.reset(); }, EMPTY_MS);
     } else {
       const continuation = continues(previous || this.shown?.source || "", value);
-      if (!continuation) { this.revision++; this.shown = undefined; this.carryUntil = 0; this.stableAt = now; this.controller?.abort(); }
+      const completeCue = !continuation && Number.isFinite(this.lastSent) && now - this.lastSent >= MIN_UPDATE_MS
+        && /[.!?。！？…]$/u.test(value);
+      if (!continuation) {
+        this.cancelPending();
+        this.shown = undefined; this.carryUntil = 0;
+        this.firstChanged = now; this.lastSent = -Infinity;
+      }
       const cached = this.cache.get(value);
-      if (cached) { this.shown = { source: value, translation: cached }; this.carryUntil = 0; }
-      else if (this.shown && continuation) {
+      if (cached) {
+        this.cancelPending();
+        this.shown = { source: value, translation: cached }; this.carryUntil = 0;
+      } else if (this.shown && continuation) {
         if (!previous || !this.carryUntil) this.carryUntil = now + this.carryMs;
       } else { this.shown = undefined; this.carryUntil = 0; }
-      this.schedule();
+      // A clean transition between complete captions can skip the debounce.
+      if (completeCue) void this.pump();
+      else this.schedule();
     }
     this.changed();
     return true;
   }
 
   reset(): void {
-    this.controller?.abort(); clearTimeout(this.timer); clearTimeout(this.emptyTimer);
-    this.revision++; this.text = ""; this.visibleText = ""; this.shown = undefined; this.carryUntil = 0; this.stableAt = 0; this.changed();
+    this.cancelPending(); clearTimeout(this.timer); clearTimeout(this.emptyTimer);
+    this.text = ""; this.visibleText = ""; this.shown = undefined; this.carryUntil = 0;
+    this.lastSent = -Infinity; this.changed();
   }
   retry(): void { this.error = ""; void this.pump(); }
   dispose(): void {
-    this.disposed = true; this.controller?.abort(); clearTimeout(this.timer); clearTimeout(this.emptyTimer);
+    this.disposed = true; this.cancelPending(); clearTimeout(this.timer); clearTimeout(this.emptyTimer);
     this.shown = undefined; this.cache.clear();
+  }
+
+  private cancelPending(): void {
+    for (const controller of this.pending.values()) controller.abort();
+    this.pending.clear();
+  }
+
+  private ready(): boolean {
+    return !this.disposed && !this.error && !!this.text && !this.cache.has(this.text)
+      && !this.pending.has(this.text) && this.pending.size < Math.min(2, this.concurrency);
   }
 
   private schedule(): void {
     clearTimeout(this.timer);
-    if (this.disposed || this.error || !this.text || this.cache.has(this.text)) return;
-    const now = Date.now();
-    const delay = Math.max(0, Math.min(SETTLE_MS - (now - this.lastChanged), ROLLING_MS - (now - this.stableAt)));
-    this.timer = setTimeout(() => { void this.pump(); }, delay);
+    if (!this.ready()) return;
+    // Send an early first snapshot, then coalesce intermediate words even
+    // when the provider is fast enough to finish before the next word.
+    const deadline = Number.isFinite(this.lastSent) ? this.lastSent + ROLLING_MS : this.firstChanged + FIRST_ROLL_MS;
+    const next = Math.max(this.lastSent + MIN_UPDATE_MS, Math.min(this.lastChanged + SETTLE_MS, deadline));
+    this.timer = setTimeout(() => { void this.pump(); }, Math.max(0, next - Date.now()));
   }
 
   private async pump(): Promise<void> {
-    if (this.disposed || this.busy || this.error || !this.text || this.cache.has(this.text)) return;
-    const text = this.text, started = Date.now(), revision = this.revision;
-    this.busy = true; this.stableAt = started;
-    const controller = new AbortController(); this.controller = controller;
+    if (!this.ready()) return;
+    const text = this.text, started = Date.now(), sequence = ++this.sequence;
+    this.lastSent = started;
+    const controller = new AbortController();
+    this.pending.set(text, controller);
     try {
       const result = await this.translate([text], controller.signal);
-      if (this.disposed || controller.signal.aborted) return;
+      if (this.disposed || controller.signal.aborted || sequence < this.displayed) return;
       if (result.length !== 1 || !result[0]?.trim()) throw new Error(t("incompleteTranslationTryAgain"));
       this.cache.delete(text); this.cache.set(text, result[0]);
       if (this.cache.size > 256) this.cache.delete(this.cache.keys().next().value!);
       this.carryMs = Math.min(2500, Math.max(CARRY_MS, Date.now() - started + 300));
-      if (this.text === text) { this.shown = { source: text, translation: result[0] }; this.carryUntil = 0; }
-      else if (this.text && revision === this.revision && Date.now() - started < 5000) {
+      if (this.text === text || (this.text && Date.now() - started < 5000)) {
+        this.displayed = sequence;
         this.shown = { source: text, translation: result[0] };
-        this.carryUntil = Date.now() + this.carryMs;
+        this.carryUntil = this.text === text ? 0 : Date.now() + this.carryMs;
       }
     } catch (error) {
-      if (!this.disposed && !controller.signal.aborted) this.error = error instanceof Error ? error.message : String(error);
+      if (!this.disposed && !controller.signal.aborted && sequence === this.sequence) {
+        this.error = error instanceof Error ? error.message : String(error);
+      }
     } finally {
-      this.busy = false;
-      if (!this.disposed) { this.changed(); this.schedule(); }
+      if (this.pending.get(text) === controller) {
+        this.pending.delete(text);
+        if (!this.disposed) { this.changed(); this.schedule(); }
+      }
     }
   }
 }

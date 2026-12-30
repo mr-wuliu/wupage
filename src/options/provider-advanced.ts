@@ -66,10 +66,12 @@ export function setupProviderTabs(container: HTMLElement, provider: ProviderConf
     const headers = advanced.querySelector<HTMLTextAreaElement>("[data-field='requestHeadersTemplate']")!;
     const body = advanced.querySelector<HTMLTextAreaElement>("[data-field='requestBodyTemplate']")!;
     const apiKey = general.querySelector<HTMLInputElement>("[data-field='apiKey']");
+    const baseURL = general.querySelector<HTMLInputElement>("[data-field='baseURL']");
     const model = general.querySelector<HTMLSelectElement>("[data-field='model']");
     const thinkingMode = general.querySelector<HTMLSelectElement>("[data-field='thinkingMode']");
     const currentDefaults = () => {
       const config = { ...provider, apiKey: apiKey?.value ?? provider.apiKey, model: model?.value || provider.model };
+      if (config.type === "openai-compatible" && baseURL) config.baseURL = baseURL.value.trim();
       if (config.type === "gemini" && thinkingMode) {
         config.thinkingMode = thinkingMode.value === "model-default" ? "model-default" : "low-latency";
       }
@@ -104,7 +106,7 @@ export function setupProviderTabs(container: HTMLElement, provider: ProviderConf
       loadDefaults(true);
     });
     const refreshDefaults = (event: Event): void => {
-      if (event.target !== apiKey && event.target !== model && event.target !== thinkingMode) return;
+      if (event.target !== apiKey && event.target !== baseURL && event.target !== model && event.target !== thinkingMode) return;
       const defaults = currentDefaults();
       if (headers.value === headers.dataset.defaultTemplate) setDefault(headers, defaults.headers, true);
       if (body.value === body.dataset.defaultTemplate) setDefault(body, defaults.body, true);

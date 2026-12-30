@@ -72,12 +72,22 @@ describe("automatic translation site rules", () => {
     expect(languageFamily("zh_Hans")).toBe(languageFamily("zh-CN"));
   });
 
-  it("only supplies a first-use language rule when no site rules have been configured", () => {
-    expect(setAutoTranslationEnabled(undefined, true)).toEqual({ enabled: true, nonTargetLanguage: true, presetSites: [], customSites: [] });
-    const configured = { enabled: false, nonTargetLanguage: false, presetSites: [],
+  it("never opts into language matching when enabling automatic translation for the first time", () => {
+    const enabled = setAutoTranslationEnabled(undefined, true);
+    expect(enabled).toEqual({ enabled: true, nonTargetLanguage: false, presetSites: [], customSites: [] });
+    const added = addAutoTranslationWebsite(enabled, "https://example.com/");
+    expect(added.nonTargetLanguage).toBe(false);
+    expect(matchesAutoTranslationSite(added, "https://example.com/article")).toBe(true);
+    expect(matchesAutoTranslationSite(added, "https://other.test/")).toBe(false);
+  });
+
+  it.each([false, true])("preserves the saved language choice (%s) and site rules across master toggles", nonTargetLanguage => {
+    const configured = { enabled: true, nonTargetLanguage, presetSites: ["github.com"],
       customSites: [{ id: "one", pattern: "example.com", enabled: false }] };
-    expect(setAutoTranslationEnabled(configured, true)).toEqual({ ...configured, enabled: true });
-    expect(configured.enabled).toBe(false);
+    const paused = setAutoTranslationEnabled(configured, false);
+    expect(paused).toEqual({ ...configured, enabled: false });
+    expect(configured.enabled).toBe(true);
+    expect(setAutoTranslationEnabled(paused, true)).toEqual(configured);
   });
 
   it("keeps deleted presets removed and does not enable a broader language rule", () => {

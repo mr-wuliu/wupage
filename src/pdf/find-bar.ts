@@ -1,4 +1,5 @@
 import { t } from "../shared/i18n";
+import type { PdfReadingView } from "./reading-view";
 import { findPdfMatches, foldPdfText, pdfMatchRanges, pdfOriginalText, pdfTranslatedText,
   type PdfMatch, type PdfSearchPage } from "./search";
 
@@ -18,6 +19,7 @@ export function setupPdfFind(getReadingPage: () => number, renderedPages: () => 
   const previous = document.querySelector<HTMLButtonElement>("#pdfFindPrevious")!;
   const next = document.querySelector<HTMLButtonElement>("#pdfFindNext")!;
   let pages: IndexedPage[] = [];
+  let dualScope = "both";
   let needle = "";
   let active: PdfMatch | undefined;
   let position = 0, total = 0;
@@ -202,10 +204,25 @@ export function setupPdfFind(getReadingPage: () => number, renderedPages: () => 
   }
 
   return {
+    setView(view: PdfReadingView) {
+      if (!scope.hidden) dualScope = scope.value;
+      scope.hidden = view !== "both";
+      scope.value = scope.hidden ? view : dualScope;
+      // Only search visible panels. Refilter in place without jumping to
+      // another page or treating the view's scroll adjustment as a new read.
+      scrollTarget = window.scrollY;
+      reveal = false;
+      if (needle) {
+        for (const entry of pages) entry.matches = undefined;
+        refresh(false);
+      }
+    },
     setDocument(documentPages: PdfSearchPage[]) {
       close();
       input.value = "";
-      scope.value = "both";
+      dualScope = "both";
+      if (!scope.hidden) scope.value = dualScope;
+      scrollTarget = undefined;
       pages = documentPages.map(page => ({ page }));
       toggle.hidden = !pages.length;
     },

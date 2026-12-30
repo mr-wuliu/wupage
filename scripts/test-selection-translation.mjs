@@ -156,6 +156,7 @@ try {
   await settings.waitForFunction(() => document.querySelector('#selectionTranslationEnabled').checked);
   assert.equal(await settings.locator('#selectionDictionary').inputValue(), 'youdao');
   assert.equal(await settings.locator('#selectionTriggerStyle').inputValue(), 'dot');
+  assert.equal(await settings.locator('#selectionTriggerAutoHideSeconds').inputValue(), '2');
   await settings.evaluate(async origin => {
     const { data } = await chrome.runtime.sendMessage({ type: 'GET_SETTINGS' });
     data.activeProviderId = 'http-template'; data.sourceLang = 'en'; data.targetLang = 'zh-CN'; data.cacheEnabled = false;
@@ -267,6 +268,13 @@ try {
   checks.push('long selections expand within the viewport and stay stable until a short list is submitted');
   await page.goto(origin);
   // Native mouse selection and pointer activation, rather than only programmatic ranges.
+  await page.locator('#first').dblclick({ position: { x: 25, y: 14 } });
+  await dot.waitFor();
+  await dot.waitFor({ state: 'detached', timeout: 4000 });
+  await assertIdleOverlay();
+  assert.equal(await page.evaluate(() => window.getSelection().toString()), 'example');
+  assert.equal(await worker.evaluate(() => globalThis.dictionaryCalls.length), 0);
+  checks.push('idle dot disappears without clearing the native selection or looking up the word');
   await page.locator('#first').dblclick({ position: { x: 25, y: 14 } });
   await page.locator(`${selector} .trigger-dot`).waitFor();
   assert.equal(await worker.evaluate(() => globalThis.dictionaryCalls.length), 0);
@@ -417,24 +425,58 @@ try {
   checks.push('invalid audio response is reported');
   await page.keyboard.press('Escape');
   await settings.locator('#selectionTriggerStyle').selectOption('underline');
+  await settings.locator('#selectionTriggerAutoHideSeconds').fill('1');
   await settings.locator('#selectionDictionary').selectOption('bing');
   await settings.locator('#save').click();
-  await settings.waitForFunction(async () => (await chrome.runtime.sendMessage({ type: 'GET_SETTINGS' })).data.selectionTranslation.style === 'underline');
+  await settings.waitForFunction(async () => {
+    const selection = (await chrome.runtime.sendMessage({ type: 'GET_SETTINGS' })).data.selectionTranslation;
+    return selection.style === 'underline' && selection.triggerAutoHideSeconds === 1;
+  });
   await page.locator('#multiline').scrollIntoViewIfNeeded();
   await select('#multiline');
   assert.ok(await page.locator(`${selector} .trigger-line`).count() >= 2);
+  await page.locator(`${selector} .trigger-line`).first().waitFor({ state: 'detached', timeout: 3000 });
+  assert.equal(await page.evaluate(() => window.getSelection().toString()), 'take off and explore a wider world');
+  await select('#multiline');
   assert.equal(await page.locator('#multiline').innerHTML(), 'take off and explore a wider world');
   await page.screenshot({ path: path.join(output, 'underline-trigger.png') });
   await page.locator(`${selector} .trigger-line`).first().click(); await card.locator('.selection-translation').waitFor();
+  await page.waitForTimeout(1100);
+  assert.equal(await card.isVisible(), true);
   assert.equal(await card.locator('.translation-service').innerText(), '本地测试翻译');
   checks.push('live settings changes and multiline selection translation');
+  await settings.locator('#selectionTriggerAutoHideSeconds').fill('0');
+  await settings.locator('#save').click();
+  await settings.waitForFunction(async () => (await chrome.runtime.sendMessage({ type: 'GET_SETTINGS' })).data.selectionTranslation.triggerAutoHideSeconds === 0);
+  assert.equal(await card.isVisible(), true);
   await page.keyboard.press('Escape');
-  await page.setViewportSize({ width: 390, height: 650 }); await page.locator('#first').scrollIntoViewIfNeeded(); await open(); await card.locator('.meanings').waitFor();
+  await page.setViewportSize({ width: 390, height: 650 });
+  await select('#first');
+  await page.waitForTimeout(2100);
+  const line = page.locator(`${selector} .trigger-line`).first();
+  assert.equal(await line.isVisible(), true);
+  checks.push('zero keeps the shortcut visible beyond the default timeout');
+  await line.click(); await card.locator('.meanings').waitFor();
   assert.equal(await card.locator('select').inputValue(), 'bing');
   const bounds = await card.boundingBox(); assert.ok(bounds.x >= 0 && bounds.x + bounds.width <= 390);
   await card.screenshot({ path: path.join(output, 'narrow-card.png') });
   checks.push('narrow viewport positioning');
   await page.keyboard.press('Escape');
+  const beforeMismatch = await worker.evaluate(() => globalThis.dictionaryCalls.length);
+  await open('#chinese');
+  await card.locator('.selection-translation').waitFor();
+  assert.deepEqual(translationCalls.at(-1), { texts: ['齉'], source: 'en', target: 'zh-CN' });
+  assert.equal(await worker.evaluate(() => globalThis.dictionaryCalls.length), beforeMismatch);
+  checks.push('explicit English source bypasses Chinese lookup and preserves the configured translation pair');
+  async function setSourceLanguage(sourceLang) {
+    await settings.evaluate(async source => {
+      const { data } = await chrome.runtime.sendMessage({ type: 'GET_SETTINGS' });
+      const saved = await chrome.runtime.sendMessage({ type: 'SAVE_SETTINGS', settings: { ...data, sourceLang: source } });
+      if (!saved.ok) throw new Error(saved.error);
+    }, sourceLang);
+    await card.waitFor({ state: 'hidden' });
+  }
+  await setSourceLanguage('auto');
   const translationsBeforeChinese = translationCalls.length;
   await page.locator('#chinese').scrollIntoViewIfNeeded(); await select('#chinese');
   const callsBeforeChinese = await worker.evaluate(() => globalThis.dictionaryCalls.length);
@@ -481,7 +523,7 @@ try {
   assert.equal(await card.locator('select').inputValue(), 'bing');
   assert.equal(await card.locator('option[value="bing"]').isDisabled(), false);
   checks.push('Chinese lookup preserves the default dictionary for the next alphabetic word');
-  await page.keyboard.press('Escape');
+  await setSourceLanguage('en');
   await open('#editable'); await card.locator('.selection-translation').waitFor();
   assert.equal(translationCalls.at(-1).texts[0], 'private note');
   assert.equal(await card.getByRole('button', { name: labels.replaceSelection }).isVisible(), true);
@@ -627,11 +669,17 @@ try {
   await setLookupMode('dictionary-first');
   await card.waitFor({ state: 'hidden' });
   await openPdfPhrase();
+  await card.locator('.selection-translation').waitFor();
+  assert.deepEqual(translationCalls.at(-1), { texts: ['the selected phrase'], source: 'en', target: 'fr' });
+  assert.equal(await worker.evaluate(() => globalThis.dictionaryCalls.length), lookupCount + 1);
+  await page.locator('#targetLang').selectOption('zh-CN');
+  await openPdfPhrase();
   await card.locator('.meanings').waitFor();
   assert.equal(await worker.evaluate(() => globalThis.dictionaryCalls.at(-1).q), 'the selected phrase');
-  assert.equal(translationCalls.length, pdfCalls + 1);
+  assert.equal(translationCalls.length, pdfCalls + 2);
   await setLookupMode('translation-first');
   await card.waitFor({ state: 'hidden' });
+  await page.locator('#targetLang').selectOption('fr');
   await pdfWord.dblclick();
   await pdfTrigger.click();
   await card.locator('.selection-translation').waitFor();

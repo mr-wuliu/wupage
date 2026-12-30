@@ -60,6 +60,22 @@ it("uses local exact results and isolates cache entries by website and glossary 
   expect(fetch).not.toHaveBeenCalled();
 });
 
+it("preserves order and hit counts across cached, glossary-only and remote items", async () => {
+  const calls: string[][] = [];
+  vi.stubGlobal("fetch", async (_url: string, init: RequestInit) => {
+    const { texts } = JSON.parse(String(init.body)) as { texts: string[] };
+    calls.push(texts);
+    return Response.json({ translations: texts.map(text => text.toUpperCase()) });
+  });
+  const translate = (texts: string[]) => translateWithSettings(settings, { texts, targetLang: "zh-CN" }, { websiteUrl: site });
+  await translate(["cached"]);
+  const texts = ["first", "cached", "server", "last", "cached"];
+  const translations = ["FIRST", "CACHED", "服务器", "LAST", "CACHED"];
+  expect(await translate(texts)).toEqual({ translations, cached: 2 });
+  expect(await translate(texts)).toEqual({ translations, cached: 5 });
+  expect(calls).toEqual([["cached"], ["first", "last"]]);
+});
+
 it("recovers terms and keeps existing formula, format and line-break tokens when a provider strips the markers", async () => {
   const calls: string[][] = [];
   vi.stubGlobal("fetch", vi.fn(async (_url: string, init: RequestInit) => {

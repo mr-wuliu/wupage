@@ -94,11 +94,13 @@ describe("editable selection sources", () => {
 });
 
 describe("component selection sources", () => {
-  it.each(["open", "closed", "legacy-options"])("resolves an unfocused nested %s selection without collecting surrounding text", mode => {
-    const host = document.createElement("bili-comments"); document.body.append(host);
-    const first = host.attachShadow({ mode: mode === "closed" ? "closed" : "open" });
-    const inner = document.createElement("bili-rich-text"); first.append(inner);
-    const second = inner.attachShadow({ mode: mode === "closed" ? "closed" : "open" });
+  it.each(["open", "closed", "closed-standard", "legacy-options"])("resolves an unfocused nested %s selection without collecting surrounding text", mode => {
+    const standard = mode === "closed-standard";
+    const shadowMode = mode.startsWith("closed") ? "closed" : "open";
+    const host = document.createElement(standard ? "div" : "bili-comments"); document.body.append(host);
+    const first = host.attachShadow({ mode: shadowMode });
+    const inner = document.createElement(standard ? "span" : "bili-rich-text"); first.append(inner);
+    const second = inner.attachShadow({ mode: shadowMode });
     second.innerHTML = '<p>before <span>selected comment text</span> after</p><p>Unselected private text</p>';
     const text = second.querySelector("span")!.firstChild!;
     const knownRoots = new Map<Element, ShadowRoot>([[host, first], [inner, second]]);

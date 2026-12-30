@@ -1222,6 +1222,65 @@ describe("viewport page translation", () => {
     });
   });
 
+  it("translates pricing cards inside a header and keeps each comparison value in its grid cell", async () => {
+    document.body.innerHTML = `
+      <header>
+        <nav><div>Navigation chrome</div></nav>
+        <div role="navigation"><div>Menu chrome</div></div>
+        <div class="cards" style="display:flex">
+          <div><div class="plan">Starter plan</div>
+            <ul role="list" style="display:flex"><li>Connect <strong>one account</strong></li></ul>
+          </div>
+          <div><div class="plan">Advanced plan</div></div>
+        </div>
+        <div class="row" style="display:grid;grid-template-columns:1.5fr 1fr 1fr">
+          <div><div>Replay speed</div></div>
+          <div style="display:flex"><div>Minutes only</div></div>
+          <div style="display:flex"><div>Seconds and minutes</div></div>
+        </div>
+      </header>
+      <header role="banner"><div>Banner chrome</div></header>
+      <main><p>Frequently asked questions</p></main>`;
+    const original = document.body.innerHTML;
+    translateNormally();
+    await startPageTranslation(settings);
+
+    const translations = (selector: string) => [...document.querySelectorAll(selector)]
+      .map(node => node.querySelector(".wupage-translation")?.textContent);
+    expect(translations(".plan")).toEqual(["译文：Starter plan", "译文：Advanced plan"]);
+    expect(translations("li")).toEqual(["译文：Connect one account"]);
+    const values = ["译文：Replay speed", "译文：Minutes only", "译文：Seconds and minutes"];
+    expect(translations(".row > div")).toEqual(values);
+    expect(document.querySelector(".cards > .wupage-translation, .row > .wupage-translation")).toBeNull();
+    expect(document.querySelector(":is(nav,[role='navigation'],[role='banner']) .wupage-translation")).toBeNull();
+    expect(translations("main")).toEqual(["译文：Frequently asked questions"]);
+
+    setPageTranslationDisplayMode("replace");
+    expect([...document.querySelectorAll(".row > div")].map(cell => cell.textContent)).toEqual(values);
+    expect(document.querySelector("li")?.textContent).toBe("译文：Connect one account");
+    clearPageTranslation();
+    expect(document.body.innerHTML).toBe(original);
+  });
+
+  it("only sends header tooltip text after the pricing card reveals it", async () => {
+    document.body.innerHTML = `<header><div>
+      <ul><li>Unlimited sessions</li></ul>
+      <div class="tooltip" style="display:none"><div>Practice as often as you like.</div></div>
+    </div></header>`;
+    translateNormally();
+    await startPageTranslation(settings);
+    const tooltip = document.querySelector<HTMLElement>(".tooltip")!;
+    expect(sendRuntimeRequest).toHaveBeenCalledTimes(1);
+    expect(sendRuntimeRequest).toHaveBeenCalledWith(expect.objectContaining({ texts: ["Unlimited sessions"] }));
+    expect(JSON.stringify(vi.mocked(sendRuntimeRequest).mock.calls)).not.toContain("Practice as often as you like.");
+    expect(tooltip.querySelector(".wupage-translation")).toBeNull();
+
+    tooltip.style.display = "flex";
+    await vi.waitFor(() => expect(tooltip.querySelector(".wupage-translation")?.textContent)
+      .toBe("译文：Practice as often as you like."));
+    expect(document.querySelectorAll("li .wupage-translation")).toHaveLength(1);
+  });
+
   it("translates carousel content when it becomes visible through an attribute change", async () => {
     document.body.innerHTML = `
       <main>

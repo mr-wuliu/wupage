@@ -79,6 +79,20 @@ const rotated = source.addPage([600,800]);rotated.setRotation(degrees(90));
 rotated.drawText('Upright text on a rotated page.',{x:120,y:100,size:14,rotate:degrees(90),font:regular});
 rotated.drawRectangle({x:240,y:300,width:180,height:45,color:rgb(0.1,0.7,0.3)});
 const fixtureLink = 'https://example.invalid/pdf-source';
+const linkPages = [
+ {number:3,width:500,original:[0,533,120,557]},
+ {number:4,width:800,original:[100,475,220,493]}
+];
+async function checkFixtureLinks(pdf, bilingual = false) {
+ for (const {number,width,original,translated} of linkPages) {
+  const links = await (await pdf.getPage(number)).getAnnotations();
+  assert.deepEqual(links.map(link=>link.url),bilingual?[fixtureLink,fixtureLink]:[fixtureLink]);
+  if (bilingual) assert.deepEqual(links[0].rect,original);
+  const rect=links.at(-1).rect;
+  assert.ok(rect.every((n,i)=>Math.abs(n-translated[i]-(bilingual&&i%2===0?width:0))<1),
+   'page '+number+' exported link must cover the translated label: '+JSON.stringify({rect,translated,bilingual}));
+ }
+}
 for (const [linkPage, rect] of [[cropped, [45, 613, 170, 637]], [rotated, [107, 100, 125, 220]]]) {
   linkPage.node.addAnnot(source.context.register(source.context.obj({
     Type: 'Annot', Subtype: 'Link', Rect: rect, Border: [0, 0, 0], A: { S: 'URI', URI: PDFString.of(fixtureLink) }
@@ -236,6 +250,17 @@ try{
   for(let number=1;number<=pages;number++){
    await showPage(number);
    await new Promise(resolve=>setTimeout(resolve,100));
+   const linkPage=document.id==='fixture' && linkPages.find(entry=>entry.number===number);
+   if(linkPage){
+    // The original annotation covers only part of a line. Its translated
+    // label is shorter and must have a new rectangle after reflow.
+    linkPage.translated=await browser.evaluate(`const side=document.querySelector('article[data-page="${number}"] .translated-panel');
+     const bounds=side.querySelector('canvas').getBoundingClientRect();
+     const rect=side.querySelector('.translation-block-text a.pdf-link').getBoundingClientRect();
+     return [rect.left-bounds.left,bounds.bottom-rect.bottom,rect.right-bounds.left,bounds.bottom-rect.top]
+      .map(value=>value*${linkPage.width}/bounds.width);`);
+    assert.ok(linkPage.translated[2]>linkPage.translated[0] && linkPage.translated[3]>linkPage.translated[1]);
+   }
    const quality=await browser.evaluate(`return (${inspectPdfPageQuality.toString()})(${number},${JSON.stringify(document.preservedRegions??[])});`);
    pageChecks.push(quality);
    await fs.writeFile(path.join(output,`${document.id}-${number}-quality.json`),JSON.stringify(quality,null,2));
@@ -353,12 +378,15 @@ try{
    await browser.download('document.querySelector("#pdfFontBasic").click();',basic);
    const basicLoading=getDocument({data:new Uint8Array(await fs.readFile(basic))}),basicPdf=await basicLoading.promise;
    assert.equal(basicPdf.numPages,pages);
+   await checkFixtureLinks(basicPdf);
    assert.equal((await(await basicPdf.getPage(1)).getTextContent()).items.length,0,'basic export remains image-only');
    await renderWatermarkExport(basicPdf,'watermark-basic-export.png');
    await basicLoading.destroy();assert.equal(fontRequests,0,'basic export needs no font download');
    const basicPair=path.join(output,'fixture-basic-bilingual.pdf');
    await browser.download(downloadBilingual,basicPair);
    const raster=await PDFDocument.load(await fs.readFile(basicPair));
+   const basicBilingual=getDocument({data:new Uint8Array(await fs.readFile(basicPair))});
+   try { await checkFixtureLinks(await basicBilingual.promise,true); } finally { await basicBilingual.destroy(); }
    assert.equal(raster.getPageCount(),pages);
    assert.deepEqual(raster.getPage(0).getSize(),{width:1200,height:800});
    assert.deepEqual(raster.getPage(3).getSize(),{width:1600,height:600});
@@ -381,10 +409,7 @@ try{
    const croppedPage=await pdf.getPage(3),rotatedPage=await pdf.getPage(4);
    const crop=croppedPage.getViewport({scale:1}),rotation=rotatedPage.getViewport({scale:1});
    assert.deepEqual([crop.width,crop.height],[500,600]);assert.deepEqual([rotation.width,rotation.height],[800,600]);
-   assert.deepEqual((await croppedPage.getAnnotations()).map(({url,rect})=>({url,rect})),
-    [{url:fixtureLink,rect:[0,533,120,557]}]);
-   assert.deepEqual((await rotatedPage.getAnnotations()).map(({url,rect})=>({url,rect})),
-    [{url:fixtureLink,rect:[100,475,220,493]}]);
+   await checkFixtureLinks(pdf);
    assert.ok(texts[0].includes('Smith J. Clinical measurements.'),'references retain their original text');
    assert.ok(texts[0].includes('PPV')&&texts[0].includes('NPV')&&texts[0].includes('RNN'));
    assert.ok(!texts.join('').includes('付费观看')&&!texts.join('').includes('净现值'));
@@ -401,8 +426,7 @@ try{
     const items=(await(await bilingual.getPage(2)).getTextContent()).items.filter(item=>item.str);
     assert.ok(items.some(item=>item.str.includes('Appendix')&&item.transform[4]<600),'original on the left');
     assert.ok(items.some(item=>item.str.includes('附录')&&item.transform[4]>=600),'translation on the right');
-    const cropped=await bilingual.getPage(3);
-    assert.deepEqual((await cropped.getAnnotations()).map(link=>link.rect),[[0,533,120,557],[500,533,620,557]]);
+    await checkFixtureLinks(bilingual,true);
    }finally{await paired.destroy();}
   }else if(document.id==='paper'){
    assert.ok(texts[8].includes('Krittanawong'),'mixed bibliography remains searchable');

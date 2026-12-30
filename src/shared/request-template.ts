@@ -1,5 +1,6 @@
 import { t } from "./i18n";
 import { geminiReasoningEffort } from "./gemini";
+import { openaiReasoningEffort } from "./openai";
 import type { LlmRequestTemplate, ProviderConfig, TranslateBatchRequest } from "./types";
 
 export type LlmTemplateProvider = Extract<ProviderConfig, { systemPrompt: string }>;
@@ -55,7 +56,8 @@ export function requestTemplateContext(
 /** Keep the editable defaults and the generated text request in sync. Never embed credentials. */
 export function defaultLlmRequestTemplate(config: LlmTemplateProvider): Pick<LlmRequestTemplate, "headers" | "body"> {
   const anthropic = config.type === "anthropic-compatible";
-  const reasoningEffort = config.type === "gemini" ? geminiReasoningEffort(config) : undefined;
+  const reasoningEffort = config.type === "gemini" ? geminiReasoningEffort(config)
+    : config.type === "openai-compatible" ? openaiReasoningEffort(config) : undefined;
   const headers: Record<string, string> = { "Content-Type": "application/json" };
   if (anthropic) {
     headers["anthropic-version"] = "2023-06-01";
@@ -92,6 +94,12 @@ export function defaultLlmRequest(
     headers: renderObject(template.headers, context, "headers") as Record<string, string>,
     body: renderObject(template.body, context, "body")
   };
+}
+
+export function prepareLlmRequest(config: LlmTemplateProvider, request: TranslateBatchRequest, systemPrompt: string) {
+  const context = requestTemplateContext(config, request, systemPrompt);
+  const defaults = defaultLlmRequest(config, context);
+  return applyRequestTemplate(config.requestTemplate, defaults.headers, defaults.body, context, config);
 }
 
 /** Parse before substitution so quotes, newlines and input text cannot become JSON syntax. */
@@ -143,7 +151,8 @@ export function applyRequestTemplate(
   template: LlmRequestTemplate | undefined,
   defaultHeaders: Record<string, string>,
   defaultBody: JsonObject,
-  context: RequestTemplateContext
+  context: RequestTemplateContext,
+  provider?: LlmTemplateProvider
 ): { headers: Record<string, string>; body: JsonObject } {
   if (!template?.enabled) return { headers: defaultHeaders, body: defaultBody };
   const headerPatch = renderObject(template.headers, context, "headers");
@@ -159,7 +168,13 @@ export function applyRequestTemplate(
       throw new RequestTemplateError("headers", t("invalidHeaderNameOrContentCheckForLine"));
     }
   }
-  const body = mergePatch(defaultBody, renderObject(template.body, context, "body"));
+  const bodyPatch = renderObject(template.body, context, "body");
+  // A model override changes the default effort. An explicit value or null always wins.
+  if (provider?.type === "openai-compatible" && Object.hasOwn(bodyPatch, "model")
+    && !Object.hasOwn(bodyPatch, "reasoning_effort")) {
+    bodyPatch.reasoning_effort = openaiReasoningEffort(provider, bodyPatch.model) ?? null;
+  }
+  const body = mergePatch(defaultBody, bodyPatch);
   if (body.stream !== undefined && body.stream !== false) {
     throw new RequestTemplateError("body", t("onlyNonStreamingResponsesAreSupportedSetStream"));
   }

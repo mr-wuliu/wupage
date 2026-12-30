@@ -89,7 +89,7 @@ export function installFrameVisibilityBridge(): { ready: Promise<void> } {
       if ((element as HTMLIFrameElement).contentWindow === source) return element as HTMLIFrameElement;
     }
     for (const element of root.querySelectorAll("*")) {
-      const shadow = componentShadowRoot(element);
+      const shadow = componentShadowRoot(element, "frame");
       if (shadow) { roots.add(shadow); const found = findHost(source, shadow); if (found) return found; }
     }
   };

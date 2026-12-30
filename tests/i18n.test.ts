@@ -10,6 +10,17 @@ import { catalogApi } from "./helpers/browser-i18n";
 describe("extension interface language", () => {
   afterEach(() => vi.unstubAllGlobals());
 
+  it("reuses native labels and identical substitutions across repeated progress updates", () => {
+    const getMessage = vi.fn(catalogApi(english).getMessage);
+    vi.stubGlobal("chrome", { i18n: { getMessage } });
+    for (let pass = 0; pass < 100; pass++) {
+      expect(t("showOriginal")).toBe(english.showOriginal.message);
+      expect(t("retryInS", 7)).toBe("Retry in 7 s");
+    }
+    expect(t("retryInS", 6)).toBe("Retry in 6 s");
+    expect(getMessage).toHaveBeenCalledTimes(3);
+  });
+
   it("keeps stale labels readable after reload without retrying invalid APIs or reusing different substitutions", () => {
     const getMessage = vi.fn(catalogApi(english).getMessage);
     vi.stubGlobal("chrome", { i18n: { getMessage } });

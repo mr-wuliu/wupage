@@ -92,6 +92,77 @@ describe("selection through dictionary and vocabulary handlers", () => {
   });
 });
 
+describe("selection shortcut auto-hide", () => {
+  beforeEach(() => {
+    controller.close();
+    vi.useFakeTimers();
+  });
+
+  it.each(["dot", "underline"] as const)("hides the %s after two seconds without disturbing copying", style => {
+    controller.update({ enabled: true, provider: "youdao", style });
+    select();
+    vi.advanceTimersByTime(30);
+    const selector = style === "dot" ? ".trigger-dot" : ".trigger-line";
+    expect(root().querySelector(selector)).not.toBeNull();
+    vi.advanceTimersByTime(1000);
+    document.dispatchEvent(new Event("scroll"));
+    window.dispatchEvent(new Event("resize"));
+    vi.advanceTimersByTime(999);
+    expect(root().querySelector(selector)).not.toBeNull();
+    vi.advanceTimersByTime(1);
+    window.dispatchEvent(new Event("resize"));
+    expect(root().querySelector(selector)).toBeNull();
+    expect(getComputedStyle(root().host).display).toBe("none");
+    expect(window.getSelection()?.toString()).toBe("example");
+    expect(sendRuntimeRequest).not.toHaveBeenCalled();
+  });
+
+  it("gives a new selection the full custom delay even during the previous shortcut's last milliseconds", () => {
+    controller.update({ enabled: true, provider: "youdao", style: "dot", triggerAutoHideSeconds: 1 });
+    select();
+    vi.advanceTimersByTime(30 + 990);
+    select("second");
+    vi.advanceTimersByTime(30 + 999);
+    expect(root().querySelector(".trigger-dot")?.getAttribute("aria-label")).toContain("running");
+    vi.advanceTimersByTime(1);
+    expect(root().querySelector(".trigger-dot")).toBeNull();
+  });
+
+  it("applies changed delays to visible shortcuts, including zero to disable auto-hide", () => {
+    const settings = { enabled: true, provider: "youdao", style: "dot" } as const;
+    select();
+    vi.advanceTimersByTime(30);
+    controller.update({ ...settings, triggerAutoHideSeconds: 0 });
+    vi.advanceTimersByTime(60000);
+    expect(root().querySelector(".trigger-dot")).not.toBeNull();
+    controller.update({ ...settings, triggerAutoHideSeconds: 3 });
+    vi.advanceTimersByTime(2999);
+    expect(root().querySelector(".trigger-dot")).not.toBeNull();
+    vi.advanceTimersByTime(1);
+    expect(root().querySelector(".trigger-dot")).toBeNull();
+  });
+
+  it("keeps a focused shortcut usable and never times out an opened card", async () => {
+    select();
+    vi.advanceTimersByTime(30);
+    root().querySelector<HTMLButtonElement>(".trigger-dot")!.focus();
+    vi.advanceTimersByTime(2000);
+    open();
+    await vi.advanceTimersByTimeAsync(3000);
+    expect(card().hidden).toBe(false);
+    expect(card().querySelector(".meanings")?.textContent).toContain("例子");
+  });
+
+  it("keeps the touch action bar available", () => {
+    const event = new MouseEvent("pointerdown", { bubbles: true });
+    Object.defineProperty(event, "pointerType", { value: "touch" });
+    document.dispatchEvent(event);
+    select();
+    vi.advanceTimersByTime(5000);
+    expect(root().querySelector(".trigger-touch")).not.toBeNull();
+  });
+});
+
 describe("selection dictionary UI", () => {
   it("keeps the idle overlay out of layout even without native popovers", async () => {
     const host = root().host;
@@ -907,5 +978,88 @@ describe("editing selected text in the card", () => {
     const provider = root().querySelector<HTMLSelectElement>("select")!;
     provider.value = "bing"; provider.dispatchEvent(new Event("change"));
     await vi.waitFor(() => expect(dictionaryRequests().at(-1)).toEqual({ type: "LOOKUP_DICTIONARY", provider: "bing", query: "running" }));
+  });
+});
+
+describe("selection target language", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it.each(["翻译", "划词"])("uses Korean definitions or translates a miss for %s", async query => {
+    const { lookupDictionary } = await import("../src/background/dictionary");
+    controller.update({ enabled: true, provider: "youdao", style: "dot" }, "ko");
+    document.getElementById("first")!.textContent = query;
+    vi.stubGlobal("fetch", async () => Response.json({ input: query, le: "ko",
+      simple: { word: { phone: "pinyin" } },
+      newhh: { dataList: [{ sense: [{ def: ["汉语释义"] }] }] },
+      ...(query === "翻译" ? { ck: { word: [{ trs: [{ tr: [{ l: { i: ["번역하다"] } }] }] }] } } : {})
+    }));
+    vi.mocked(sendRuntimeRequest).mockImplementation(async request => {
+      if (request.type === "LOOKUP_DICTIONARY") return lookupDictionary(request.provider, request.query, request.targetLang);
+      if (request.type === "GET_SETTINGS") return { ...DEFAULT_SETTINGS, targetLang: "ko" };
+      if (request.type === "TRANSLATE_BATCH") return { translations: ["단어 절단"], cached: 0 };
+      return null;
+    });
+    await show(); open();
+    await vi.waitFor(() => expect(card().dataset.mode).toBe(query === "翻译" ? "dictionary" : "translation"));
+    expect(dictionaryRequests()).toEqual([{ type: "LOOKUP_DICTIONARY", provider: "youdao", query, targetLang: "ko" }]);
+    expect(root().querySelector(".body")?.textContent).toContain(query === "翻译" ? "번역하다" : "단어 절단");
+    expect(vi.mocked(sendRuntimeRequest).mock.calls.filter(([r]) => r.type === "TRANSLATE_BATCH")).toHaveLength(query === "翻译" ? 0 : 1);
+  });
+
+  it("discards a pending dictionary response when the target changes", async () => {
+    const settings = { enabled: true, provider: "youdao", style: "dot" } as const;
+    document.getElementById("first")!.textContent = "翻译";
+    controller.update(settings, "ko");
+    let finish!: (entry: DictionaryEntry) => void;
+    vi.mocked(sendRuntimeRequest).mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
+    await show(); open();
+    expect(dictionaryRequests()[0].targetLang).toBe("ko");
+    controller.update(settings, "ja");
+    vi.mocked(sendRuntimeRequest).mockResolvedValueOnce({ ...entry, meanings: [{ partOfSpeech: "", definition: "翻訳する" }] });
+    await show(); open();
+    await vi.waitFor(() => expect(root().querySelector(".meanings")?.textContent).toBe("翻訳する"));
+    finish({ ...entry, meanings: [{ partOfSpeech: "", definition: "번역하다" }] });
+    await Promise.resolve();
+    expect(root().querySelector(".meanings")?.textContent).toBe("翻訳する");
+    expect(dictionaryRequests().map(request => request.targetLang)).toEqual(["ko", "ja"]);
+  });
+
+  it.each([["apple", "ko"], ["翻译", "zh-TW"]])("skips unsupported lookup for %s → %s", async (query, targetLang) => {
+    controller.update({ enabled: true, provider: "youdao", style: "dot", queryMode: "dictionary-first" }, targetLang);
+    document.getElementById("first")!.textContent = query;
+    vi.mocked(sendRuntimeRequest).mockResolvedValueOnce({ ...DEFAULT_SETTINGS, targetLang });
+    await show(); open();
+    await vi.waitFor(() => expect(sendRuntimeRequest).toHaveBeenCalledWith(expect.objectContaining({ type: "TRANSLATE_BATCH", targetLang })));
+    expect(dictionaryRequests()).toHaveLength(0);
+  });
+});
+
+describe("explicit selection source language", () => {
+  const settings = { enabled: true, provider: "youdao", style: "dot" } as const;
+
+  it.each([
+    ["Gift", "de", "en"], ["手紙", "ja", "en"], ["翻译", "en", "ko"],
+    ["苹果", "en", "zh-CN"], ["apple", "zh-CN", "en"], ["слово", "en", "zh-CN"]
+  ])("translates %s with the configured %s → %s pair", async (query, sourceLang, targetLang) => {
+    controller.update(settings, targetLang, sourceLang);
+    document.getElementById("first")!.textContent = query;
+    vi.mocked(sendRuntimeRequest).mockResolvedValueOnce({ ...DEFAULT_SETTINGS, sourceLang, targetLang });
+    await show(); open();
+    await vi.waitFor(() => expect(sendRuntimeRequest).toHaveBeenCalledWith(expect.objectContaining({
+      type: "TRANSLATE_BATCH", texts: [query], sourceLang, targetLang
+    })));
+    expect(dictionaryRequests()).toHaveLength(0);
+  });
+
+  it.each([
+    ["Gift", "en", "en"], ["apple", "en", "zh-CN"], ["翻译", "zh-CN", "ko"], ["翻譯", "zh-TW", "en"]
+  ])("keeps dictionary support for %s with %s → %s", async (query, sourceLang, targetLang) => {
+    controller.update(settings, targetLang, sourceLang);
+    document.getElementById("first")!.textContent = query;
+    await show(); open();
+    expect(dictionaryRequests()).toEqual([{ type: "LOOKUP_DICTIONARY", provider: "youdao", query, sourceLang,
+      ...(targetLang === "zh-CN" ? {} : { targetLang }) }]);
+    controller.update(settings, targetLang, "auto");
+    expect(card().hidden).toBe(true);
   });
 });

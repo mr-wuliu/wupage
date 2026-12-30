@@ -5,6 +5,7 @@ import { sendRuntimeRequest } from '../src/content/runtime';
 import { DEFAULT_SETTINGS } from '../src/shared/defaults';
 import { pageSubtitleCatalogue, loadPageSubtitles } from '../src/video/bridge-client';
 import { mediaKey, VIDEO_PLATFORMS } from '../src/video/platforms';
+import { VIDEO_BRIDGE_CHANNEL } from '../src/video/site-cues';
 vi.mock('../src/content/runtime', () => ({ sendRuntimeRequest: vi.fn() }));
 vi.mock('../src/video/bridge-client', () => ({ pageSubtitleCatalogue: vi.fn(), loadPageSubtitles: vi.fn() }));
 let controller: PlayerSubtitleController;
@@ -25,6 +26,64 @@ beforeEach(() => {
   controller = new PlayerSubtitleController(video, video.parentElement!, VIDEO_PLATFORMS[1]);
 });
 afterEach(() => { controller.dispose(); document.body.replaceChildren(); vi.useRealTimers(); vi.restoreAllMocks(); vi.clearAllMocks(); vi.unstubAllGlobals(); });
+
+function youtubePlayer() {
+  controller.dispose();
+  const video = document.querySelector('video')!;
+  const container = video.parentElement!;
+  container.insertAdjacentHTML('beforeend', '<div class="ytp-caption-window-container"><div class="caption-visual-line">Hello.</div></div>');
+  controller = new PlayerSubtitleController(video, container, VIDEO_PLATFORMS.find(platform => platform.id === 'youtube'));
+  return container.querySelector('.caption-visual-line')!;
+}
+
+it('recovers a late YouTube track quickly and keeps an exact live translation across the switch', async () => {
+  const line = youtubePlayer();
+  vi.mocked(loadPageSubtitles).mockRejectedValueOnce(new Error('empty'))
+    .mockResolvedValue({ key: mediaKey(), cues: [{ start: 0, end: 4, text: 'Hello.' }] });
+  await controller.start();
+  await vi.advanceTimersByTimeAsync(200);
+  const host = controller.view.host;
+  const translation = () => host.shadowRoot!.querySelector('.translation span')!.textContent;
+  expect(host.dataset.subtitleSource).toBe('live');
+  expect(translation()).toBe('正确译文');
+  await vi.advanceTimersByTimeAsync(400);
+  expect(host.dataset.subtitleSource).toBe('timeline');
+  expect(translation()).toBe('正确译文');
+  line.textContent = 'Obsolete live text.';
+  await vi.advanceTimersByTimeAsync(500);
+  expect(vi.mocked(sendRuntimeRequest).mock.calls.filter(([r]) => r.type === 'TRANSLATE_VIDEO_SUBTITLES')).toHaveLength(1);
+  expect(loadPageSubtitles).toHaveBeenCalledTimes(2);
+});
+
+it('observes YouTube text mutations between ticks, backs off empty tracks and disconnects at stop', async () => {
+  const line = youtubePlayer();
+  vi.mocked(loadPageSubtitles).mockRejectedValue(new Error('unavailable'));
+  await controller.start();
+  await vi.advanceTimersByTimeAsync(740);
+  line.firstChild!.textContent = 'New sentence.';
+  await flush();
+  expect(controller.view.host.shadowRoot!.querySelector('.source span')!.textContent).toBe('New sentence.');
+  expect(loadPageSubtitles).toHaveBeenCalledTimes(2);
+  const start = Date.now();
+  for (const ms of [2000, 5600, 13000, 29000, 33000]) {
+    vi.setSystemTime(start + ms);
+    await vi.advanceTimersByTimeAsync(120);
+  }
+  expect(loadPageSubtitles).toHaveBeenCalledTimes(6);
+  const available = (key: string) => window.dispatchEvent(new MessageEvent('message', { origin: location.origin, source: window,
+    data: { channel: VIDEO_BRIDGE_CHANNEL, direction: 'available', key } }));
+  available('unrelated');
+  await vi.advanceTimersByTimeAsync(600);
+  expect(loadPageSubtitles).toHaveBeenCalledTimes(6);
+  available(mediaKey());
+  await vi.advanceTimersByTimeAsync(600);
+  expect(loadPageSubtitles).toHaveBeenCalledTimes(7);
+  controller.stop();
+  vi.mocked(sendRuntimeRequest).mockClear();
+  line.textContent = 'After stop.';
+  await vi.advanceTimersByTimeAsync(3000);
+  expect(sendRuntimeRequest).not.toHaveBeenCalled();
+});
 
 it('recognizes regional English metadata when automatically choosing an original track', async () => {
   vi.mocked(loadPageSubtitles).mockResolvedValue({ key: mediaKey(), cues: [{ start: 0, end: 4, text: 'Hello' }] });

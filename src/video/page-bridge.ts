@@ -19,8 +19,12 @@ interface YouTubePlayer extends Element {
 const host = location.hostname;
 const youtube = /(^|\.)youtube(?:-nocookie)?\.com$/u.test(host);
 const bilibili = /(^|\.)bilibili\.com$/u.test(host);
-const resources: Array<{ url: string; key: string }> = [];
+interface SubtitleResource { url: string; key: string; failed?: boolean }
+const resources: SubtitleResource[] = [];
 const seenResources = new Set<string>();
+// Resource timing also reports our own fetches. They must never become evidence
+// of a newer player URL, even when they finish after the player's native XHR.
+const bridgeUrls = new Set<string>();
 let catalogue: RemoteTrack[] = [];
 let catalogueKey = "";
 
@@ -38,13 +42,25 @@ function permitted(value: string, kind: "captions" | "metadata"): URL | undefine
 
 function observe(entries: PerformanceEntry[]): void {
   for (const entry of entries) {
+    if (youtube && !entry.name.includes("/api/timedtext")) continue;
     if (!permitted(entry.name, "captions") && !permitted(entry.name, "metadata")) continue;
-    const identity = `${entry.startTime}:${entry.name}`;
+    const timing = entry as PerformanceResourceTiming;
+    if (youtube) {
+      if (timing.initiatorType !== "xmlhttprequest" && bridgeUrls.has(entry.name)) continue;
+      // Cross-origin timing fields can all be zero when sizes are unavailable.
+      if (timing.responseStatus >= 400 || (timing.decodedBodySize === 0 && (timing.responseStatus || timing.transferSize))) continue;
+    }
+    const identity = `${timing.initiatorType}:${entry.startTime}:${entry.name}`;
     if (seenResources.has(identity)) continue;
     seenResources.add(identity);
     if (seenResources.size > 1000) seenResources.delete(seenResources.values().next().value!);
-    resources.push({ url: entry.name, key: mediaKey() });
+    const key = mediaKey();
+    resources.push({ url: entry.name, key });
     if (resources.length > 40) resources.shift();
+    if (youtube && catalogueKey === key && timing.decodedBodySize > 0) {
+      // Wake a player in backoff without passing the request URL to content.
+      window.postMessage({ channel: VIDEO_BRIDGE_CHANNEL, direction: "available", key }, location.origin);
+    }
   }
 }
 
@@ -53,6 +69,11 @@ async function readJson(value: string, kind: "captions" | "metadata"): Promise<u
   if (!url) throw new Error(t("theSubtitleAddressDoesNotBelongToThis"));
   // Signed Bilibili caption files allow wildcard CORS, which rejects credentialed fetches.
   const credentials = bilibili && kind === "captions" ? "omit" : "include";
+  if (youtube) {
+    bridgeUrls.delete(url.href);
+    bridgeUrls.add(url.href);
+    if (bridgeUrls.size > 80) bridgeUrls.delete(bridgeUrls.values().next().value!);
+  }
   const response = await fetch(url, { credentials, redirect: "error", signal: AbortSignal.timeout(8000) });
   if (!response.ok) throw new Error(t("thePlayerDidNotReturnSubtitlesEnableNative"));
   const reader = response.body?.getReader();
@@ -103,7 +124,7 @@ async function readCatalogue(): Promise<{ key: string; tracks: PageSubtitleTrack
     const current = player?.getOption?.("captions", "track");
     for (const [index, track] of (response?.captions?.playerCaptionsTracklistRenderer?.captionTracks ?? []).slice(0, 200).entries()) {
       const url = track.baseUrl && permitted(track.baseUrl, "captions");
-      if (!url) continue;
+      if (!url || (url.searchParams.has("v") && url.searchParams.get("v") !== currentId)) continue;
       const id = track.vssId || `${track.languageCode}-${index}`;
       next.push({ id, language: (track.languageCode ?? "auto").slice(0, 32), automatic: track.kind === "asr", url: url.href,
         label: (track.name?.simpleText || track.name?.runs?.map(run => run.text ?? "").join("") || track.languageCode || "").slice(0, 200) });
@@ -152,22 +173,32 @@ async function load(id: string): Promise<unknown> {
   const track = catalogue.find(item => item.id === id);
   if (!track) throw new Error(t("theSubtitleTrackHasChangedSelectItAgain"));
   let url = new URL(track.url);
+  let observed: SubtitleResource | undefined;
   if (youtube) {
     observe(performance.getEntriesByType("resource"));
-    const observed = [...resources].reverse().find(entry => {
+    observed = [...resources].reverse().find(entry => {
+      if (entry.failed || entry.key !== key) return false;
       const candidate = permitted(entry.url, "captions");
-      return entry.key === key && candidate && ["v", "lang", "kind", "name", "tlang"].every(name =>
+      return candidate && ["v", "lang", "kind", "name", "tlang"].every(name =>
         (candidate.searchParams.get(name) || "") === (url.searchParams.get(name) || ""));
     });
     if (observed) {
       // Reuse the complete player request instead of mixing tokens and client contexts.
       url = new URL(observed.url);
     }
-    url.searchParams.set("fmt", "json3");
+    // Do not re-encode unrelated query parameters on an existing JSON3 URL.
+    if (url.searchParams.get("fmt") !== "json3") url.searchParams.set("fmt", "json3");
   }
-  const payload = await readJson(url.href, "captions");
-  if (key !== mediaKey()) throw new Error(t("theVideoHasChanged"));
-  return { key, cues: youtube ? youtubeCues(payload) : bilibiliCues(payload) };
+  try {
+    const payload = await readJson(url.href, "captions");
+    if (key !== mediaKey()) throw new Error(t("theVideoHasChanged"));
+    const cues = youtube ? youtubeCues(payload) : bilibiliCues(payload);
+    if (observed && !cues.length) observed.failed = true;
+    return { key, cues };
+  } catch (error) {
+    if (observed) observed.failed = true;
+    throw error;
+  }
 }
 
 if (youtube || bilibili) {

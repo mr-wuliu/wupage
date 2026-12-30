@@ -319,7 +319,10 @@
     "message": "打开浏览器扩展详情"
   },
   "enableAllowAccessToFileUrlsInThe": {
-    "message": "在扩展详情中开启「允许访问文件网址」或「允许访问文件 URL」，然后回到 PDF 重新打开 WuPage。"
+    "message": "在扩展详情中开启「允许访问文件网址」或「允许访问文件 URL」，然后刷新页面。"
+  },
+  "allowLocalFilesFirefox": {
+    "message": "在 WuPage 的「权限」中允许访问计算机上的本地文件，然后刷新页面。"
   },
   "openExtensionSettings": {
     "message": "打开扩展设置"
@@ -393,6 +396,18 @@
   "featureShortcuts": {
     "message": "局部操作"
   },
+  "hoverTranslation": {
+    "message": "鼠标悬停翻译"
+  },
+  "hoverShortcutHelp": {
+    "message": "将鼠标移到文字上，轻按并松开快捷键。取词需开启划词翻译。关闭总开关会保留下方的按键和开关设置。"
+  },
+  "hoverParagraph": {
+    "message": "翻译悬停段落 / 恢复原文"
+  },
+  "hoverWord": {
+    "message": "悬停取词翻译"
+  },
   "chooseAModifierForParagraphClicksClickOther": {
     "message": "段落点击可选择修饰键；其余点击按键框录入。悬浮球翻译与进入菜单可分别设置，仅在对应功能中生效。"
   },
@@ -447,6 +462,12 @@
   "selectionShortcutStyle": {
     "message": "划词入口样式"
   },
+  "selectionTriggerAutoHideSeconds": {
+    "message": "入口自动隐藏时间（秒）"
+  },
+  "selectionTriggerAutoHideHelp": {
+    "message": "输入 0 到 60 之间的整数。设为 0 时，小圆点和下划线不会自动隐藏。"
+  },
   "dot": {
     "message": "小圆点"
   },
@@ -454,10 +475,16 @@
     "message": "下划线"
   },
   "singleChineseCharactersAndTermsOfUpTo": {
-    "message": "中文单字和不超过 8 个汉字的词语使用有道汉语词典，显示拼音和释义；字母单词使用上方选择的词典。"
+    "message": "最多 8 个纯汉字可查有道词典。没有匹配的词典或释义时，按设置的源语言和目标语言翻译。"
   },
-  "translatePagesAutomaticallyByLanguageOrSite": {
-    "message": "按页面语言或站点规则自动开启翻译。"
+  "autoTranslationOffHint": {
+    "message": "自动翻译已关闭。已勾选的站点会保留，开启后才会自动翻译。"
+  },
+  "autoTranslationSitesHint": {
+    "message": "仅自动翻译下方勾选的站点。"
+  },
+  "autoTranslationLanguageHint": {
+    "message": "当前也会按页面语言翻译列表外的网站。若只翻译勾选的站点，请取消下方的语言选项。"
   },
   "enableAutomaticTranslation": {
     "message": "启用自动翻译"
@@ -472,7 +499,7 @@
     "message": "在本机识别页面语言，无法可靠识别时跳过；取消勾选后仅按站点列表翻译。"
   },
   "automaticallyTranslatePagesInOtherLanguages": {
-    "message": "页面语言不是目标语言时自动翻译"
+    "message": "也翻译其他网站上的非目标语言页面"
   },
   "sitesToTranslateAutomatically": {
     "message": "自动翻译站点"
@@ -900,6 +927,8 @@
   "saveAndUse": {
     "message": "保存并使用"
   },
+  "pdfReadingView": { "message": "阅读视图" },
+  "pdfSideBySide": { "message": "双页对照" },
   "pdfFind": { "message": "查找" },
   "pdfFindShortcut": { "message": "查找 PDF（Ctrl+F / ⌘F）" },
   "pdfFindHint": { "message": "查找原文或已有译文" },
@@ -3953,7 +3982,7 @@
     "message": "PDF 解析"
   },
   "parsingPageOf": {
-    "message": "正在解析第 $ARG1$ / $ARG2$ 页",
+    "message": "已解析 $ARG1$ / $ARG2$ 页",
     "placeholders": {
       "arg1": {
         "content": "$1"
@@ -4131,20 +4160,14 @@
       }
     }
   },
-  "scrollToTranslateNearbyPagesAutomatically": {
-    "message": "滚动后自动补译附近尚未翻译的页面。"
-  },
   "translationCompleteParagraphsCacheHits": {
-    "message": "翻译完成：$ARG1$ 段译文，缓存命中 $ARG2$ 段。$ARG3$",
+    "message": "翻译完成：$ARG1$ 段译文，缓存命中 $ARG2$ 段。",
     "placeholders": {
       "arg1": {
         "content": "$1"
       },
       "arg2": {
         "content": "$2"
-      },
-      "arg3": {
-        "content": "$3"
       }
     }
   },
@@ -4316,7 +4339,76 @@
     "message": "此页面不支持翻译，请切换到网页或 PDF。"
   },
   "couldNotReadTheCurrentPageAddressFor": {
-    "message": "无法读取当前页面地址。若为本地 PDF，请开启扩展的文件访问权限，或点击“打开 PDF”选择文件。"
+    "message": "无法读取当前页面地址。若为本地 HTML 或 PDF，请开启文件访问权限。PDF 也可通过“打开 PDF”选择。"
+  },
+  "localHtmlNeedsFileAccess": {
+    "message": "翻译本地 HTML 需要文件访问权限。"
+  },
+  "pdfMarks": {
+    "message": "标注"
+  },
+  "pdfMarksHint": {
+    "message": "在原文或译文中选字后右键，或点击「标注」。点击已有标注可修改。"
+  },
+  "pdfMarksSaveHint": {
+    "message": "标注暂存在本页。下载双语对照可保留两侧标注，仅译文只保留译文标注。"
+  },
+  "pdfMarksOriginal": {
+    "message": "下载带标注的原文"
+  },
+  "pdfMarkHighlight": {
+    "message": "突出显示"
+  },
+  "pdfMarkAdd": {
+    "message": "添加注释"
+  },
+  "pdfMarkNote": {
+    "message": "注释内容"
+  },
+  "pdfMarkEdit": {
+    "message": "编辑注释"
+  },
+  "pdfMarkClear": {
+    "message": "移除注释"
+  },
+  "pdfMarkDelete": {
+    "message": "删除标注"
+  },
+  "pdfMarkMissing": {
+    "message": "无法定位原 PDF 中的标注，请检查原文件。"
+  },
+  "pdfMarksDiscard": {
+    "message": "当前文档有未下载的标注。放弃更改并打开新文档？"
+  },
+  "pdfMarkYellow": {
+    "message": "黄色"
+  },
+  "pdfMarkGreen": {
+    "message": "绿色"
+  },
+  "pdfMarkBlue": {
+    "message": "浅蓝色"
+  },
+  "pdfMarkPink": {
+    "message": "粉色"
+  },
+  "pdfMarkRed": {
+    "message": "红色"
+  },
+  "pdfMarkCopy": {
+    "message": "复制"
+  },
+  "pdfMarkCopyFailed": {
+    "message": "复制失败，请重新选中文字后使用复制快捷键。"
+  },
+  "pdfMarkDetached": {
+    "message": "标注的译文已更改。请在「标注」中核对未定位的标注，恢复原文字或删除标注后重试。"
+  },
+  "pdfMarkOrphan": {
+    "message": "未定位"
+  },
+  "pdfMarkSaved": {
+    "message": "已生成带标注的原文副本。"
   },
   "pdfsOpenInASeparateSideBySide": {
     "message": "PDF 使用独立的双栏翻译页面。"
@@ -4382,13 +4474,13 @@
     }
   },
   "automaticTranslationIsOnEnableASiteOr": {
-    "message": "自动翻译已开启，请在设置中启用站点或语言规则。"
+    "message": "请添加当前网站，或在设置中选择自动翻译规则。"
   },
   "translatePagesInOtherLanguagesAutomaticallyLimitSites": {
-    "message": "自动翻译非目标语言页面；可在设置中限定站点"
+    "message": "自动翻译勾选的站点和其他网站上的非目标语言页面"
   },
   "translateAutomaticallyUsingConfiguredSiteRules": {
-    "message": "按已配置的站点规则自动翻译"
+    "message": "仅自动翻译勾选的站点"
   },
   "addedToAutomaticTranslation": {
     "message": "已将 $ARG1$ 加入自动翻译列表。",

@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { installPdfNavigation } from "../src/background/pdf-navigation";
-import { getPdfTabSource } from "../src/pdf/launch";
+import { getPdfTabSource } from "../src/shared/pdf-launch";
 
 function mockNavigation() {
   const before = { addListener: vi.fn() }, commit = { addListener: vi.fn() };

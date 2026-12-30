@@ -1,0 +1,128 @@
+#pdfMarksToggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  position: relative;
+}
+#pdfMarksToggle [data-wupage-icon] { display: flex; font-size: 17px; }
+#pdfMarksToggle:is([aria-expanded="true"], .has-changes) { color: #b7e4cd; background: #354b43; }
+#pdfMarksToggle.has-changes::after {
+  content: "";
+  position: absolute;
+  width: 7px;
+  height: 7px;
+  right: -2px;
+  top: -2px;
+  border-radius: 50%;
+  background: #f7d653;
+}
+.pdf-mark-layer {
+  position: absolute;
+  z-index: 4;
+  inset: 0;
+  pointer-events: none;
+  user-select: none;
+  mix-blend-mode: multiply;
+}
+.pdf-mark-strip { position: absolute; opacity: 0.55; }
+.pdf-mark-pin {
+  position: absolute;
+  display: grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  border-radius: 5px;
+  padding: 0;
+  color: #182421;
+  border: 1px solid #1f3f342e;
+  box-shadow: 0 1px 4px #16372c38;
+  font-size: 13px;
+  pointer-events: auto;
+}
+.pdf-mark-pin:hover { outline: 2px solid #315749; z-index: 1; }
+.translation-canvas-shell:not(.is-rendered) .pdf-mark-layer { display: none; }
+.pdf-mark-popup {
+  position: fixed;
+  z-index: 35;
+  width: min(238px, calc(100vw - 16px));
+  max-height: calc(100vh - 16px);
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 8px;
+  background: #fcfdfc;
+  color: #203c33;
+  border: 1px solid #c7d4cd;
+  border-radius: 13px;
+  box-shadow: 0 10px 32px #122c2430, 0 2px 6px #122c2412;
+  font-size: 14px;
+}
+.pdf-mark-popup button {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  padding: 8px 10px;
+  background: transparent;
+  border: 0;
+  border-radius: 7px;
+  color: inherit;
+  text-align: start;
+}
+.pdf-mark-popup button:is(:hover, :focus-visible) { background-color: #e3eee8; }
+.pdf-mark-header { display: flex; justify-content: space-between; align-items: center; padding-left: 10px; }
+.pdf-mark-header button { width: auto; color: #576b63; }
+#pdfMarkColors { display: flex; justify-content: space-between; padding: 10px; border-bottom: 1px solid #dce6df; margin-bottom: 5px; }
+#pdfMarkColors button {
+  width: 27px;
+  height: 27px;
+  border-radius: 50%;
+  border: 1px solid #203c331f;
+  outline-offset: 2px;
+}
+#pdfMarkColors button:is(:hover, [aria-pressed="true"], :focus-visible) { outline: 2px solid #265b49; }
+#pdfMarkDelete { color: #ab3935; }
+#pdfMarksPanel { width: min(336px, calc(100vw - 16px)); }
+#pdfMarksPanel p, #pdfMarkPreview, #pdfMarkDialog blockquote {
+  margin: 5px 10px 12px;
+  font-size: 13px;
+  line-height: 1.6;
+  color: #486457;
+  overflow-wrap: anywhere;
+}
+#pdfMarkPreview, #pdfMarkDialog blockquote { white-space: pre-wrap; max-height: 22vh; overflow-y: auto; }
+#pdfMarksList { max-height: 40vh; overflow: auto; margin: 8px; }
+#pdfMarksList button {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 2px;
+  border-left: 4px solid transparent;
+  border-radius: 3px;
+  margin: 6px 0;
+}
+#pdfMarksList small { color: #5c7569; }
+#pdfMarksList span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#saveAnnotatedOriginal { justify-content: center; background: #245746; color: white; font-weight: 600; }
+#saveAnnotatedOriginal:hover { background: #31725b; }
+#pdfMarkDialog blockquote { margin-inline: 0; padding-left: 12px; border-left: 3px solid #b7d4c7; }
+#pdfMarkDialog textarea {
+  display: block;
+  width: 100%;
+  padding: 12px;
+  resize: vertical;
+  border-radius: 8px;
+  border: 1px solid #b0c7bc;
+  color: #182421;
+  font: inherit;
+  line-height: 1.5;
+  outline-color: #347661;
+}
+#pdfMarkClear { margin-right: auto; color: #ab3935; }
+@media (max-width: 1150px) {
+  #pdfMarksToggle [data-i18n] { display: none; }
+  .topbar:has(#pdfMarksToggle:not([hidden])) { gap: 8px; }
+}
+@media (max-width: 820px) {
+  .topbar:has(#pdfMarksToggle:not([hidden])) .brand { display: none; }
+  .topbar:has(#pdfMarksToggle:not([hidden])) { grid-template-columns: 1fr; padding-inline: 8px; }
+  .topbar:has(#pdfMarksToggle:not([hidden])) .toolbar-actions { justify-content: center; }
+}

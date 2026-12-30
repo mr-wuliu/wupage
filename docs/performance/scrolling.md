@@ -4,7 +4,7 @@ GitHub #147 报告了 YouTube 评论增多后的滚动卡顿和偶发崩溃。�
 
 ## 本轮实现
 
-邮件正文以段落为翻译单位。浏览器可在 `<wbr>` 处自然折行，服务收到的是完整句子。行内主题和收件箱标签共用一行时，双语译文显示在标签之后的下一行，原文和标签保留原来的位置。[正文分段](../../src/content/text-flow-sources.ts)、[行内内容与软换行](../../src/content/inline-translation.ts)、[译文插入位置](../../src/content/dom.ts)
+邮件正文以段落为翻译单位。浏览器可在 `<wbr>` 处自然折行，服务收到的是完整句子。行内主题和收件箱标签共用一行时，双语译文显示在标签之后的下一行，原文和标签保留原来的位置。[正文分段](../../src/content/text-flow-sources.ts)、[行内内容与软换行](../../src/content/inline-translation.ts)、[译文插入位置](../../src/content/translation-placement.ts)
 
 整页翻译按原文节点记录段落的归属和路径。列表新增或移除独立行时，只收集新增子树，并检查被移除或改写的绑定。修改段内链接、格式或文本时，重新核对所在段落。响应返回前处理已发生的变更，丢弃已被网站复用的旧绑定。[段落索引](../../src/content/segment-index.ts)、[会话调度](../../src/content/page-translation.ts)
 
