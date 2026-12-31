@@ -89,6 +89,7 @@ export class PlayerSubtitleController {
   private saveQueue: Promise<void> = Promise.resolve();
   private settingsRevision = 0;
   private originalPosition: { value: string; priority: string } | undefined;
+  private readonly viewportPinned: boolean;
   private nativeDock?: PlayerControlDock;
   private controlsScanned = false;
   private controlsObserver?: MutationObserver;
@@ -116,7 +117,11 @@ export class PlayerSubtitleController {
     }, this.site);
     this.view.setFloatingControlsHidden(floatingControls?.hidden ?? false);
     this.frameTranslation = new PlayerFrameTranslation(video, this.view, () => this.settingsSnapshot.read());
-    if (getComputedStyle(container).position === "static") {
+    // A media document lays out its <video> against the body box. Making the body
+    // positioned shrinks that box to zero height, which collapses the video to 0x0
+    // (the whole page turns black). Pin the overlay to the viewport instead.
+    this.viewportPinned = (document.contentType ?? "").startsWith("video/") && (container === document.body || container === document.documentElement);
+    if (!this.viewportPinned && getComputedStyle(container).position === "static") {
       this.originalPosition = { value: container.style.getPropertyValue("position"), priority: container.style.getPropertyPriority("position") };
       container.style.setProperty("position", "relative");
     }
@@ -738,14 +743,20 @@ export class PlayerSubtitleController {
     if (this.view.host.parentElement !== parent) parent.append(this.view.host);
     // The fullscreen overlay can sit outside the normal player container.
     this.watchPointerControls(parent);
+    // Media documents keep the body unpositioned, so the overlay is fixed to the
+    // viewport and uses viewport coordinates directly.
+    const pinned = this.viewportPinned && (parent === document.body || parent === document.documentElement);
+    if (this.view.host.hasAttribute("data-viewport-fixed") !== pinned) this.view.host.toggleAttribute("data-viewport-fixed", pinned);
     // Full-page players can keep all content fixed, leaving the HTML box height zero.
-    const bounds = parent === fullscreen && (parent === document.documentElement || parent === document.body)
+    const bounds = pinned || (parent === fullscreen && (parent === document.documentElement || parent === document.body))
       ? new DOMRect(0, 0, innerWidth, innerHeight) : parent.getBoundingClientRect();
     const rect = this.video.getBoundingClientRect();
-    const scaleX = parent.clientWidth ? bounds.width / parent.clientWidth : 1;
-    const scaleY = parent.clientHeight ? bounds.height / parent.clientHeight : 1;
-    this.view.host.style.setProperty("--wp-layer-left", `${(rect.left - bounds.left) / (scaleX || 1) + parent.scrollLeft}px`);
-    this.view.host.style.setProperty("--wp-layer-top", `${(rect.top - bounds.top) / (scaleY || 1) + parent.scrollTop}px`);
+    const scaleX = !pinned && parent.clientWidth ? bounds.width / parent.clientWidth : 1;
+    const scaleY = !pinned && parent.clientHeight ? bounds.height / parent.clientHeight : 1;
+    const scrollLeft = pinned ? 0 : parent.scrollLeft;
+    const scrollTop = pinned ? 0 : parent.scrollTop;
+    this.view.host.style.setProperty("--wp-layer-left", `${(rect.left - bounds.left) / (scaleX || 1) + scrollLeft}px`);
+    this.view.host.style.setProperty("--wp-layer-top", `${(rect.top - bounds.top) / (scaleY || 1) + scrollTop}px`);
     this.view.host.style.setProperty("--wp-layer-width", `${rect.width / (scaleX || 1)}px`);
     this.view.host.style.setProperty("--wp-layer-height", `${rect.height / (scaleY || 1)}px`);
     this.view.host.hidden = fullscreen === this.video || rect.width < 160 || rect.height < 90;

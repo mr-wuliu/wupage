@@ -542,3 +542,30 @@ describe("player subtitle controls", () => {
     expect(vi.mocked(sendRuntimeRequest).mock.calls.filter(([request]) => request.type === "TRANSLATE_VIDEO_SUBTITLES")).toHaveLength(1);
   });
 });
+
+describe("native media document layout", () => {
+  it("pins the overlay to the viewport instead of positioning the body", () => {
+    controller.dispose();
+    const descriptor = Object.getOwnPropertyDescriptor(document, "contentType");
+    Object.defineProperty(document, "contentType", { configurable: true, value: "video/mp4" });
+    try {
+      document.body.innerHTML = '<video controls></video>';
+      video = document.querySelector("video")!;
+      Object.defineProperty(video, "textTracks", { configurable: true, value: [] });
+      vi.spyOn(video, "getBoundingClientRect").mockReturnValue(new DOMRect(100, 50, 640, 360));
+      // Once the body becomes positioned its box collapses and the video with it.
+      vi.spyOn(document.body, "getBoundingClientRect").mockReturnValue(new DOMRect(8, 8, 1008, 0));
+      controller = new PlayerSubtitleController(video, document.body);
+      const host = document.querySelector<HTMLElement>("[data-wupage-video]")!;
+      expect(document.body.style.position).toBe("");
+      expect(host.hasAttribute("data-viewport-fixed")).toBe(true);
+      expect(host.style.getPropertyValue("--wp-layer-left")).toBe("100px");
+      expect(host.style.getPropertyValue("--wp-layer-top")).toBe("50px");
+      expect(host.style.getPropertyValue("--wp-layer-width")).toBe("640px");
+      expect(host.style.getPropertyValue("--wp-layer-height")).toBe("360px");
+    } finally {
+      if (descriptor) Object.defineProperty(document, "contentType", descriptor);
+      else delete (document as unknown as { contentType?: string }).contentType;
+    }
+  });
+});
