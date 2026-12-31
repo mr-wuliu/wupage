@@ -27,6 +27,7 @@ export interface VideoViewActions {
 
 const styles = `
   :host { all: initial !important; position: absolute !important; top: var(--wp-layer-top,0px) !important; left: var(--wp-layer-left,0px) !important; width: var(--wp-layer-width,100%) !important; height: var(--wp-layer-height,100%) !important; z-index: 2147483600 !important; pointer-events: none !important; container-type: inline-size !important; color-scheme: dark !important; direction: ltr; } :host([hidden]) { display: none !important; }
+  :host([data-viewport-fixed]) { position: fixed !important; }
   * { box-sizing: border-box; } [hidden] { display: none !important; }
   .toolbar { position: absolute; right: 14px; top: var(--wp-toolbar-top,14px); display: flex; gap: 1px; align-items: center; color: #fff; background: #172024eb; border: 1px solid #ffffff29; border-radius: 9px; box-shadow: 0 3px 12px #0003; opacity: 0; transition: opacity .16s; pointer-events: none; }
   :host([data-controls]) .toolbar, .toolbar:has(:focus-visible), :host([data-panel]) .toolbar, :host([data-error]) .toolbar, :host([data-waiting]) .toolbar { opacity: 1; pointer-events: auto; }
