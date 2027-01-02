@@ -45,8 +45,8 @@ describe("normalizeSettings", () => {
       appearance: { popupMenu: { order: [], hidden: ["quickTranslate"], rows: [] } }
     });
     expect(legacy.quickTranslatePopupEnabled).toBe(false);
-    expect(legacy.appearance!.popupMenu.hidden).not.toContain("quickTranslate");
-    expect(legacy.appearance!.popupMenu.rows).toContainEqual(["quickTranslate"]);
+    expect(legacy.appearance!.popupMenu.hidden).toContain("quickTranslate");
+    expect(legacy.appearance!.popupMenu.rows.flat()).not.toContain("quickTranslate");
     expect(normalizeSettings({ quickTranslatePopupEnabled: true }).quickTranslatePopupEnabled).toBe(true);
   });
 

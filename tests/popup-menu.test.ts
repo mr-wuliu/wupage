@@ -106,13 +106,14 @@ describe("popup menu preferences", () => {
     expect(layout.rows.flat()).not.toContain("selectionTranslation");
   });
 
-  it("keeps quick translate in a full-width row and ignores legacy menu hiding", () => {
-    const legacy = normalizePopupMenu({ ...DEFAULT_POPUP_MENU, hidden: ["quickTranslate"] });
-    expect(legacy.hidden).not.toContain("quickTranslate");
-    expect(legacy.rows).toContainEqual(["quickTranslate"]);
+  it("keeps quick translate removable and always in a full-width row when moved", () => {
+    const hidden = normalizePopupMenu({ ...DEFAULT_POPUP_MENU, hidden: ["quickTranslate"] });
+    expect(hidden.hidden).toContain("quickTranslate");
+    expect(hidden.rows.flat()).not.toContain("quickTranslate");
     const moved = normalizePopupMenu({ rows: [["contextMenuTranslation", "quickTranslate"], ["floatingBall"]], hidden: [] });
     expect(moved.rows.slice(0, 3)).toEqual([["contextMenuTranslation"], ["quickTranslate"], ["floatingBall"]]);
     expect(moved.rows.every(row => !row.includes("quickTranslate") || row.length === 1)).toBe(true);
+    expect(normalizePopupMenu({ ...moved, hidden: ["quickTranslate"] }).rows.flat()).not.toContain("quickTranslate");
   });
 
   it("renders a merged long row as two short buttons and expands it again when its partner leaves", () => {

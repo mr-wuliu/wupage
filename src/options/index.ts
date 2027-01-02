@@ -43,6 +43,7 @@ import { setupSettingsResetControls } from "./reset-settings";
 import { ACTION_STATUS_DURATION, setupSettingsActionFeedback } from "./action-feedback";
 import { defaultProviderPerformance, restoreProviderParameters } from "./provider-defaults";
 import { getExtensionDetailsUrl } from "../shared/file-access";
+import { normalizePopupMenu } from "../shared/popup-menu";
 import { renderProviderMenuRow, renderProviderFields, renderTestButton, renderProviderPerformance } from "./provider-fields";
 import { modelPresets, createCustomProvider, readProviderFromForm } from "./provider-draft";
 
@@ -819,6 +820,11 @@ function readSettingsFromForm(): ExtensionSettings {
     settingsNavigation.reveal(query<HTMLElement>("#appearanceSettings"));
     query<HTMLElement>("#appearanceSettings [aria-invalid='true']").focus();
     throw error;
+  }
+  if (quickTranslatePopupEnabled.checked && appearance.popupMenu.hidden.includes("quickTranslate")) {
+    appearance = { ...appearance, popupMenu: normalizePopupMenu({
+      ...appearance.popupMenu, hidden: appearance.popupMenu.hidden.filter(id => id !== "quickTranslate")
+    }) };
   }
   const editing = getEditingProvider();
   const activeProvider = {

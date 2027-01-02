@@ -59,7 +59,11 @@ export function setupPopupMenuControls(root: HTMLElement, options: { onQuickTran
       add.append(document.createTextNode(item.label), plus); items.append(add); available.set(item.id, add);
       add.addEventListener("click", () => {
         draft.hidden = draft.hidden.filter(id => id !== item.id);
-        if (!isPopupMenuLink(item.id)) {
+        if (item.id === "quickTranslate") {
+          quickTranslateEnabled = true;
+          options.onQuickTranslateChange?.(true);
+          draft.rows.push(["quickTranslate"]);
+        } else if (!isPopupMenuLink(item.id)) {
           const last = draft.rows.at(-1);
           if (last?.length === 1) last.push(item.id);
           else draft.rows.push([item.id]);
@@ -91,7 +95,9 @@ export function setupPopupMenuControls(root: HTMLElement, options: { onQuickTran
     if (id === "quickTranslate") {
       quickTranslateEnabled = false;
       options.onQuickTranslateChange?.(false);
+      draft = normalizePopupMenu({ ...draft, hidden: [...draft.hidden, id] });
       paint();
+      available.get(id)!.focus({ preventScroll: true });
       status.textContent = t("quickTranslateRemovedFromPopupMenu");
       return;
     }
@@ -102,15 +108,14 @@ export function setupPopupMenuControls(root: HTMLElement, options: { onQuickTran
   function paint(): void {
     quickPreview.hidden = !quickTranslateEnabled;
     applyPopupMenuLayout(preview, draft);
-    const availableItems = draft.hidden.filter(isItemEnabled);
-    for (const [id, button] of available) button.hidden = !draft.hidden.includes(id) || !isItemEnabled(id);
+    for (const [id, button] of available) button.hidden = !draft.hidden.includes(id);
     for (const section of list.querySelectorAll<HTMLElement>("[data-menu-library-group]")) {
       section.hidden = ![...section.querySelectorAll<HTMLButtonElement>("button")].some(button => !button.hidden);
     }
-    query("#popupMenuLibraryEmpty").hidden = availableItems.length > 0;
+    query("#popupMenuLibraryEmpty").hidden = draft.hidden.length > 0;
     query("#popupMenuPreviewEmpty").hidden = draft.rows.some(row => row.some(isItemEnabled));
     query("#popupMenuSelectedCount").textContent = String(visible().length);
-    query("#popupMenuAvailableCount").textContent = String(availableItems.length);
+    query("#popupMenuAvailableCount").textContent = String(draft.hidden.length);
   }
 
   function move(id: PopupMenuItem, target: PopupMenuItem): void {

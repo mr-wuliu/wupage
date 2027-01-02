@@ -81,17 +81,19 @@ describe("popup quick translate option", () => {
     });
   });
 
-  it("ignores an older layout that stored quick translate as hidden", async () => {
-    stored.quickTranslatePopupEnabled = true;
+  it("hides quick translate when it was removed from the menu and shows it after re-adding", async () => {
+    stored.quickTranslatePopupEnabled = false;
     stored.appearance!.popupMenu.hidden = ["quickTranslate"];
     await start();
-    expect(section().hidden).toBe(false);
-    expect(section().hasAttribute("data-popup-menu-hidden")).toBe(false);
+    expect(section().hidden).toBe(true);
+    const menu = stored.appearance!.popupMenu;
+    settingsChanged({ [SETTINGS_KEY]: { newValue: { ...stored, quickTranslatePopupEnabled: true, appearance: { ...stored.appearance!, popupMenu: { ...menu, hidden: [] } } } } as chrome.storage.StorageChange }, "local");
+    await vi.waitFor(() => expect(section().hidden).toBe(false));
     const input = document.querySelector<HTMLTextAreaElement>("#quickInput")!;
-    input.value = "Still visible";
+    input.value = "After re-adding";
     input.dispatchEvent(new Event("input", { bubbles: true }));
     document.querySelector<HTMLButtonElement>("#quickTranslateButton")!.click();
-    await vi.waitFor(() => expect(document.querySelector("#quickOutput")?.textContent).toBe("译:Still visible"));
+    await vi.waitFor(() => expect(document.querySelector("#quickOutput")?.textContent).toBe("译:After re-adding"));
   });
 
   it("follows the option while the popup is open", async () => {

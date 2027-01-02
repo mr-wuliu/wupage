@@ -108,7 +108,7 @@ describe("appearance editor", () => {
     expect(stored.videoTranslation).toBeUndefined();
   });
 
-  it("turns off the popup quick translate option when removed in the menu preview and keeps its slot", async () => {
+  it("moves a removed quick translate card to the library, turns off its switch, and re-adds it", async () => {
     stored.quickTranslatePopupEnabled = true;
     await mount();
     query<HTMLButtonElement>("#appearanceMenuTab").click();
@@ -121,19 +121,26 @@ describe("appearance editor", () => {
     quick.click();
     expect(popupSwitch.checked).toBe(false);
     expect(quick.hidden).toBe(true);
-    expect(quick.hasAttribute("data-popup-menu-hidden")).toBe(false);
-    expect(query<HTMLButtonElement>('[data-menu-add="quickTranslate"]').hidden).toBe(true);
+    expect(quick.hasAttribute("data-popup-menu-hidden")).toBe(true);
+    const addQuick = query<HTMLButtonElement>('[data-menu-add="quickTranslate"]');
+    expect(addQuick.hidden).toBe(false);
+    expect(query<HTMLElement>("#popupMenuStatus").textContent).toContain("可从右侧重新添加");
     query<HTMLButtonElement>("#save").click();
     await vi.waitFor(() => expect(stored.quickTranslatePopupEnabled).toBe(false));
-    expect(stored.appearance?.popupMenu.hidden).not.toContain("quickTranslate");
-    expect(stored.appearance?.popupMenu.rows).toContainEqual(["quickTranslate"]);
-    popupSwitch.checked = true;
+    expect(stored.appearance?.popupMenu.hidden).toContain("quickTranslate");
+    expect(stored.appearance?.popupMenu.rows.flat()).not.toContain("quickTranslate");
+    addQuick.click();
+    expect(popupSwitch.checked).toBe(true);
+    expect(quick.hidden).toBe(false);
+    expect(addQuick.hidden).toBe(true);
     query<HTMLButtonElement>("#save").click();
     await vi.waitFor(() => expect(stored.quickTranslatePopupEnabled).toBe(true));
-    await vi.waitFor(() => expect(query<HTMLElement>("#popupMenuPreviewQuick").hidden).toBe(false));
-    quick.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown", altKey: true, bubbles: true, cancelable: true }));
+    expect(stored.appearance?.popupMenu.hidden).not.toContain("quickTranslate");
+    expect(stored.appearance?.popupMenu.rows).toContainEqual(["quickTranslate"]);
+    const indexBeforeMove = stored.appearance!.popupMenu.order.indexOf("quickTranslate");
+    quick.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowUp", altKey: true, bubbles: true, cancelable: true }));
     query<HTMLButtonElement>("#save").click();
-    await vi.waitFor(() => expect(stored.appearance?.popupMenu.order.indexOf("quickTranslate")).toBeGreaterThan(0));
+    await vi.waitFor(() => expect(stored.appearance!.popupMenu.order.indexOf("quickTranslate")).toBeLessThan(indexBeforeMove));
     expect(stored.appearance?.popupMenu.rows.every(row => !row.includes("quickTranslate") || row.length === 1)).toBe(true);
   });
 

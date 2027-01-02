@@ -6375,7 +6375,7 @@
     "message": "在弹窗或悬浮球菜单里直接输入文字，或粘贴图片识别文字后翻译为当前目标语言。"
   },
   "quickTranslateRemovedFromPopupMenu": {
-    "message": "已关闭「在弹窗显示快捷翻译框」，保存后生效。"
+    "message": "已移除快捷翻译框并关闭「在弹窗显示快捷翻译框」，可从右侧重新添加。保存后生效。"
   },
   "quickTranslateNeedEmptyInput": {
     "message": "请先清空输入框，再粘贴图片。"
