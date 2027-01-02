@@ -39,6 +39,17 @@ describe("normalizeSettings", () => {
     expect(normalizeSettings({ translateCodeComments: false }).translateCodeComments).toBe(false);
   });
 
+  it("migrates a quick translate removed from an older popup menu into the off setting", () => {
+    const legacy = normalizeSettings({
+      quickTranslatePopupEnabled: true,
+      appearance: { popupMenu: { order: [], hidden: ["quickTranslate"], rows: [] } }
+    });
+    expect(legacy.quickTranslatePopupEnabled).toBe(false);
+    expect(legacy.appearance!.popupMenu.hidden).not.toContain("quickTranslate");
+    expect(legacy.appearance!.popupMenu.rows).toContainEqual(["quickTranslate"]);
+    expect(normalizeSettings({ quickTranslatePopupEnabled: true }).quickTranslatePopupEnabled).toBe(true);
+  });
+
   it("defaults older PDF settings to five pages on each side and supports current-page-only and unlimited", () => {
     expect(normalizeSettings({}).pdfTranslationPageRadius).toBe(5);
     expect(normalizeSettings({ pdfTranslationPageRadius: 0 }).pdfTranslationPageRadius).toBe(0);

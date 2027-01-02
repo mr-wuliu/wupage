@@ -5,7 +5,7 @@ import { uiIconMarkup } from "../shared/ui-icons";
 import "./popup-menu.css";
 import { showActionStatus } from "./action-feedback";
 
-export function setupPopupMenuControls(root: HTMLElement): { render: (value: unknown, quickTranslateEnabled?: boolean) => void; read: () => PopupMenuLayout } {
+export function setupPopupMenuControls(root: HTMLElement, options: { onQuickTranslateChange?: (enabled: boolean) => void } = {}): { render: (value: unknown, quickTranslateEnabled?: boolean) => void; read: () => PopupMenuLayout } {
   const query = <T extends HTMLElement>(selector: string) => root.querySelector<T>(selector)!;
   const list = query("#popupMenuItems"), preview = query("#popupMenuPreview"), grid = query("[data-popup-menu-grid]");
   const quickPreview = query("#popupMenuPreviewQuick");
@@ -60,12 +60,9 @@ export function setupPopupMenuControls(root: HTMLElement): { render: (value: unk
       add.addEventListener("click", () => {
         draft.hidden = draft.hidden.filter(id => id !== item.id);
         if (!isPopupMenuLink(item.id)) {
-          if (item.id === "quickTranslate") draft.rows.push(["quickTranslate"]);
-          else {
-            const last = draft.rows.at(-1);
-            if (last?.length === 1) last.push(item.id);
-            else draft.rows.push([item.id]);
-          }
+          const last = draft.rows.at(-1);
+          if (last?.length === 1) last.push(item.id);
+          else draft.rows.push([item.id]);
         }
         draft = normalizePopupMenu(draft);
         paint(); button.focus({ preventScroll: true });
@@ -91,6 +88,13 @@ export function setupPopupMenuControls(root: HTMLElement): { render: (value: unk
   }
 
   function remove(id: PopupMenuItem): void {
+    if (id === "quickTranslate") {
+      quickTranslateEnabled = false;
+      options.onQuickTranslateChange?.(false);
+      paint();
+      status.textContent = t("quickTranslateRemovedFromPopupMenu");
+      return;
+    }
     draft = normalizePopupMenu({ ...draft, hidden: [...draft.hidden, id] }); paint(); available.get(id)!.focus({ preventScroll: true });
     status.textContent = t("removedAddItAgainFromTheListSave", label(id));
   }

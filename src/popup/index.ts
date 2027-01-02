@@ -304,9 +304,8 @@ function applyPopupSettings(incoming: ExtensionSettings): void {
 
 function syncQuickTranslate(): void {
   const enabled = settings.quickTranslatePopupEnabled === true;
-  const shownInMenu = !normalizeAppearance(settings.appearance).popupMenu.hidden.includes("quickTranslate");
   quickTranslateSection.hidden = !enabled;
-  const active = enabled && shownInMenu;
+  const active = enabled;
   if (active && !quickTranslate) {
     quickTranslate = setupQuickTranslate({
       root: document,

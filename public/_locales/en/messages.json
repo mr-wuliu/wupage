@@ -6374,6 +6374,9 @@
   "quickTranslateBoxHelp": {
     "message": "Type text directly in the popup or floating menu, or paste an image to recognize its text and translate into the current target language."
   },
+  "quickTranslateRemovedFromPopupMenu": {
+    "message": "Turned off \"Show the quick translate box in the popup\". Save to apply."
+  },
   "quickTranslateNeedEmptyInput": {
     "message": "Clear the input before pasting an image."
   },

@@ -52,7 +52,12 @@ renderUiIcons();
 
 const settingsNavigation = setupSettingsNavigation(query<HTMLElement>(".settings"));
 const shortcutControls = setupShortcutSettings(query<HTMLElement>("#shortcutSettings"));
-const appearanceControls = setupAppearanceControls(query<HTMLElement>("#appearanceSettings"));
+const appearanceControls = setupAppearanceControls(query<HTMLElement>("#appearanceSettings"), {
+  onQuickTranslateChange: enabled => {
+    const checkbox = document.querySelector<HTMLInputElement>("#quickTranslatePopupEnabled");
+    if (checkbox) checkbox.checked = enabled;
+  }
+});
 const statisticsControls = setupStatisticsControls(query<HTMLElement>("#statisticsSettings"));
 const inputTranslationControls = setupInputTranslationControls(query<HTMLElement>("#inputTranslationSettings"));
 
@@ -752,7 +757,7 @@ function restorePageDefaults(): void {
     case "elementExclusionSettings": elementRuleControls.render(DEFAULT_SETTINGS); break;
     case "glossarySettings": glossaryControls.render(DEFAULT_SETTINGS.glossaryGroups); break;
     case "shortcutSettings": shortcutControls.reset(); break;
-    case "appearanceSettings": appearanceControls.render(DEFAULT_SETTINGS.appearance, false); break;
+    case "appearanceSettings": appearanceControls.render(DEFAULT_SETTINGS.appearance, quickTranslatePopupEnabled.checked); break;
     case "statisticsSettings": statisticsControls.reset(); break;
     case "providerSettings": {
       const provider = getEditingProvider();

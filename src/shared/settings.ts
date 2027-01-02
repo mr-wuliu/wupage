@@ -52,6 +52,9 @@ export function normalizeSettings(value: unknown): ExtensionSettings {
   const requestedId = migrateTranslationApis(storedProviders, readString(input.activeProviderId, DEFAULT_SETTINGS.activeProviderId));
   const providers = mergeProviders(storedProviders, chunkSize, concurrency);
   ensureEnabledProvider(providers);
+  const rawAppearance = isRecord(input.appearance) ? input.appearance : undefined;
+  const rawPopupMenu = rawAppearance && isRecord(rawAppearance.popupMenu) ? rawAppearance.popupMenu : undefined;
+  const quickTranslateRemovedFromMenu = Array.isArray(rawPopupMenu?.hidden) && rawPopupMenu.hidden.includes("quickTranslate");
   const requestedProviderId = requestedId;
   const activeProviderId =
     providers.find(
@@ -103,7 +106,7 @@ export function normalizeSettings(value: unknown): ExtensionSettings {
     imageTranslationEnabled: input.imageTranslationEnabled === true,
     imageTranslationContextMenuEnabled: input.imageTranslationContextMenuEnabled !== false,
     imageTranslationFloatingEnabled: input.imageTranslationFloatingEnabled !== false,
-    quickTranslatePopupEnabled: input.quickTranslatePopupEnabled === true,
+    quickTranslatePopupEnabled: input.quickTranslatePopupEnabled === true && !quickTranslateRemovedFromMenu,
     quickTranslateFloatingEnabled: input.quickTranslateFloatingEnabled === true,
     ...(input.ocr !== undefined ? { ocr: normalizeOcrSettings(input.ocr) } : {}),
     statisticsEnabled: input.statisticsEnabled === true,

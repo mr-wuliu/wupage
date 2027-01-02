@@ -64,7 +64,8 @@ export function normalizePopupMenu(value: unknown): PopupMenuLayout {
     ? [...new Set(list.filter((id): id is PopupMenuItem => typeof id === "string" && known.has(id)))] : [];
   const requested = valid(input.order);
   const order = [...requested, ...DEFAULT_POPUP_MENU.order.filter(id => !requested.includes(id))];
-  const hidden = valid(input.hidden);
+  // Quick translate is controlled by its popup setting, not by the menu layout.
+  const hidden: PopupMenuItem[] = valid(input.hidden).filter(id => id !== "quickTranslate");
   const sortable = order.filter(id => !isPopupMenuLink(id) && !hidden.includes(id));
   const usesDefaultOrder = requested.length === DEFAULT_POPUP_MENU.order.length
     && requested.every((id, index) => id === DEFAULT_POPUP_MENU.order[index]);

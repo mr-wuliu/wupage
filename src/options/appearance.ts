@@ -8,7 +8,7 @@ import "../shared/translation-emphasis.css";
 import { setupPopupMenuControls } from "./popup-menu";
 import { showActionStatus } from "./action-feedback";
 
-export function setupAppearanceControls(root: HTMLElement): {
+export function setupAppearanceControls(root: HTMLElement, options: { onQuickTranslateChange?: (enabled: boolean) => void } = {}): {
   render: (value: unknown, quickTranslateEnabled?: boolean) => void;
   read: () => AppearanceSettings;
 } {
@@ -20,7 +20,7 @@ export function setupAppearanceControls(root: HTMLElement): {
   const duplicate = query<HTMLButtonElement>("#duplicateScheme");
   const copyNotice = query<HTMLElement>("#appearanceCopyNotice");
   const copyToEdit = query<HTMLButtonElement>("#copySchemeToEdit");
-  const menu = setupPopupMenuControls(query<HTMLElement>("#popupMenuEditor"));
+  const menu = setupPopupMenuControls(query<HTMLElement>("#popupMenuEditor"), options);
   const tabs = [...root.querySelectorAll<HTMLButtonElement>("[data-appearance-tab]")];
   function selectTab(name: string): void {
     for (const tab of tabs) {

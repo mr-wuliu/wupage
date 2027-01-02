@@ -108,21 +108,29 @@ describe("appearance editor", () => {
     expect(stored.videoTranslation).toBeUndefined();
   });
 
-  it("removes, re-adds and repositions the quick translate card in the menu preview", async () => {
+  it("turns off the popup quick translate option when removed in the menu preview and keeps its slot", async () => {
     stored.quickTranslatePopupEnabled = true;
     await mount();
     query<HTMLButtonElement>("#appearanceMenuTab").click();
     const quick = query<HTMLElement>("#popupMenuPreviewQuick");
+    const popupSwitch = query<HTMLInputElement>("#quickTranslatePopupEnabled");
     expect(quick.hidden).toBe(false);
     expect(quick.getAttribute("data-popup-menu-item")).toBe("quickTranslate");
     expect(quick.hasAttribute("data-popup-menu-wide")).toBe(true);
     expect(quick.querySelector(".menu-preview-remove")).not.toBeNull();
     quick.click();
-    expect(quick.hasAttribute("data-popup-menu-hidden")).toBe(true);
-    expect(query<HTMLButtonElement>('[data-menu-add="quickTranslate"]').hidden).toBe(false);
-    query<HTMLButtonElement>('[data-menu-add="quickTranslate"]').click();
+    expect(popupSwitch.checked).toBe(false);
+    expect(quick.hidden).toBe(true);
     expect(quick.hasAttribute("data-popup-menu-hidden")).toBe(false);
-    expect(quick.hidden).toBe(false);
+    expect(query<HTMLButtonElement>('[data-menu-add="quickTranslate"]').hidden).toBe(true);
+    query<HTMLButtonElement>("#save").click();
+    await vi.waitFor(() => expect(stored.quickTranslatePopupEnabled).toBe(false));
+    expect(stored.appearance?.popupMenu.hidden).not.toContain("quickTranslate");
+    expect(stored.appearance?.popupMenu.rows).toContainEqual(["quickTranslate"]);
+    popupSwitch.checked = true;
+    query<HTMLButtonElement>("#save").click();
+    await vi.waitFor(() => expect(stored.quickTranslatePopupEnabled).toBe(true));
+    await vi.waitFor(() => expect(query<HTMLElement>("#popupMenuPreviewQuick").hidden).toBe(false));
     quick.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown", altKey: true, bubbles: true, cancelable: true }));
     query<HTMLButtonElement>("#save").click();
     await vi.waitFor(() => expect(stored.appearance?.popupMenu.order.indexOf("quickTranslate")).toBeGreaterThan(0));
