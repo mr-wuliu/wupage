@@ -16,9 +16,20 @@ describe("popup menu preferences", () => {
     expect(normalizePopupMenu(undefined)).toEqual(DEFAULT_POPUP_MENU);
   });
 
+  it("pairs PDF and vocabulary in the default layout while keeping them independently configurable", () => {
+    mount();
+    expect(DEFAULT_POPUP_MENU.rows).toContainEqual(["openPdfWorkspace", "openVocabulary"]);
+    applyPopupMenuLayout(document, DEFAULT_POPUP_MENU);
+    expect(document.querySelector("#openPdfWorkspace")!.hasAttribute("data-popup-menu-wide")).toBe(false);
+    expect(document.querySelector("#openVocabulary")!.hasAttribute("data-popup-menu-wide")).toBe(false);
+    expect(document.querySelector("#debug")!.hasAttribute("data-popup-menu-wide")).toBe(false);
+    expect(document.querySelector("#clearCache")!.hasAttribute("data-popup-menu-wide")).toBe(false);
+  });
+
   it("drops unknown and duplicate IDs, retains explicit hiding and appends missing entries", () => {
     const result = normalizePopupMenu({ order: ["videoTranslation", "videoTranslation", "unknown", null], hidden: ["debug", "debug", "bad"] });
-    expect(result.order[0]).toBe("videoTranslation");
+    expect(result.order[0]).toBe("quickTranslate");
+    expect(result.order[1]).toBe("videoTranslation");
     expect(new Set(result.order).size).toBe(POPUP_MENU_ITEMS.length);
     expect(result.hidden).toEqual(["debug"]);
     expect(normalizePopupMenu({ order: "invalid", hidden: false })).toEqual(DEFAULT_POPUP_MENU);
@@ -81,7 +92,7 @@ describe("popup menu preferences", () => {
     expect(normalizePopupMenu({ order: DEFAULT_POPUP_MENU.order, hidden: [] })).toEqual(DEFAULT_POPUP_MENU);
     const layout = normalizePopupMenu({ order: ["openWebsite", "clearCache", "openGithub", "openPdfWorkspace"], hidden: ["openWebsite"] });
     expect(layout.order.slice(-3)).toEqual(["openGithub", "openWebsite", "openSupport"]);
-    expect(layout.rows.slice(0, 2)).toEqual([["clearCache"], ["openPdfWorkspace"]]);
+    expect(layout.rows.slice(0, 3)).toEqual([["quickTranslate"], ["clearCache"], ["openPdfWorkspace"]]);
     expect(layout.hidden).toEqual(["openWebsite"]);
     expect(layout.rows.flat().some(isPopupMenuLink)).toBe(false);
   });
@@ -89,10 +100,20 @@ describe("popup menu preferences", () => {
   it("keeps explicit pairs, cleans malformed rows and excludes hidden entries from geometry", () => {
     const layout = normalizePopupMenu({ rows: [["openPdfWorkspace", "clearCache", "clearCache", "openWebsite"], null,
       ["pageToggle", "floatingBall", "selectionTranslation"]], hidden: ["selectionTranslation"] });
-    expect(layout.rows.slice(0, 3)).toEqual([["openPdfWorkspace", "clearCache"], ["openVocabulary"], ["pageToggle", "floatingBall"]]);
+    expect(layout.rows.slice(0, 4)).toEqual([["quickTranslate"], ["openPdfWorkspace", "clearCache"], ["openVocabulary"], ["pageToggle", "floatingBall"]]);
     expect(layout.rows.every(row => row.length > 0 && row.length <= 2)).toBe(true);
     expect(new Set(layout.order).size).toBe(POPUP_MENU_ITEMS.length);
     expect(layout.rows.flat()).not.toContain("selectionTranslation");
+  });
+
+  it("keeps quick translate removable and always in a full-width row when moved", () => {
+    const hidden = normalizePopupMenu({ ...DEFAULT_POPUP_MENU, hidden: ["quickTranslate"] });
+    expect(hidden.hidden).toContain("quickTranslate");
+    expect(hidden.rows.flat()).not.toContain("quickTranslate");
+    const moved = normalizePopupMenu({ rows: [["contextMenuTranslation", "quickTranslate"], ["floatingBall"]], hidden: [] });
+    expect(moved.rows.slice(0, 3)).toEqual([["contextMenuTranslation"], ["quickTranslate"], ["floatingBall"]]);
+    expect(moved.rows.every(row => !row.includes("quickTranslate") || row.length === 1)).toBe(true);
+    expect(normalizePopupMenu({ ...moved, hidden: ["quickTranslate"] }).rows.flat()).not.toContain("quickTranslate");
   });
 
   it("renders a merged long row as two short buttons and expands it again when its partner leaves", () => {

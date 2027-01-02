@@ -42,6 +42,8 @@ import { setupSettingsBackupControls } from "./settings-backup";
 import { setupSettingsResetControls } from "./reset-settings";
 import { ACTION_STATUS_DURATION, setupSettingsActionFeedback } from "./action-feedback";
 import { defaultProviderPerformance, restoreProviderParameters } from "./provider-defaults";
+import { getExtensionDetailsUrl } from "../shared/file-access";
+import { normalizePopupMenu } from "../shared/popup-menu";
 import { renderProviderMenuRow, renderProviderFields, renderTestButton, renderProviderPerformance } from "./provider-fields";
 import { modelPresets, createCustomProvider, readProviderFromForm } from "./provider-draft";
 
@@ -50,7 +52,12 @@ renderUiIcons();
 
 const settingsNavigation = setupSettingsNavigation(query<HTMLElement>(".settings"));
 const shortcutControls = setupShortcutSettings(query<HTMLElement>("#shortcutSettings"));
-const appearanceControls = setupAppearanceControls(query<HTMLElement>("#appearanceSettings"));
+const appearanceControls = setupAppearanceControls(query<HTMLElement>("#appearanceSettings"), {
+  onQuickTranslateChange: enabled => {
+    const checkbox = document.querySelector<HTMLInputElement>("#quickTranslatePopupEnabled");
+    if (checkbox) checkbox.checked = enabled;
+  }
+});
 const statisticsControls = setupStatisticsControls(query<HTMLElement>("#statisticsSettings"));
 const inputTranslationControls = setupInputTranslationControls(query<HTMLElement>("#inputTranslationSettings"));
 
@@ -78,6 +85,13 @@ const selectionQueryModeExamples = query<HTMLElement>("#selectionQueryModeExampl
 const imageTranslationEnabled = query<HTMLInputElement>("#imageTranslationEnabled");
 const imageTranslationContextMenuEnabled = query<HTMLInputElement>("#imageTranslationContextMenuEnabled");
 const imageTranslationFloatingEnabled = query<HTMLInputElement>("#imageTranslationFloatingEnabled");
+const quickTranslatePopupEnabled = query<HTMLInputElement>("#quickTranslatePopupEnabled");
+const quickTranslateFloatingEnabled = query<HTMLInputElement>("#quickTranslateFloatingEnabled");
+const openBrowserFileAccess = query<HTMLButtonElement>("#openBrowserFileAccess");
+openBrowserFileAccess.addEventListener("click", () => {
+  void chrome.tabs.create({ url: getExtensionDetailsUrl(chrome.runtime.id, navigator.userAgent) })
+    .catch((error: unknown) => setStatus(error instanceof Error ? error.message : String(error)));
+});
 imageTranslationEnabled.addEventListener("change", () => setImageTranslationToggle(imageTranslationEnabled, imageTranslationEnabled.checked));
 const translateCodeComments = query<HTMLInputElement>("#translateCodeComments");
 const translationDisplayMode = query<HTMLSelectElement>("#translationDisplayMode");
@@ -239,13 +253,15 @@ function render(): void {
 function renderGeneralSettings(): void {
   statisticsControls.render(settings.statisticsEnabled === true);
   shortcutControls.render(settings.shortcuts, settings.shortcutEnabled, settings.localShortcuts);
-  appearanceControls.render(settings.appearance);
+  appearanceControls.render(settings.appearance, settings.quickTranslatePopupEnabled === true);
   autoTranslationControls.render(settings.autoTranslation);
   elementRuleControls.render(settings);
   glossaryControls.render(settings.glossaryGroups);
   renderGeneralPageSettings(settings);
   renderSelectionSettings(settings);
   inputTranslationControls.render(settings.inputTranslation, settings.providers);
+  quickTranslatePopupEnabled.checked = settings.quickTranslatePopupEnabled === true;
+  quickTranslateFloatingEnabled.checked = settings.quickTranslateFloatingEnabled === true;
   renderPerformanceSettings(settings);
   ocrSettingsControls?.render(settings.ocr);
 }
@@ -733,11 +749,15 @@ function restorePageDefaults(): void {
       break;
     case "selectionTranslationSettings": renderSelectionSettings(DEFAULT_SETTINGS); break;
     case "inputTranslationSettings": inputTranslationControls.render(DEFAULT_SETTINGS.inputTranslation, settings.providers); break;
+    case "quickTranslateSettings":
+      quickTranslatePopupEnabled.checked = DEFAULT_SETTINGS.quickTranslatePopupEnabled === true;
+      quickTranslateFloatingEnabled.checked = DEFAULT_SETTINGS.quickTranslateFloatingEnabled === true;
+      break;
     case "autoTranslationSettings": autoTranslationControls.render(DEFAULT_SETTINGS.autoTranslation); break;
     case "elementExclusionSettings": elementRuleControls.render(DEFAULT_SETTINGS); break;
     case "glossarySettings": glossaryControls.render(DEFAULT_SETTINGS.glossaryGroups); break;
     case "shortcutSettings": shortcutControls.reset(); break;
-    case "appearanceSettings": appearanceControls.render(DEFAULT_SETTINGS.appearance); break;
+    case "appearanceSettings": appearanceControls.render(DEFAULT_SETTINGS.appearance, quickTranslatePopupEnabled.checked); break;
     case "statisticsSettings": statisticsControls.reset(); break;
     case "providerSettings": {
       const provider = getEditingProvider();
@@ -799,6 +819,11 @@ function readSettingsFromForm(): ExtensionSettings {
     settingsNavigation.reveal(query<HTMLElement>("#appearanceSettings"));
     query<HTMLElement>("#appearanceSettings [aria-invalid='true']").focus();
     throw error;
+  }
+  if (quickTranslatePopupEnabled.checked && appearance.popupMenu.hidden.includes("quickTranslate")) {
+    appearance = { ...appearance, popupMenu: normalizePopupMenu({
+      ...appearance.popupMenu, hidden: appearance.popupMenu.hidden.filter(id => id !== "quickTranslate")
+    }) };
   }
   const editing = getEditingProvider();
   const activeProvider = {
@@ -862,6 +887,8 @@ function readSettingsFromForm(): ExtensionSettings {
     imageTranslationEnabled: imageTranslationEnabled.checked,
     imageTranslationContextMenuEnabled: imageTranslationContextMenuEnabled.checked,
     imageTranslationFloatingEnabled: imageTranslationFloatingEnabled.checked,
+    quickTranslatePopupEnabled: quickTranslatePopupEnabled.checked,
+    quickTranslateFloatingEnabled: quickTranslateFloatingEnabled.checked,
     translateCodeComments: translateCodeComments.checked,
     translationDisplayMode: translationDisplayMode.value as ExtensionSettings["translationDisplayMode"],
     providers: settings.providers.map((provider) =>

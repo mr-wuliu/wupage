@@ -38,16 +38,45 @@
             </div>
           </div>
         </div>
-        <label class="provider-field">
-          <span data-i18n="translationService">翻译服务</span>
-          <select id="provider"></select>
-        </label>
+        <div class="settings-group">
+          <label class="provider-field">
+            <span data-i18n="translationService">翻译服务</span>
+            <select id="provider"></select>
+          </label>
+          <label class="display-mode-row" data-touch-extra>
+            <span data-i18n="displayMode">显示模式</span>
+            <select id="translationDisplayMode" disabled></select>
+          </label>
+        </div>
       </div>
-      <label class="display-mode-row" data-touch-extra>
-        <span data-i18n="displayMode">显示模式</span>
-        <select id="translationDisplayMode" disabled></select>
-      </label>
       <div class="feature-toggles popup-menu-grid" role="group" aria-label="菜单功能" data-popup-menu-grid data-i18n-aria-label="menuActions">
+        <section id="quickTranslate" class="quick-translate" data-popup-menu-item="quickTranslate" data-popup-menu-wide aria-label="快捷翻译" data-i18n-aria-label="quickTranslateTitle" hidden>
+          <div id="quickBox" class="quick-box" data-quick="box">
+            <div id="quickImage" class="quick-image" data-quick="image" hidden>
+              <button id="quickImageRemove" data-quick="remove-image" type="button" class="quick-icon-button" aria-label="移除图片" title="移除图片" data-i18n-aria-label="quickTranslateRemoveImage" data-i18n-title="quickTranslateRemoveImage"><span data-wupage-icon="cross" aria-hidden="true"></span></button>
+            </div>
+            <textarea id="quickInput" data-quick="input" rows="1" maxlength="5000" spellcheck="false" aria-label="输入文字，或者粘贴图片。" placeholder="输入文字，或者粘贴图片。" data-i18n-aria-label="quickTranslatePlaceholder" data-i18n-placeholder="quickTranslatePlaceholder"></textarea>
+            <div class="quick-actions">
+              <button id="quickTranslateButton" data-quick="translate" type="button" class="quick-primary" title="翻译（Ctrl+Enter）" data-i18n-title="quickTranslateShortcutTitle"><span data-quick="translate-label" data-i18n="quickTranslateAction">翻译</span></button>
+              <button id="quickPickImage" data-quick="pick-image" type="button" class="secondary quick-secondary" aria-label="选择图片识别并翻译" title="选择图片识别并翻译" data-i18n-aria-label="quickTranslatePickImageTitle" data-i18n-title="quickTranslatePickImageTitle"><span class="quick-button-icon" data-wupage-icon="plus" aria-hidden="true"></span><span data-i18n="quickTranslatePickImage">图片</span></button>
+              <button id="quickClear" data-quick="clear" type="button" class="secondary quick-secondary" data-i18n="quickTranslateClear">清空</button>
+            </div>
+          </div>
+          <div id="quickOcrInstall" class="quick-ocr-install" data-quick="install" hidden>
+            <p id="quickOcrMessage" class="quick-ocr-message" data-quick="ocr-message"></p>
+            <progress id="quickOcrProgress" data-quick="ocr-progress" max="1" value="0" hidden aria-label="OCR 模型下载进度" data-i18n-aria-label="ocrModelDownloadProgress"></progress>
+            <button id="quickOcrInstallButton" data-quick="install-button" type="button" class="quick-install-button" data-i18n="installOcrModelsAbout205Mb">安装 OCR 模型（约 20.5 MB）</button>
+          </div>
+          <div id="quickResult" class="quick-result" data-quick="result" hidden>
+            <div class="quick-result-head">
+              <span class="quick-result-label" data-i18n="quickTranslateResultLabel">译文</span>
+              <button id="quickCopy" data-quick="copy" type="button" class="quick-copy" data-i18n="quickTranslateCopy">复制</button>
+            </div>
+            <div id="quickOutput" class="quick-output" data-quick="output" tabindex="0"></div>
+            <p id="quickMeta" class="quick-meta" data-quick="meta"></p>
+          </div>
+          <p id="quickStatus" class="quick-status" data-quick="status" role="status" aria-live="polite"></p>
+        </section>
         <button id="contextMenuTranslation" data-popup-menu-item="contextMenuTranslation" type="button" class="feature-button" disabled title="右键点击网页，通过菜单翻译全文或恢复原文" data-i18n-title="rightClickAPageToTranslateItOr">
           <span data-i18n="contextMenu">右键翻译</span>
           <span class="feature-indicator" aria-hidden="true"></span>
@@ -89,10 +118,14 @@
       </div>
       <span id="paragraphModeHint" class="field-description" hidden data-i18n="onAnyPageHoldCtrlAndClickA">所有网页生效；按住 Ctrl 点击段落翻译，再次点击恢复原文。</span>
       <p id="status" role="status"></p>
-      <div id="fileAccessHelp" hidden>
-        <p class="file-access-instructions" data-i18n="enableAllowAccessToFileUrlsInThe">在扩展详情中开启「允许访问文件网址」或「允许访问文件 URL」，然后刷新页面。</p>
-        <button id="openFileAccessSettings" type="button" class="secondary" data-i18n="openExtensionSettings">打开扩展设置</button>
-      </div>
+      <details id="pageAccessNotice" class="page-access-notice" hidden>
+        <summary data-i18n="couldNotReadPageAddress">无法读取当前页面地址？看这里</summary>
+        <div class="page-access-content">
+          <p id="pageAccessWarning" class="page-access-warning" data-i18n="couldNotReadTheCurrentPageAddressFor">无法读取当前页面地址。若为本地 PDF，请开启扩展的文件访问权限，或点击“打开 PDF”选择文件。</p>
+          <p id="fileAccessHelp" class="file-access-instructions" data-i18n="enableAllowAccessToFileUrlsInThe">在扩展详情中开启「允许访问文件网址」或「允许访问文件 URL」，然后回到 PDF 重新打开 WuPage。</p>
+          <button id="openFileAccessSettings" type="button" class="secondary" data-i18n="openExtensionSettings">打开扩展设置</button>
+        </div>
+      </details>
       <div class="footer-links" data-popup-menu-footer>
         <button id="openGithub" data-popup-menu-item="openGithub" type="button" class="footer-link">
           <svg viewBox="0 0 24 24" aria-hidden="true">

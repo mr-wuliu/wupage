@@ -173,14 +173,20 @@ export async function initializeInterfacePage(doc: Document): Promise<void> {
 /** Applies only to marked, extension-owned static markup, before controls are populated. */
 export function localizeDocument(doc: Document): void {
   doc.documentElement.lang = t("interfaceLanguage");
+  const resolved = (value: string): boolean => !/^__MSG_[a-zA-Z0-9_]+__$/.test(value);
   for (const element of doc.querySelectorAll<HTMLElement>("[data-i18n]")) {
     const node = Array.from(element.childNodes).find(child => child.nodeType === 3 && child.textContent?.trim());
-    if (node) node.textContent = node.textContent!.replace(/\S[\s\S]*\S|\S/, () => t(element.dataset.i18n as MessageKey));
+    if (node) {
+      const value = t(element.dataset.i18n as MessageKey);
+      // Keep the markup's readable fallback if a just-added key is not in the browser's cached locale yet.
+      if (resolved(value)) node.textContent = node.textContent!.replace(/\S[\s\S]*\S|\S/, () => value);
+    }
   }
   for (const attribute of ["title", "aria-label", "placeholder", "alt"]) {
     const marker = "data-i18n-" + attribute;
     for (const element of doc.querySelectorAll(`[${marker}]`)) {
-      element.setAttribute(attribute, t(element.getAttribute(marker) as MessageKey));
+      const value = t(element.getAttribute(marker) as MessageKey);
+      if (resolved(value)) element.setAttribute(attribute, value);
     }
   }
 }

@@ -235,6 +235,17 @@
   "displayMode": {
     "message": "Display mode"
   },
+  "chooseDisplayMode": {
+    "message": "Choose display mode"
+  },
+  "selectedDisplayModeLabel": {
+    "message": "Display mode: $ARG1$",
+    "placeholders": {
+      "arg1": {
+        "content": "$1"
+      }
+    }
+  },
   "menuActions": {
     "message": "Menu actions"
   },
@@ -297,6 +308,15 @@
   },
   "onAnyPageHoldCtrlAndClickA": {
     "message": "On any page, hold Ctrl and click a paragraph to translate it. Click again to restore the original."
+  },
+  "couldNotReadPageAddress": {
+    "message": "Can’t read the page address? See here"
+  },
+  "localPdfFileAccess": {
+    "message": "Local PDF file access"
+  },
+  "openBrowserExtensionDetails": {
+    "message": "Open browser extension details"
   },
   "enableAllowAccessToFileUrlsInThe": {
     "message": "In the extension details, enable “Allow access to file URLs”, then reload the page."
@@ -6247,5 +6267,120 @@
   },
   "settingsSyncOptionsOnly": {
     "message": "Restore synced preferences from the WuPage settings page."
+  },
+  "quickTranslateTitle": {
+    "message": "Quick translate"
+  },
+  "quickTranslatePlaceholder": {
+    "message": "Enter text or paste an image."
+  },
+  "quickTranslateAction": {
+    "message": "Translate"
+  },
+  "quickTranslateBusy": {
+    "message": "Translating…"
+  },
+  "quickTranslateClear": {
+    "message": "Clear"
+  },
+  "quickTranslatePickImage": {
+    "message": "Image"
+  },
+  "quickTranslatePickImageTitle": {
+    "message": "Choose an image to recognize and translate"
+  },
+  "quickTranslateTo": {
+    "message": "Translate to $ARG1$",
+    "placeholders": {
+      "arg1": {
+        "content": "$1"
+      }
+    }
+  },
+  "quickTranslateCopy": {
+    "message": "Copy"
+  },
+  "quickTranslateCopied": {
+    "message": "Copied"
+  },
+  "quickTranslateCopyFailed": {
+    "message": "Could not copy the translation."
+  },
+  "quickTranslateRemoveImage": {
+    "message": "Remove image"
+  },
+  "quickTranslateImageAlt": {
+    "message": "Pasted image"
+  },
+  "quickTranslateImageLabel": {
+    "message": "Pasted image"
+  },
+  "quickTranslateResultLabel": {
+    "message": "Translation"
+  },
+  "quickTranslateShortcutTitle": {
+    "message": "Translate (Ctrl+Enter)"
+  },
+  "quickTranslateStatusReadingImage": {
+    "message": "Reading image…"
+  },
+  "quickTranslateStatusRecognizing": {
+    "message": "Recognizing text in image…"
+  },
+  "quickTranslateStatusTranslating": {
+    "message": "Translating…"
+  },
+  "quickTranslateStatusDone": {
+    "message": "Translation complete."
+  },
+  "quickTranslateStatusDoneTruncated": {
+    "message": "Translation complete. The content was long, so the first 5,000 characters were used."
+  },
+  "quickTranslateStatusEmpty": {
+    "message": "Type or paste some text, or paste an image first."
+  },
+  "quickTranslateStatusNoTextInImage": {
+    "message": "No text was recognized in the image. Try a clearer image."
+  },
+  "quickTranslateImagePending": {
+    "message": "Image restored. Click Translate to recognize it again."
+  },
+  "quickTranslateImageUnreadable": {
+    "message": "Could not read this image. Use a PNG, JPEG or WebP image."
+  },
+  "quickTranslateOcrRequired": {
+    "message": "Recognizing image text needs a one-time ~20.5 MB OCR model download. Recognition runs locally and only the recognized text is sent to the translation service."
+  },
+  "quickTranslateOcrError": {
+    "message": "OCR model installation failed: $ARG1$",
+    "placeholders": {
+      "arg1": {
+        "content": "$1"
+      }
+    }
+  },
+  "quickTranslatePopupSetting": {
+    "message": "Show the quick translate box in the popup"
+  },
+  "quickTranslateFloatingSetting": {
+    "message": "Show the quick translate box in the floating menu"
+  },
+  "quickTranslateSettingsHelp": {
+    "message": "Use either text or an image: an image cannot be pasted while text is present, and text cannot be typed while an image is attached. Off by default."
+  },
+  "quickTranslateBox": {
+    "message": "Quick translate box"
+  },
+  "quickTranslateBoxHelp": {
+    "message": "Type text directly in the popup or floating menu, or paste an image to recognize its text and translate into the current target language."
+  },
+  "quickTranslateRemovedFromPopupMenu": {
+    "message": "Removed the quick translate box and turned off \"Show the quick translate box in the popup\". Add it again from the right. Save to apply."
+  },
+  "quickTranslateNeedEmptyInput": {
+    "message": "Clear the input before pasting an image."
+  },
+  "quickTranslateImageInputLocked": {
+    "message": "An image is attached. Remove it before typing."
   }
 }

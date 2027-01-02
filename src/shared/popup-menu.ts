@@ -4,6 +4,7 @@ export const POPUP_MENU_GROUPS = [
   { id: "tools", get label() { return t("tools"); } }, { id: "links", get label() { return t("links"); } }
 ] as const;
 export const POPUP_MENU_ITEMS = [
+  { id: "quickTranslate", get label() { return t("quickTranslateBox"); }, group: "features" },
   { id: "contextMenuTranslation", get label() { return t("contextMenu"); }, group: "features" },
   { id: "floatingBall", get label() { return t("floatingButton"); }, group: "features" },
   { id: "selectionTranslation", get label() { return t("selectionTranslation"); }, group: "features" },
@@ -25,8 +26,8 @@ export const isPopupMenuLink = (id: PopupMenuItem): boolean => POPUP_MENU_LINKS.
 export interface PopupMenuLayout { order: PopupMenuItem[]; hidden: PopupMenuItem[]; rows: PopupMenuItem[][] }
 export const DEFAULT_POPUP_MENU: PopupMenuLayout = {
   order: POPUP_MENU_ITEMS.map(item => item.id), hidden: [],
-  rows: [["contextMenuTranslation", "floatingBall"], ["selectionTranslation", "imageTranslation"], ["videoTranslation"],
-    ["pageToggle", "paragraphMode"], ["openPdfWorkspace"], ["openVocabulary"], ["debug", "clearCache"]]
+  rows: [["quickTranslate"], ["contextMenuTranslation", "floatingBall"], ["selectionTranslation", "imageTranslation"], ["videoTranslation"],
+    ["pageToggle", "paragraphMode"], ["openPdfWorkspace", "openVocabulary"], ["debug", "clearCache"]]
 };
 
 /** Recover the exact former layout when importing settings without explicit rows. */
@@ -35,10 +36,25 @@ function legacyRows(order: PopupMenuItem[]): PopupMenuItem[][] {
   let run: PopupMenuItem[] = [];
   const finish = () => { for (let i = 0; i < run.length; i += 2) rows.push(run.slice(i, i + 2)); run = []; };
   for (const id of order) {
-    if (id === "videoTranslation" || id === "openPdfWorkspace" || id === "openVocabulary") { finish(); rows.push([id]); }
+    if (id === "quickTranslate" || id === "videoTranslation" || id === "openPdfWorkspace" || id === "openVocabulary") { finish(); rows.push([id]); }
     else run.push(id);
   }
   finish(); return rows;
+}
+
+/** Quick translate is a full-width card and always keeps a row of its own. */
+function splitQuickTranslate(rows: PopupMenuItem[][]): PopupMenuItem[][] {
+  const result: PopupMenuItem[][] = [];
+  for (const row of rows) {
+    if (!row.includes("quickTranslate") || row.length === 1) { result.push(row); continue; }
+    const others = row.filter(id => id !== "quickTranslate");
+    const quickFirst = row[0] === "quickTranslate";
+    const chunks: PopupMenuItem[][] = [];
+    for (let i = 0; i < others.length; i += 2) chunks.push(others.slice(i, i + 2));
+    const quickRow: PopupMenuItem[] = ["quickTranslate"];
+    result.push(...(quickFirst ? [quickRow, ...chunks] : [...chunks, quickRow]));
+  }
+  return result;
 }
 
 export function normalizePopupMenu(value: unknown): PopupMenuLayout {
@@ -50,6 +66,8 @@ export function normalizePopupMenu(value: unknown): PopupMenuLayout {
   const order = [...requested, ...DEFAULT_POPUP_MENU.order.filter(id => !requested.includes(id))];
   const hidden = valid(input.hidden);
   const sortable = order.filter(id => !isPopupMenuLink(id) && !hidden.includes(id));
+  const usesDefaultOrder = requested.length === DEFAULT_POPUP_MENU.order.length
+    && requested.every((id, index) => id === DEFAULT_POPUP_MENU.order[index]);
   const rows: PopupMenuItem[][] = [], seen = new Set<PopupMenuItem>();
   if (Array.isArray(input.rows)) {
     for (const row of input.rows) {
@@ -58,8 +76,25 @@ export function normalizePopupMenu(value: unknown): PopupMenuLayout {
       for (let i = 0; i < ids.length; i += 2) rows.push(ids.slice(i, i + 2));
     }
   }
+  const usesDefaultRows = !Array.isArray(input.rows) && (requested.length === 0 || usesDefaultOrder);
+  if (usesDefaultRows) {
+    const defaultRows = DEFAULT_POPUP_MENU.rows
+      .map(row => row.filter(id => sortable.includes(id)))
+      .filter(row => row.length > 0);
+    defaultRows.forEach(row => row.forEach(id => seen.add(id)));
+    rows.push(...defaultRows);
+  }
   rows.push(...legacyRows(sortable.filter(id => !seen.has(id))));
-  const explicitlyPlacedVocabulary = (Array.isArray(input.order) && input.order.includes("openVocabulary"))
+  const explicitlyPlacedQuick = usesDefaultRows
+    || (Array.isArray(input.order) && input.order.includes("quickTranslate"))
+    || (Array.isArray(input.rows) && input.rows.some(row => Array.isArray(row) && row.includes("quickTranslate")));
+  if (!explicitlyPlacedQuick && !hidden.includes("quickTranslate")) {
+    const quickRow = rows.findIndex(row => row.includes("quickTranslate"));
+    if (quickRow >= 0) rows.splice(quickRow, 1);
+    rows.unshift(["quickTranslate"]);
+  }
+  const explicitlyPlacedVocabulary = usesDefaultRows
+    || (Array.isArray(input.order) && input.order.includes("openVocabulary"))
     || (Array.isArray(input.rows) && input.rows.some(row => Array.isArray(row) && row.includes("openVocabulary")));
   if (!explicitlyPlacedVocabulary && !hidden.includes("openVocabulary")) {
     const vocabularyRow = rows.findIndex(row => row.includes("openVocabulary"));
@@ -70,7 +105,8 @@ export function normalizePopupMenu(value: unknown): PopupMenuLayout {
       rows.splice(pdfRow >= 0 ? pdfRow + 1 : toolsRow >= 0 ? toolsRow : rows.length, 0, row);
     }
   }
-  return { rows, hidden, order: [...rows.flat(), ...order.filter(id => hidden.includes(id) && !isPopupMenuLink(id)), ...POPUP_MENU_LINKS] };
+  const finalRows = splitQuickTranslate(rows);
+  return { rows: finalRows, hidden, order: [...finalRows.flat(), ...order.filter(id => hidden.includes(id) && !isPopupMenuLink(id)), ...POPUP_MENU_LINKS] };
 }
 
 /** Preserve controls, handlers and capability visibility while applying explicit row geometry. */

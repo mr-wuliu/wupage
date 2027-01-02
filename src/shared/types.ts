@@ -250,6 +250,10 @@ export interface ExtensionSettings {
   imageTranslationEnabled?: boolean;
   imageTranslationContextMenuEnabled?: boolean;
   imageTranslationFloatingEnabled?: boolean;
+  /** Quick text/image translation box in the popup; opt-in to keep the popup compact. */
+  quickTranslatePopupEnabled?: boolean;
+  /** Quick text/image translation box in the floating menu; opt-in to keep the menu compact. */
+  quickTranslateFloatingEnabled?: boolean;
   ocr?: import("./ocr-service").OcrSettings;
   translateCodeComments: boolean;
   translationDisplayMode: TranslationDisplayMode;
@@ -289,6 +293,11 @@ export interface TranslateBatchRequest {
 export interface TranslateBatchResponse {
   translations: string[];
   cached: number;
+}
+
+export interface RecognizeImageTextResponse {
+  text: string;
+  lineCount: number;
 }
 
 export interface ImageTextRegion {
@@ -381,6 +390,7 @@ export type RuntimeRequest =
   | { type: "GET_OCR_STATUS"; builtin?: boolean }
   | { type: "INSTALL_OCR" }
   | { type: "REMOVE_OCR" }
+  | { type: "RECOGNIZE_IMAGE_TEXT"; dataUrl: string; width: number; height: number }
   | { type: "TEST_OCR_SERVICE"; requestId: string; config: import("./ocr-service").OcrSettings; image: import("./ocr-service").OcrImageInput }
   | { type: "CANCEL_OCR_TEST"; requestId: string }
   | { type: "TRANSLATE_PAGE" }

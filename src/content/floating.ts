@@ -1,4 +1,4 @@
-import { t } from "../shared/i18n";
+import { htmlMessage, t } from "../shared/i18n";
 import { textNodeAtPoint } from "./text-flow";
 import { uiIconMarkup } from "../shared/ui-icons";
 import { setHtmlContent } from "../shared/html";
@@ -31,6 +31,7 @@ import { startTouchParagraph } from "./touch-paragraph";
 import { showTouchHint } from "./touch-hint";
 import { normalizeAppearance } from "../shared/appearance";
 import { hasXFullscreenControl, isXVideoHost } from "../video/x-player";
+import { setupQuickTranslate, type QuickTranslateController } from "../shared/quick-translate";
 import {
   FLOATING_HITBOX_ID, POSITION_KEY, positionMenu, restorePosition, applyFloatingPosition, keepPositionInViewport,
   getFloatingSize, settlePosition, setButtonPosition, clamp, isFloatingPosition
@@ -70,6 +71,8 @@ let menuRetryAt: number | undefined;
 let retryStatusTimer: ReturnType<typeof setTimeout> | undefined;
 let settingsSave: Promise<void> = Promise.resolve();
 let menuOcr: ReturnType<typeof setupOcrControl> | undefined;
+let menuQuickTranslate: QuickTranslateController | undefined;
+let menuQuickTranslateSection: HTMLElement | undefined;
 let unsubscribeTranslationState: (() => void) | undefined;
 let paragraphMode = false;
 let paragraphHighlightEnabled = true;
@@ -101,6 +104,7 @@ export function initFloatingBall(): void {
   settingsSnapshot = createSettingsSnapshot(readSettings);
   menuOcr?.dispose();
   menuOcr = undefined;
+  disposeQuickTranslate();
 
   const hitbox = document.createElement("div");
   hitbox.id = FLOATING_HITBOX_ID;
@@ -424,9 +428,9 @@ function createMenu(): void {
   menu.addEventListener("click", (event) => {
     const target = event.target instanceof Element ? event.target.closest("button") : null;
     if (!target || target.disabled) return;
-    event.preventDefault();
-
     const action = target.dataset.action;
+    if (!action) return;
+    event.preventDefault();
     if (action === "more") {
       const expanded = menu.toggleAttribute("data-more-open");
       target.setAttribute("aria-expanded", String(expanded));
@@ -642,10 +646,76 @@ function applyMenuSettings(menu: HTMLElement | null, settings: ExtensionSettings
   }
   const mode = menu.querySelector<HTMLSelectElement>("[data-role='display-mode']");
   if (mode) mode.value = settings.translationDisplayMode;
+  syncQuickTranslate(menu, settings);
   syncParagraphModeButton(menu);
   const button = document.getElementById(FLOATING_ID);
   if (button && !menu.hidden) positionMenu(menu, button, true);
   refreshTranslationState();
+}
+
+function disposeQuickTranslate(): void {
+  menuQuickTranslate?.dispose();
+  menuQuickTranslate = undefined;
+  menuQuickTranslateSection?.remove();
+  menuQuickTranslateSection = undefined;
+}
+
+/** Add or remove the opt-in quick translate card so the default menu stays compact. */
+function syncQuickTranslate(menu: HTMLElement, settings: ExtensionSettings): void {
+  if (settings.quickTranslateFloatingEnabled !== true) {
+    disposeQuickTranslate();
+    return;
+  }
+  if (menuQuickTranslate && !menuQuickTranslateSection?.isConnected) disposeQuickTranslate();
+  if (!menuQuickTranslateSection) {
+    const section = document.createElement("section");
+    section.className = "wupage-quick-translate";
+    section.setAttribute("aria-label", htmlMessage("quickTranslateTitle"));
+    setHtmlContent(section, `
+      <div class="wupage-quick-box" data-quick="box">
+        <div class="wupage-quick-image" data-quick="image" hidden>
+          <button type="button" class="wupage-quick-icon-button" data-quick="remove-image" aria-label="${htmlMessage("quickTranslateRemoveImage")}" title="${htmlMessage("quickTranslateRemoveImage")}">${uiIconMarkup("cross")}</button>
+        </div>
+        <textarea class="wupage-quick-input" data-quick="input" rows="1" maxlength="5000" spellcheck="false" aria-label="${htmlMessage("quickTranslatePlaceholder")}" placeholder="${htmlMessage("quickTranslatePlaceholder")}"></textarea>
+        <div class="wupage-quick-actions">
+          <button type="button" class="wupage-quick-primary" data-quick="translate" title="${htmlMessage("quickTranslateShortcutTitle")}"><span data-quick="translate-label">${htmlMessage("quickTranslateAction")}</span></button>
+          <button type="button" class="wupage-quick-secondary" data-quick="pick-image" aria-label="${htmlMessage("quickTranslatePickImageTitle")}" title="${htmlMessage("quickTranslatePickImageTitle")}"><span class="wupage-quick-button-icon">${uiIconMarkup("plus")}</span><span>${htmlMessage("quickTranslatePickImage")}</span></button>
+          <button type="button" class="wupage-quick-secondary" data-quick="clear">${htmlMessage("quickTranslateClear")}</button>
+        </div>
+      </div>
+      <div class="wupage-quick-ocr-install" data-quick="install" hidden>
+        <p class="wupage-quick-ocr-message" data-quick="ocr-message"></p>
+        <progress class="wupage-quick-ocr-progress" data-quick="ocr-progress" max="1" value="0" hidden aria-label="${htmlMessage("ocrModelDownloadProgress")}"></progress>
+        <button type="button" class="wupage-quick-install-button" data-quick="install-button">${htmlMessage("installOcrModelsAbout205Mb")}</button>
+      </div>
+      <div class="wupage-quick-result" data-quick="result" hidden>
+        <div class="wupage-quick-result-head">
+          <span class="wupage-quick-result-label">${htmlMessage("quickTranslateResultLabel")}</span>
+          <button type="button" class="wupage-quick-copy" data-quick="copy">${htmlMessage("quickTranslateCopy")}</button>
+        </div>
+        <div class="wupage-quick-output" data-quick="output" tabindex="0"></div>
+        <p class="wupage-quick-meta" data-quick="meta"></p>
+      </div>
+      <p class="wupage-quick-status" data-quick="status" role="status" aria-live="polite"></p>
+    `);
+    const anchor = menu.querySelector(".wupage-display-mode-row") ?? menu.querySelector(".wupage-feature-buttons");
+    menu.insertBefore(section, anchor);
+    menuQuickTranslateSection = section;
+  }
+  if (!menuQuickTranslate) {
+    const targetLangSelect = menu.querySelector<HTMLSelectElement>("[data-role='target-lang']");
+    if (!targetLangSelect) return;
+    menuQuickTranslate = setupQuickTranslate({
+      root: menu,
+      pasteTarget: menu,
+      getSettings: () => settingsSnapshot.current(),
+      targetLangSelect,
+      sourceLangSelect: menu.querySelector<HTMLSelectElement>("[data-role='source-lang']") ?? undefined,
+      providerSelect: menu.querySelector<HTMLSelectElement>("[data-role='provider']") ?? undefined,
+      request: sendRuntimeRequest
+    });
+  }
+  menuQuickTranslate.syncTarget();
 }
 
 function syncSelectValue(select: HTMLSelectElement): void {

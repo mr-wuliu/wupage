@@ -8,7 +8,7 @@ import { createProvider } from "./providers";
 import { loadImageData, translateImageWithSettings } from "./image-translation";
 import { getTranslationDebugSnapshot, translateWithSettings } from "./translation";
 import { clearTranslationCache, currentCacheGeneration } from "./translation-cache";
-import { getOcrStatus, requestOcr } from "./ocr";
+import { getOcrStatus, recognizeImageText, requestOcr } from "./ocr";
 import { cancelOcrTest, testOcrService } from "./ocr-service";
 import { normalizeOcrSettings } from "../shared/ocr-service";
 import { refreshPageContextMenu } from "./page-context-menu";
@@ -111,6 +111,8 @@ export async function handleMessage(request: RuntimeRequest, sender: chrome.runt
       return saveSettingsChanges(request);
     case "GET_OCR_STATUS":
       return request.builtin ? requestOcr("status") : getOcrStatus(await getSettings());
+    case "RECOGNIZE_IMAGE_TEXT":
+      return recognizeImageText(request.dataUrl, await getSettings(), request.width, request.height);
     case "TEST_OCR_SERVICE":
     case "CANCEL_OCR_TEST": {
       if (!isOptionsPage(sender)) {

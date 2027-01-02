@@ -10,9 +10,9 @@ import "../shared/appearance.css";
 import { setupAppearance } from "../shared/appearance-runtime";
 import { setImageTranslationToggle, setupOcrControl } from "../shared/ocr-control";
 import { getPdfTabSource, isLikelyPdfUrl, openPdfWorkspaceInNewTab } from "../shared/pdf-launch";
-import { getExtensionDetailsUrl, hasFileAccess, isLocalHtmlUrl } from "../shared/file-access";
+import { hasFileAccess, isLocalHtmlUrl } from "../shared/file-access";
 import { localProviderNotice, renderLocalModelNotice } from "../local/notice";
-import { enhanceProviderSelect } from "../shared/provider-picker";
+import { enhanceDisplayModeSelect, enhanceProviderSelect } from "../shared/provider-picker";
 import { addAutoTranslationWebsite, currentWebsitePattern, excludeAutoTranslationWebsite, hasAutoTranslationRules, hasAutoTranslationWebsite, normalizeAutoTranslation, setAutoTranslationEnabled } from "../shared/auto-translation";
 import { normalizeSelectionTranslation } from "../shared/dictionary";
 import { SETTINGS_KEY } from "../shared/defaults";
@@ -26,6 +26,7 @@ import { applyPopupMenuLayout } from "../shared/popup-menu";
 import { paragraphClickHint } from "../shared/local-shortcuts";
 import { hasTouchInput, TOUCH_INPUT_QUERY } from "../shared/touch";
 import { isRestrictedContentUrl } from "../shared/content-access";
+import { sessionDraftStorage, setupQuickTranslate, type QuickTranslateController } from "../shared/quick-translate";
 
 await initializeInterfacePage(document);
 renderUiIcons();
@@ -38,7 +39,8 @@ const status = query<HTMLParagraphElement>("#status");
 const pageToggleButton = query<HTMLButtonElement>("#pageToggle");
 const openPdfWorkspaceButton = query<HTMLButtonElement>("#openPdfWorkspace");
 const videoTranslationButton = query<HTMLButtonElement>("#videoTranslation");
-const fileAccessHelp = query<HTMLDivElement>("#fileAccessHelp");
+const pageAccessNotice = query<HTMLDetailsElement>("#pageAccessNotice");
+const pageAccessWarning = query<HTMLElement>("#pageAccessWarning");
 const openFileAccessSettingsButton = query<HTMLButtonElement>("#openFileAccessSettings");
 const paragraphModeButton = query<HTMLButtonElement>("#paragraphMode");
 const paragraphModeHint = query<HTMLSpanElement>("#paragraphModeHint");
@@ -56,6 +58,7 @@ const githubButton = query<HTMLButtonElement>("#openGithub");
 const websiteButton = query<HTMLButtonElement>("#openWebsite");
 const supportButton = query<HTMLButtonElement>("#openSupport");
 const moreFeaturesButton = query<HTMLButtonElement>("#moreFeatures");
+const quickTranslateSection = query<HTMLElement>("#quickTranslate");
 const GITHUB_URL = "https://github.com/mr-wuliu/wupage";
 const WEBSITE_URL = "https://wupage.mrwuliu.top/";
 const SUPPORT_URL = `${WEBSITE_URL}#pricing`;
@@ -83,6 +86,7 @@ let settingsReady = false;
 let settingsSave: Promise<unknown> = Promise.resolve();
 let touchControls = hasTouchInput();
 let lastPointerTouch = touchControls;
+let quickTranslate: QuickTranslateController | undefined;
 const settingsSnapshot = createSettingsSnapshot(() => sendRuntimeMessage<ExtensionSettings>({ type: "GET_SETTINGS" }));
 
 void init().catch((error: unknown) => {
@@ -178,6 +182,7 @@ async function init(): Promise<void> {
   contextMenuTranslationButton.addEventListener("click", toggleContextMenuTranslation);
   updateContextMenuTranslationButton();
   translationDisplayMode.disabled = false;
+  enhanceDisplayModeSelect(translationDisplayMode);
   contextMenuTranslationButton.disabled = false;
   floatingBallButton.addEventListener("click", toggleFloatingBall);
   floatingBallButton.disabled = false;
@@ -270,7 +275,6 @@ function settingsChanged(changes: Record<string, chrome.storage.StorageChange>, 
 
 function applyPopupSettings(incoming: ExtensionSettings): void {
   settings = incoming;
-  refreshMenuLayout();
   if (sourceLang.value !== settings.sourceLang) renderPopupLanguage(sourceLang, settings.sourceLang, SOURCE_LANGUAGES);
   if (targetLang.value !== settings.targetLang) renderPopupLanguage(targetLang, settings.targetLang, TARGET_LANGUAGES);
   const providers = settings.providers.filter(entry => entry.enabled !== false);
@@ -291,6 +295,7 @@ function applyPopupSettings(incoming: ExtensionSettings): void {
     enhanceProviderSelect(provider, settings.providers);
   }
   if (translationDisplayMode.value !== settings.translationDisplayMode) translationDisplayMode.value = settings.translationDisplayMode;
+  enhanceDisplayModeSelect(translationDisplayMode);
   if (paragraphModeButton.getAttribute("aria-busy") !== "true") updateParagraphModeButton();
   if (videoTranslationButton.getAttribute("aria-busy") !== "true") updateVideoTranslationButton();
   if (contextMenuTranslationButton.getAttribute("aria-busy") !== "true") updateContextMenuTranslationButton();
@@ -303,6 +308,29 @@ function applyPopupSettings(incoming: ExtensionSettings): void {
   if (imageTranslationButton.getAttribute("aria-busy") !== "true") setImageTranslationToggle(imageTranslationButton, settings.imageTranslationEnabled === true);
   syncDoubaoTargetControls(settings, targetLang);
   updateLocalNotice();
+  syncQuickTranslate();
+  refreshMenuLayout();
+}
+
+function syncQuickTranslate(): void {
+  const enabled = settings.quickTranslatePopupEnabled === true;
+  quickTranslateSection.hidden = !enabled;
+  const active = enabled;
+  if (active && !quickTranslate) {
+    quickTranslate = setupQuickTranslate({
+      root: document,
+      pasteTarget: document,
+      getSettings: () => settings,
+      targetLangSelect: targetLang,
+      sourceLangSelect: sourceLang,
+      providerSelect: provider,
+      storage: sessionDraftStorage()
+    });
+  } else if (!active && quickTranslate) {
+    quickTranslate.dispose();
+    quickTranslate = undefined;
+  }
+  quickTranslate?.syncTarget();
 }
 
 function updatePopupSettings(change: Partial<ExtensionSettings> | ((previous: ExtensionSettings) => Partial<ExtensionSettings>)): Promise<void> {
@@ -428,26 +456,26 @@ async function resolvePageTarget(address?: string): Promise<PageTarget> {
   return web ? "page" : "unsupported";
 }
 
-function showFileAccessHelp(): void {
-  const url = getExtensionDetailsUrl(chrome.runtime.id, navigator.userAgent);
-  if (url === "about:addons") {
+function showFileAccessHelp(target: "file-access" | "unknown"): void {
+  if (navigator.userAgent.includes("Firefox/")) {
     query<HTMLElement>(".file-access-instructions").textContent = t("allowLocalFilesFirefox");
   }
+  if (target === "file-access") pageAccessWarning.textContent = t("localHtmlNeedsFileAccess");
   openFileAccessSettingsButton.addEventListener("click", () => {
-    void chrome.tabs.create({ url }).then(() => window.close()).catch((error: unknown) => {
-      setStatus(error instanceof Error ? error.message : String(error));
-    });
+    void chrome.tabs.create({ url: chrome.runtime.getURL("options.html#localPdfAccess") })
+      .then(() => window.close()).catch((error: unknown) => {
+        setStatus(error instanceof Error ? error.message : String(error));
+      });
   });
-  // Keep the permission action visible even when the menu exceeds the popup height.
-  query<HTMLElement>(".popup-top").after(status, fileAccessHelp);
-  fileAccessHelp.hidden = false;
+  pageAccessNotice.hidden = false;
 }
 
 async function initPageActions(address?: string): Promise<void> {
   activePageURL = address;
   updateAutoTranslationSiteButton();
   activeTarget = await resolvePageTarget(address);
-  if (activeTarget === "file-access" || activeTarget === "unknown") showFileAccessHelp();
+  const showNotice = activeTarget === "file-access" || activeTarget === "unknown";
+  if (activeTarget === "file-access" || activeTarget === "unknown") showFileAccessHelp(activeTarget);
   if (activeTarget === "page") {
     await loadParagraphMode();
     await loadTranslationState();
@@ -460,7 +488,7 @@ async function initPageActions(address?: string): Promise<void> {
     paragraphModeButton.title = permissionHint ?? t("paragraphModeIsUnavailableOnBrowserSettingsAnd");
     pageToggleButton.title = permissionHint ?? t("popupSwitchToWebPage");
     debugButton.title = permissionHint ?? t("switchToARegularWebPageToOpen");
-    setStatus(message);
+    if (!showNotice) setStatus(message);
   }
   updatePageActionAvailability();
 }
@@ -760,7 +788,7 @@ function refreshMenuLayout(): void {
   const primary = query<HTMLElement>(".touch-primary");
   primary.hidden = !touchControls;
   if (touchControls) primary.append(pageToggleButton, paragraphModeButton);
-  const common = new Set(["pageToggle", "paragraphMode", "selectionTranslation", "imageTranslation"]);
+  const common = new Set(["quickTranslate", "pageToggle", "paragraphMode", "selectionTranslation", "imageTranslation"]);
   for (const element of document.querySelectorAll<HTMLElement>("[data-popup-menu-item]")) {
     element.toggleAttribute("data-touch-extra", !common.has(element.dataset.popupMenuItem!));
   }

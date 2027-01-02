@@ -8,8 +8,8 @@ import "../shared/translation-emphasis.css";
 import { setupPopupMenuControls } from "./popup-menu";
 import { showActionStatus } from "./action-feedback";
 
-export function setupAppearanceControls(root: HTMLElement): {
-  render: (value: unknown) => void;
+export function setupAppearanceControls(root: HTMLElement, options: { onQuickTranslateChange?: (enabled: boolean) => void } = {}): {
+  render: (value: unknown, quickTranslateEnabled?: boolean) => void;
   read: () => AppearanceSettings;
 } {
   const query = <T extends HTMLElement>(selector: string): T => root.querySelector<T>(selector)!;
@@ -20,7 +20,7 @@ export function setupAppearanceControls(root: HTMLElement): {
   const duplicate = query<HTMLButtonElement>("#duplicateScheme");
   const copyNotice = query<HTMLElement>("#appearanceCopyNotice");
   const copyToEdit = query<HTMLButtonElement>("#copySchemeToEdit");
-  const menu = setupPopupMenuControls(query<HTMLElement>("#popupMenuEditor"));
+  const menu = setupPopupMenuControls(query<HTMLElement>("#popupMenuEditor"), options);
   const tabs = [...root.querySelectorAll<HTMLButtonElement>("[data-appearance-tab]")];
   function selectTab(name: string): void {
     for (const tab of tabs) {
@@ -355,9 +355,9 @@ export function setupAppearanceControls(root: HTMLElement): {
   });
 
   return {
-    render(value) {
+    render(value, quickTranslateEnabled = false) {
       draft = normalizeAppearance(value);
-      menu.render(draft.popupMenu);
+      menu.render(draft.popupMenu, quickTranslateEnabled);
       status.textContent = "";
       if (!initialized) {
         tone = draft.mode === "system"

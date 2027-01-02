@@ -30,6 +30,10 @@
             <span data-wupage-icon="keyboard" aria-hidden="true"></span>
             <span data-i18n="inputTranslation">输入翻译</span>
           </a>
+          <a href="#quickTranslateSettings" aria-controls="quickTranslateSettings">
+            <span data-wupage-icon="message-02" aria-hidden="true"></span>
+            <span data-i18n="quickTranslateBox">快捷翻译框</span>
+          </a>
           <a href="#appearanceSettings" aria-controls="appearanceSettings">
             <span data-wupage-icon="palette" aria-hidden="true"></span>
             <span data-i18n="appearance">外观</span>
@@ -163,6 +167,11 @@
               <textarea id="frameTranslationExcluded" rows="3" spellcheck="false" placeholder="https://example.com/widget/*"></textarea>
               <span class="field-description" data-i18n="enterOneUrlPatternPerLineUseFor">每行一个网址规则，* 匹配任意字符。也可写「所在网页规则 =&gt; 嵌入网址规则」，仅排除指定网页中的嵌入内容。</span>
             </label>
+            <div id="localPdfAccess" class="local-pdf-access">
+              <h3 data-i18n="localPdfFileAccess">本地 PDF 文件访问</h3>
+              <p class="field-description" data-i18n="enableAllowAccessToFileUrlsInThe">在扩展详情中开启「允许访问文件网址」或「允许访问文件 URL」，然后回到 PDF 重新打开 WuPage。</p>
+              <button id="openBrowserFileAccess" type="button" class="secondary" data-i18n="openBrowserExtensionDetails">打开浏览器扩展详情</button>
+            </div>
           </section>
 
           <section id="shortcutSettings" class="settings-panel" aria-labelledby="shortcutSettingsTitle" hidden>
@@ -243,6 +252,24 @@
               <span data-wupage-icon="plus" aria-hidden="true"></span>
               <span data-i18n="addInputTemplate">添加模板</span>
             </button>
+          </section>
+
+          <section id="quickTranslateSettings" class="settings-panel" aria-labelledby="quickTranslateSettingsTitle" hidden>
+            <div class="settings-panel-heading">
+              <h2 id="quickTranslateSettingsTitle" data-i18n="quickTranslateBox">快捷翻译框</h2>
+              <p data-i18n="quickTranslateBoxHelp">在弹窗或悬浮球菜单里直接输入文字，或粘贴图片识别文字后翻译为当前目标语言。</p>
+            </div>
+            <label class="setting-toggle">
+              <span data-i18n="quickTranslatePopupSetting">在弹窗显示快捷翻译框</span>
+              <input id="quickTranslatePopupEnabled" type="checkbox" role="switch" aria-describedby="quickTranslateSettingsHelp" />
+              <span class="setting-toggle-control" aria-hidden="true"></span>
+            </label>
+            <label class="setting-toggle">
+              <span data-i18n="quickTranslateFloatingSetting">在悬浮球菜单显示快捷翻译框</span>
+              <input id="quickTranslateFloatingEnabled" type="checkbox" role="switch" aria-describedby="quickTranslateSettingsHelp" />
+              <span class="setting-toggle-control" aria-hidden="true"></span>
+            </label>
+            <p id="quickTranslateSettingsHelp" class="hint" data-i18n="quickTranslateSettingsHelp">文字和图片二选一：输入文字时不能粘贴图片，粘贴图片后不能再输入文字；默认关闭。</p>
           </section>
 
           <section id="glossarySettings" class="settings-panel" aria-labelledby="glossarySettingsTitle" hidden>
@@ -417,9 +444,26 @@
                         <span class="menu-layout-preview-select" data-i18n="chinese">中文<span data-wupage-icon="arrow-down-03" aria-hidden="true"></span></span>
                         <span class="menu-layout-preview-auto" data-i18n="auto">自动</span>
                       </div>
-                      <div class="menu-layout-preview-label" data-i18n="translationService">翻译服务<div class="menu-layout-preview-field" data-i18n="translationService">翻译服务<span data-wupage-icon="arrow-down-03" aria-hidden="true"></span></div></div>
-                      <div class="menu-layout-preview-label menu-layout-preview-mode"><span data-i18n="displayMode">显示模式</span><div class="menu-layout-preview-field" data-i18n="originalColors">原色<span data-wupage-icon="arrow-down-03" aria-hidden="true"></span></div></div>
-                      <div data-popup-menu-grid class="menu-layout-preview-grid" aria-describedby="popupMenuKeyboardHint"></div>
+                      <div class="menu-layout-preview-settings">
+                        <div class="menu-layout-preview-setting-row">
+                          <span data-i18n="translationService">翻译服务</span>
+                          <span class="menu-layout-preview-field">DeepSeek<span data-wupage-icon="arrow-down-03" aria-hidden="true"></span></span>
+                        </div>
+                        <div class="menu-layout-preview-setting-row">
+                          <span data-i18n="displayMode">显示模式</span>
+                          <span class="menu-layout-preview-field" data-i18n="originalColors">原色<span data-wupage-icon="arrow-down-03" aria-hidden="true"></span></span>
+                        </div>
+                      </div>
+                      <div data-popup-menu-grid class="menu-layout-preview-grid" aria-describedby="popupMenuKeyboardHint">
+                        <div id="popupMenuPreviewQuick" class="menu-layout-preview-quick" data-popup-menu-item="quickTranslate" hidden>
+                          <div class="menu-layout-preview-quick-input" data-i18n="quickTranslatePlaceholder">输入文字，或者粘贴图片。</div>
+                          <div class="menu-layout-preview-quick-actions">
+                            <span data-i18n="quickTranslatePickImage">图片</span>
+                            <span data-i18n="quickTranslateClear">清空</span>
+                            <span class="menu-layout-preview-quick-primary" data-i18n="quickTranslateAction">翻译</span>
+                          </div>
+                        </div>
+                      </div>
                       <p id="popupMenuPreviewEmpty" class="menu-preview-empty" hidden data-i18n="addFeaturesFromTheList">从右侧添加常用功能</p>
                       <div data-popup-menu-footer class="menu-layout-preview-footer" aria-label="固定底部链接" data-i18n-aria-label="pinnedFooterLinks"></div>
                     </div>

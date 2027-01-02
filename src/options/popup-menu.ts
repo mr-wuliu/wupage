@@ -5,18 +5,24 @@ import { uiIconMarkup } from "../shared/ui-icons";
 import "./popup-menu.css";
 import { showActionStatus } from "./action-feedback";
 
-export function setupPopupMenuControls(root: HTMLElement): { render: (value: unknown) => void; read: () => PopupMenuLayout } {
+export function setupPopupMenuControls(root: HTMLElement, options: { onQuickTranslateChange?: (enabled: boolean) => void } = {}): { render: (value: unknown, quickTranslateEnabled?: boolean) => void; read: () => PopupMenuLayout } {
   const query = <T extends HTMLElement>(selector: string) => root.querySelector<T>(selector)!;
   const list = query("#popupMenuItems"), preview = query("#popupMenuPreview"), grid = query("[data-popup-menu-grid]");
+  const quickPreview = query("#popupMenuPreviewQuick");
   const status = query("#popupMenuStatus"), footer = query("[data-popup-menu-footer]");
-  const buttons = new Map<PopupMenuItem, HTMLButtonElement>(), available = new Map<PopupMenuItem, HTMLButtonElement>();
+  const buttons = new Map<PopupMenuItem, HTMLElement>(), available = new Map<PopupMenuItem, HTMLButtonElement>();
   let draft = normalizePopupMenu(undefined);
+  let quickTranslateEnabled = false;
+  const isItemEnabled = (id: PopupMenuItem) => id !== "quickTranslate" || quickTranslateEnabled;
   let drag: { id: PopupMenuItem; pointer: number; x: number; y: number; lastX: number; lastY: number;
     offsetRatio: number; offsetY: number; originalRows: PopupMenuItem[][]; ghost?: HTMLElement; frame?: number;
     snapArea?: { left: number; right: number; top: number; bottom: number } } | undefined;
   let suppressClick = false;
-  const visible = () => draft.order.filter(id => !draft.hidden.includes(id));
+  const visible = () => draft.order.filter(inMenu);
   const label = (id: PopupMenuItem) => POPUP_MENU_ITEMS.find(item => item.id === id)!.label;
+  function inMenu(id: PopupMenuItem): boolean {
+    return !draft.hidden.includes(id) && isItemEnabled(id);
+  }
 
   for (const group of POPUP_MENU_GROUPS) {
     const section = document.createElement("section"); section.className = "menu-library-group";
@@ -25,18 +31,30 @@ export function setupPopupMenuControls(root: HTMLElement): { render: (value: unk
     const items = document.createElement("div"); items.className = "menu-library-buttons";
     section.append(heading, items); list.append(section);
     for (const item of POPUP_MENU_ITEMS.filter(item => item.group === group.id)) {
-      const button = document.createElement("button"); button.type = "button";
+      const quick = item.id === "quickTranslate";
+      const button: HTMLElement = quick ? quickPreview : document.createElement("button");
+      if (quick) {
+        button.tabIndex = 0;
+        button.setAttribute("role", "button");
+      } else {
+        (button as HTMLButtonElement).type = "button";
+        button.textContent = item.label;
+      }
       button.dataset.dropLabel = t("dropHere");
-      button.dataset.popupMenuItem = item.id; button.textContent = item.label;
+      button.dataset.popupMenuItem = item.id;
       const removeIcon = document.createElement("span"); removeIcon.className = "menu-preview-remove";
       removeIcon.setAttribute("aria-hidden", "true"); removeIcon.innerHTML = uiIconMarkup("cross"); button.append(removeIcon);
       button.setAttribute("aria-label", t("remove", item.label));
       button.title = isPopupMenuLink(item.id) ? t("clickToRemoveLinksStayAtTheBottom", item.label) : t("clickToRemoveDragOrPressAltAnd", item.label);
       button.setAttribute("aria-describedby", "popupMenuKeyboardHint");
-      if (item.group === "features" || item.id === "paragraphMode") button.className = "menu-preview-feature";
-      if (item.id === "pageToggle") button.className = "menu-preview-primary";
-      if (item.group === "links") button.className = "menu-preview-link";
-      buttons.set(item.id, button); (isPopupMenuLink(item.id) ? footer : grid).append(button);
+      if (!quick) {
+        if (item.group === "features" || item.id === "paragraphMode") button.className = "menu-preview-feature";
+        if (item.id === "pageToggle") button.className = "menu-preview-primary";
+        if (item.group === "links") button.className = "menu-preview-link";
+      }
+      const container = isPopupMenuLink(item.id) ? footer : grid;
+      if (button.parentElement !== container) container.append(button);
+      buttons.set(item.id, button);
       const add = document.createElement("button"); add.type = "button"; add.dataset.menuAdd = item.id;
       add.className = "menu-library-button"; add.setAttribute("aria-label", t("addMenuItem", item.label));
       const plus = document.createElement("span"); plus.className = "menu-library-add-icon";
@@ -44,7 +62,11 @@ export function setupPopupMenuControls(root: HTMLElement): { render: (value: unk
       add.append(document.createTextNode(item.label), plus); items.append(add); available.set(item.id, add);
       add.addEventListener("click", () => {
         draft.hidden = draft.hidden.filter(id => id !== item.id);
-        if (!isPopupMenuLink(item.id)) {
+        if (item.id === "quickTranslate") {
+          quickTranslateEnabled = true;
+          options.onQuickTranslateChange?.(true);
+          if (!draft.rows.some(row => row.includes("quickTranslate"))) draft.rows.push(["quickTranslate"]);
+        } else if (!isPopupMenuLink(item.id)) {
           const last = draft.rows.at(-1);
           if (last?.length === 1) last.push(item.id);
           else draft.rows.push([item.id]);
@@ -73,20 +95,31 @@ export function setupPopupMenuControls(root: HTMLElement): { render: (value: unk
   }
 
   function remove(id: PopupMenuItem): void {
+    if (id === "quickTranslate") {
+      quickTranslateEnabled = false;
+      options.onQuickTranslateChange?.(false);
+      draft = normalizePopupMenu({ ...draft, hidden: [...draft.hidden, id] });
+      paint();
+      available.get(id)!.focus({ preventScroll: true });
+      status.textContent = t("quickTranslateRemovedFromPopupMenu");
+      return;
+    }
     draft = normalizePopupMenu({ ...draft, hidden: [...draft.hidden, id] }); paint(); available.get(id)!.focus({ preventScroll: true });
     status.textContent = t("removedAddItAgainFromTheListSave", label(id));
   }
 
   function paint(): void {
+    quickPreview.hidden = !quickTranslateEnabled;
     applyPopupMenuLayout(preview, draft);
-    for (const [id, button] of available) button.hidden = !draft.hidden.includes(id);
+    const availableItems = POPUP_MENU_ITEMS.map(item => item.id).filter(id => !inMenu(id));
+    for (const [id, button] of available) button.hidden = !availableItems.includes(id);
     for (const section of list.querySelectorAll<HTMLElement>("[data-menu-library-group]")) {
       section.hidden = ![...section.querySelectorAll<HTMLButtonElement>("button")].some(button => !button.hidden);
     }
-    query("#popupMenuLibraryEmpty").hidden = draft.hidden.length > 0;
-    query("#popupMenuPreviewEmpty").hidden = draft.rows.length > 0;
+    query("#popupMenuLibraryEmpty").hidden = availableItems.length > 0;
+    query("#popupMenuPreviewEmpty").hidden = draft.rows.some(row => row.some(isItemEnabled));
     query("#popupMenuSelectedCount").textContent = String(visible().length);
-    query("#popupMenuAvailableCount").textContent = String(draft.hidden.length);
+    query("#popupMenuAvailableCount").textContent = String(availableItems.length);
   }
 
   function move(id: PopupMenuItem, target: PopupMenuItem): void {
@@ -116,15 +149,18 @@ export function setupPopupMenuControls(root: HTMLElement): { render: (value: unk
     if (x < rect.left - 24 || x > rect.right + 24 || y < rect.top - 24 || y > rect.bottom + 24) return;
     const area = drag.snapArea;
     if (area && x >= area.left && x <= area.right && y >= area.top && y <= area.bottom) return;
+    // Recompute from the layout at drag start so sweeping across rows cannot
+    // permanently split or reshuffle the rows the pointer only passed over.
+    const baseRows = drag.originalRows.map(row => row.filter(id => id !== drag!.id)).filter(row => row.length);
     // Read final row positions rather than animated rectangles or the moving placeholder.
-    const candidates = draft.rows.map(row => row.filter(id => id !== drag!.id)).filter(row => row.length).map(row => {
+    const candidates = baseRows.map(row => {
       const button = buttons.get(row[0])!;
       const top = rect.top + button.offsetTop, bottom = top + button.offsetHeight;
       return { row, top, bottom, distance: y < top ? top - y : y > bottom ? y - bottom : 0 };
     });
     if (!candidates.length) return;
     const target = candidates.reduce((a, b) => a.distance < b.distance ? a : b);
-    const rows = draft.rows.map(row => row.filter(id => id !== drag!.id)).filter(row => row.length);
+    const rows = baseRows.map(row => [...row]);
     const index = rows.findIndex(row => row.includes(target.row[0]));
     const edge = 9;
     if (y < target.top + edge || y > target.bottom - edge) {
@@ -208,7 +244,12 @@ export function setupPopupMenuControls(root: HTMLElement): { render: (value: unk
     finish(true); draft = normalizePopupMenu(DEFAULT_POPUP_MENU); paint(); showActionStatus(status, t("defaultLayoutRestoredSaveToApply"));
   });
   return {
-    render(value) { finish(true); draft = normalizePopupMenu(value); status.textContent = ""; paint(); },
+    render(value, quickEnabled = false) {
+      finish(true); draft = normalizePopupMenu(value); status.textContent = "";
+      quickTranslateEnabled = quickEnabled;
+      quickPreview.hidden = !quickTranslateEnabled;
+      paint();
+    },
     read: () => normalizePopupMenu(draft)
   };
 }

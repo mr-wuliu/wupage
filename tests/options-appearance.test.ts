@@ -85,11 +85,17 @@ describe("appearance editor", () => {
     await mount();
     query<HTMLButtonElement>("#appearanceMenuTab").click();
     expect(query<HTMLElement>("#appearanceMenuPanel").hidden).toBe(false);
+    const preview = query<HTMLElement>("#popupMenuPreview");
+    expect(preview.querySelectorAll(".menu-layout-preview-settings .menu-layout-preview-setting-row")).toHaveLength(2);
+    expect(preview.querySelector(".menu-layout-preview-settings")?.textContent).toContain("翻译服务");
+    expect(preview.querySelector(".menu-layout-preview-settings")?.textContent).toContain("显示模式");
+    expect(query<HTMLElement>("#popupMenuPreviewQuick").hidden).toBe(true);
     query<HTMLButtonElement>('#popupMenuPreview [data-popup-menu-item="videoTranslation"]').click();
     query<HTMLButtonElement>('#popupMenuPreview [data-popup-menu-item="floatingBall"]').dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowLeft", altKey: true, bubbles: true, cancelable: true }));
     expect(query('#popupMenuPreview [data-popup-menu-item="videoTranslation"]').hasAttribute("data-popup-menu-hidden")).toBe(true);
     const features = query('#popupMenuPreview [data-popup-menu-grid]');
-    expect((features.firstElementChild as HTMLElement).dataset.popupMenuItem).toBe("floatingBall");
+    expect((features.children[0] as HTMLElement).dataset.popupMenuItem).toBe("quickTranslate");
+    expect((features.children[1] as HTMLElement).dataset.popupMenuItem).toBe("floatingBall");
     expect(query<HTMLButtonElement>('[data-menu-add="videoTranslation"]').hidden).toBe(false);
     query<HTMLButtonElement>('#popupMenuPreview [data-popup-menu-item="debug"]').click();
     query<HTMLButtonElement>('[data-menu-add="debug"]').click();
@@ -100,6 +106,59 @@ describe("appearance editor", () => {
     expect(stored.appearance!.popupMenu.order.indexOf("floatingBall")).toBeLessThan(stored.appearance!.popupMenu.order.indexOf("contextMenuTranslation"));
     expect(stored.floatingBallEnabled).toBe(true);
     expect(stored.videoTranslation).toBeUndefined();
+  });
+
+  it("offers quick translate in the library whenever it is not shown in the menu", async () => {
+    await mount();
+    query<HTMLButtonElement>("#appearanceMenuTab").click();
+    const addQuick = query<HTMLButtonElement>('[data-menu-add="quickTranslate"]');
+    expect(addQuick.hidden).toBe(false);
+    expect(query<HTMLElement>("#popupMenuPreviewQuick").hidden).toBe(true);
+    expect(query("#popupMenuAvailableCount").textContent).toBe("1");
+    addQuick.click();
+    expect(query<HTMLInputElement>("#quickTranslatePopupEnabled").checked).toBe(true);
+    expect(query<HTMLElement>("#popupMenuPreviewQuick").hidden).toBe(false);
+    expect(addQuick.hidden).toBe(true);
+    query<HTMLButtonElement>("#save").click();
+    await vi.waitFor(() => expect(stored.quickTranslatePopupEnabled).toBe(true));
+    expect(stored.appearance?.popupMenu.hidden).not.toContain("quickTranslate");
+    expect(stored.appearance?.popupMenu.rows).toContainEqual(["quickTranslate"]);
+  });
+
+  it("moves a removed quick translate card to the library, turns off its switch, and re-adds it", async () => {
+    stored.quickTranslatePopupEnabled = true;
+    await mount();
+    query<HTMLButtonElement>("#appearanceMenuTab").click();
+    const quick = query<HTMLElement>("#popupMenuPreviewQuick");
+    const popupSwitch = query<HTMLInputElement>("#quickTranslatePopupEnabled");
+    expect(quick.hidden).toBe(false);
+    expect(quick.getAttribute("data-popup-menu-item")).toBe("quickTranslate");
+    expect(quick.hasAttribute("data-popup-menu-wide")).toBe(true);
+    expect(quick.querySelector(".menu-preview-remove")).not.toBeNull();
+    quick.click();
+    expect(popupSwitch.checked).toBe(false);
+    expect(quick.hidden).toBe(true);
+    expect(quick.hasAttribute("data-popup-menu-hidden")).toBe(true);
+    const addQuick = query<HTMLButtonElement>('[data-menu-add="quickTranslate"]');
+    expect(addQuick.hidden).toBe(false);
+    expect(query<HTMLElement>("#popupMenuStatus").textContent).toContain("可从右侧重新添加");
+    query<HTMLButtonElement>("#save").click();
+    await vi.waitFor(() => expect(stored.quickTranslatePopupEnabled).toBe(false));
+    expect(stored.appearance?.popupMenu.hidden).toContain("quickTranslate");
+    expect(stored.appearance?.popupMenu.rows.flat()).not.toContain("quickTranslate");
+    addQuick.click();
+    expect(popupSwitch.checked).toBe(true);
+    expect(quick.hidden).toBe(false);
+    expect(addQuick.hidden).toBe(true);
+    query<HTMLButtonElement>("#save").click();
+    await vi.waitFor(() => expect(stored.quickTranslatePopupEnabled).toBe(true));
+    expect(stored.appearance?.popupMenu.hidden).not.toContain("quickTranslate");
+    expect(stored.appearance?.popupMenu.rows).toContainEqual(["quickTranslate"]);
+    const indexBeforeMove = stored.appearance!.popupMenu.order.indexOf("quickTranslate");
+    quick.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowUp", altKey: true, bubbles: true, cancelable: true }));
+    query<HTMLButtonElement>("#save").click();
+    await vi.waitFor(() => expect(stored.appearance!.popupMenu.order.indexOf("quickTranslate")).toBeLessThan(indexBeforeMove));
+    expect(stored.appearance?.popupMenu.rows.every(row => !row.includes("quickTranslate") || row.length === 1)).toBe(true);
   });
 
   it("resets only the menu draft and supports keyboard navigation between appearance tabs", async () => {

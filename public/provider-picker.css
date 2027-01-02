@@ -10,5 +10,12 @@
 .wupage-provider-arrow svg { width: 10px !important; height: 10px !important; }
 .wupage-provider-trigger[aria-expanded="true"] .wupage-provider-arrow { transform: rotate(180deg) !important; }
 .wupage-provider-list { all: initial !important; box-sizing: border-box !important; position: fixed !important; inset: auto; display: block !important; z-index: 2147483647 !important; overflow-y: auto !important; overscroll-behavior: contain !important; padding: 4px !important; margin: 0 !important; border: 1px solid var(--wp-border, #c9d1cf) !important; border-radius: 8px !important; background: var(--wp-surface, #fff) !important; box-shadow: 0 8px 24px #18282c29 !important; }
+.wupage-provider-list::-webkit-scrollbar { width: 8px !important; height: 8px !important; }
+.wupage-provider-list::-webkit-scrollbar-track { background: transparent !important; }
+.wupage-provider-list::-webkit-scrollbar-thumb { border: 2px solid transparent !important; border-radius: 999px !important; background: color-mix(in srgb, var(--wp-muted) 55%, transparent) !important; background-clip: content-box !important; }
+.wupage-provider-list::-webkit-scrollbar-button { display: none !important; width: 0 !important; height: 0 !important; }
+@supports not selector(::-webkit-scrollbar) {
+  .wupage-provider-list { scrollbar-width: thin !important; scrollbar-color: color-mix(in srgb, var(--wp-muted) 55%, transparent) transparent !important; }
+}
 .wupage-provider-list[hidden] { display: none !important; }
 .wupage-provider-picker select[hidden] { display: none !important; }
