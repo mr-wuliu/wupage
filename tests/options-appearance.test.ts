@@ -108,6 +108,23 @@ describe("appearance editor", () => {
     expect(stored.videoTranslation).toBeUndefined();
   });
 
+  it("offers quick translate in the library whenever it is not shown in the menu", async () => {
+    await mount();
+    query<HTMLButtonElement>("#appearanceMenuTab").click();
+    const addQuick = query<HTMLButtonElement>('[data-menu-add="quickTranslate"]');
+    expect(addQuick.hidden).toBe(false);
+    expect(query<HTMLElement>("#popupMenuPreviewQuick").hidden).toBe(true);
+    expect(query("#popupMenuAvailableCount").textContent).toBe("1");
+    addQuick.click();
+    expect(query<HTMLInputElement>("#quickTranslatePopupEnabled").checked).toBe(true);
+    expect(query<HTMLElement>("#popupMenuPreviewQuick").hidden).toBe(false);
+    expect(addQuick.hidden).toBe(true);
+    query<HTMLButtonElement>("#save").click();
+    await vi.waitFor(() => expect(stored.quickTranslatePopupEnabled).toBe(true));
+    expect(stored.appearance?.popupMenu.hidden).not.toContain("quickTranslate");
+    expect(stored.appearance?.popupMenu.rows).toContainEqual(["quickTranslate"]);
+  });
+
   it("moves a removed quick translate card to the library, turns off its switch, and re-adds it", async () => {
     stored.quickTranslatePopupEnabled = true;
     await mount();

@@ -18,8 +18,11 @@ export function setupPopupMenuControls(root: HTMLElement, options: { onQuickTran
     offsetRatio: number; offsetY: number; originalRows: PopupMenuItem[][]; ghost?: HTMLElement; frame?: number;
     snapArea?: { left: number; right: number; top: number; bottom: number } } | undefined;
   let suppressClick = false;
-  const visible = () => draft.order.filter(id => !draft.hidden.includes(id) && isItemEnabled(id));
+  const visible = () => draft.order.filter(inMenu);
   const label = (id: PopupMenuItem) => POPUP_MENU_ITEMS.find(item => item.id === id)!.label;
+  function inMenu(id: PopupMenuItem): boolean {
+    return !draft.hidden.includes(id) && isItemEnabled(id);
+  }
 
   for (const group of POPUP_MENU_GROUPS) {
     const section = document.createElement("section"); section.className = "menu-library-group";
@@ -62,7 +65,7 @@ export function setupPopupMenuControls(root: HTMLElement, options: { onQuickTran
         if (item.id === "quickTranslate") {
           quickTranslateEnabled = true;
           options.onQuickTranslateChange?.(true);
-          draft.rows.push(["quickTranslate"]);
+          if (!draft.rows.some(row => row.includes("quickTranslate"))) draft.rows.push(["quickTranslate"]);
         } else if (!isPopupMenuLink(item.id)) {
           const last = draft.rows.at(-1);
           if (last?.length === 1) last.push(item.id);
@@ -108,14 +111,15 @@ export function setupPopupMenuControls(root: HTMLElement, options: { onQuickTran
   function paint(): void {
     quickPreview.hidden = !quickTranslateEnabled;
     applyPopupMenuLayout(preview, draft);
-    for (const [id, button] of available) button.hidden = !draft.hidden.includes(id);
+    const availableItems = POPUP_MENU_ITEMS.map(item => item.id).filter(id => !inMenu(id));
+    for (const [id, button] of available) button.hidden = !availableItems.includes(id);
     for (const section of list.querySelectorAll<HTMLElement>("[data-menu-library-group]")) {
       section.hidden = ![...section.querySelectorAll<HTMLButtonElement>("button")].some(button => !button.hidden);
     }
-    query("#popupMenuLibraryEmpty").hidden = draft.hidden.length > 0;
+    query("#popupMenuLibraryEmpty").hidden = availableItems.length > 0;
     query("#popupMenuPreviewEmpty").hidden = draft.rows.some(row => row.some(isItemEnabled));
     query("#popupMenuSelectedCount").textContent = String(visible().length);
-    query("#popupMenuAvailableCount").textContent = String(draft.hidden.length);
+    query("#popupMenuAvailableCount").textContent = String(availableItems.length);
   }
 
   function move(id: PopupMenuItem, target: PopupMenuItem): void {

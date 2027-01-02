@@ -49,7 +49,7 @@ try {
   const save = async () => {
     await browser.api('document.querySelector("#save").click();');
     await waitFor(() => browser.api(`const {data}=await chrome.runtime.sendMessage({type:'GET_SETTINGS'});
-      const hidden=[...document.querySelectorAll('[data-menu-add]')].filter(e=>!e.hidden).map(e=>e.dataset.menuAdd).sort();
+      const hidden=[...document.querySelectorAll('[data-menu-add]')].filter(e=>!e.hidden&&e.dataset.menuAdd!=='quickTranslate').map(e=>e.dataset.menuAdd).sort();
       const order=[...document.querySelectorAll('#popupMenuPreview [data-popup-menu-item]')].map(e=>e.dataset.popupMenuItem);
       return JSON.stringify(data.appearance.popupMenu.hidden.slice().sort())===JSON.stringify(hidden)&&JSON.stringify(data.appearance.popupMenu.order)===JSON.stringify(order);`), Boolean, 'stored draft');
   };
