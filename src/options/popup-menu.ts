@@ -136,15 +136,18 @@ export function setupPopupMenuControls(root: HTMLElement): { render: (value: unk
     if (x < rect.left - 24 || x > rect.right + 24 || y < rect.top - 24 || y > rect.bottom + 24) return;
     const area = drag.snapArea;
     if (area && x >= area.left && x <= area.right && y >= area.top && y <= area.bottom) return;
+    // Recompute from the layout at drag start so sweeping across rows cannot
+    // permanently split or reshuffle the rows the pointer only passed over.
+    const baseRows = drag.originalRows.map(row => row.filter(id => id !== drag!.id)).filter(row => row.length);
     // Read final row positions rather than animated rectangles or the moving placeholder.
-    const candidates = draft.rows.map(row => row.filter(id => id !== drag!.id)).filter(row => row.length).map(row => {
+    const candidates = baseRows.map(row => {
       const button = buttons.get(row[0])!;
       const top = rect.top + button.offsetTop, bottom = top + button.offsetHeight;
       return { row, top, bottom, distance: y < top ? top - y : y > bottom ? y - bottom : 0 };
     });
     if (!candidates.length) return;
     const target = candidates.reduce((a, b) => a.distance < b.distance ? a : b);
-    const rows = draft.rows.map(row => row.filter(id => id !== drag!.id)).filter(row => row.length);
+    const rows = baseRows.map(row => [...row]);
     const index = rows.findIndex(row => row.includes(target.row[0]));
     const edge = 9;
     if (y < target.top + edge || y > target.bottom - edge) {

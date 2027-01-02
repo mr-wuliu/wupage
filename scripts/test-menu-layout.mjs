@@ -114,18 +114,18 @@ try {
   assert.equal(await browser.evaluate(`return !!document.querySelector('#popupMenuPreview [data-popup-menu-footer] [data-popup-menu-item="openGithub"]')&&!document.querySelector('#popupMenuPreview [data-popup-menu-grid] [data-popup-menu-item="openWebsite"]');`),true);
   checks.push('GitHub, website and support stay in their fixed footer and do not participate in pointer or keyboard sorting');
 
-  // Pair a short button with PDF, pull it into a separate row, and cancel the entire gesture.
+  // Pair a short button with PDF, pull it back out, and cancel the entire gesture.
   const geometry = id => browser.evaluate(`const e=document.querySelector('#popupMenuPreview [data-popup-menu-item="${id}"]'),g=document.querySelector('#popupMenuPreview [data-popup-menu-grid]'),r=e.getBoundingClientRect();return {x:r.left,y:r.top,width:r.width,height:r.height,grid:g.clientWidth};`);
   const pairFrom = await point('clearCache'), pdfBefore = await geometry('openPdfWorkspace');
   await browser.pointer([{type:'move',...pairFrom},{type:'down'},{type:'move',x:pdfBefore.x+pdfBefore.width*.75,y:pdfBefore.y+pdfBefore.height/2}]);
   await delay(220);
   const pairedPdf = await geometry('openPdfWorkspace'), pairedCache = await geometry('clearCache');
-  assert.ok(pairedPdf.width < pairedPdf.grid*.6 && pairedCache.width < pairedCache.grid*.6,'long PDF row splits into two short buttons');
+  assert.ok(pairedPdf.width < pairedPdf.grid*.6 && pairedCache.width < pairedCache.grid*.6,'pairing splits the target row into two short buttons');
   assert.ok(Math.abs(pairedPdf.y-pairedCache.y)<1);
   await browser.capture('editor-paired-row.png');
   await browser.pointer([{type:'move',x:pairedPdf.x+pairedPdf.width/2,y:pairedPdf.y-5}]); await delay(220);
-  const detachedPdf = await geometry('openPdfWorkspace');
-  assert.ok(detachedPdf.width > detachedPdf.grid*.95,'pulling the partner away restores the long row');
+  const detachedPdf = await geometry('openPdfWorkspace'), detachedVocab = await geometry('openVocabulary');
+  assert.ok(detachedPdf.width < detachedPdf.grid*.6 && Math.abs(detachedPdf.y-detachedVocab.y)<1,'pulling the dragged block away restores the original pair');
   await browser.capture('editor-detached-row.png');
   await browser.press('Escape'); await browser.pointer([{type:'up'}]);
   assert.deepEqual(await editorOrder(),beforeLinks);
@@ -174,6 +174,16 @@ try {
   await browser.capture('editor-desktop.png');
   const position = await browser.evaluate(`return {preview:document.querySelector('#popupMenuPreview').getBoundingClientRect().left,library:document.querySelector('.menu-layout-library').getBoundingClientRect().left};`);
   assert.ok(position.preview < position.library, 'preview is on the left, available buttons on the right');
+  const sameRow = (a, b) => browser.evaluate(`const a=document.querySelector('#popupMenuPreview [data-popup-menu-item="${a}"]').getBoundingClientRect(),b=document.querySelector('#popupMenuPreview [data-popup-menu-item="${b}"]').getBoundingClientRect();return Math.abs(a.y-b.y)<1;`);
+  const beforeSweep = await editorOrder();
+  const sweepFrom = await point('clearCache'), sweepTo = await point('contextMenuTranslation');
+  await browser.pointer([{type:'move',...sweepFrom},{type:'down'},{type:'move',...sweepTo}]);
+  await delay(220);
+  assert.equal(await sameRow('pageToggle', 'paragraphMode'), true, 'sweeping past a row must not split it');
+  assert.equal(await sameRow('openPdfWorkspace', 'openVocabulary'), true, 'sweeping past a later row must not split it');
+  await browser.press('Escape'); await browser.pointer([{type:'up'}]); await delay(120);
+  assert.deepEqual(await editorOrder(), beforeSweep, 'canceling a sweep restores the original layout');
+  checks.push('sweeping a dragged block across other rows does not permanently split or reshuffle the rows it passed over');
   for (const width of [720, 390]) {
     await browser.resize(width, 1100);
     assert.equal(await browser.evaluate('return document.documentElement.scrollWidth<=innerWidth;'), true);
