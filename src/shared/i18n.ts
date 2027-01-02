@@ -17,9 +17,9 @@ let selectedLanguage: InterfaceLanguage = "browser";
 let catalog: Catalog | undefined;
 let ready: Promise<void> | undefined;
 let runtimeLanguageRequest: Promise<void> | undefined;
-// Repeated UI refreshes should not emit a browser API call per label. Keep
-// only the last substitution set per key, even for changing progress counters.
-const nativeMessages = new WeakMap<object, Map<MessageKey, { values: string; text: string }>>();
+// Ask the browser to resolve the locale and placeholder order once. Changing
+// progress counters and other runtime values stay out of extension API calls.
+const nativeMessages = new WeakMap<object, Map<MessageKey, { arity: number; template: string }>>();
 const invalidatedApis = new WeakSet<object>();
 
 function messageApi() {
@@ -29,22 +29,25 @@ function messageApi() {
 function nativeMessage(key: MessageKey, values: unknown[] = []): string | undefined {
   const api = messageApi();
   if (!api) return;
-  const substitutions = values.map(String), signature = substitutions.length ? JSON.stringify(substitutions) : "";
   let cached = nativeMessages.get(api);
-  const previous = cached?.get(key);
-  if (previous?.values === signature) return previous.text;
-  if (invalidatedApis.has(api)) return;
-  try {
-    const text = api.getMessage(key, substitutions.length ? substitutions : undefined);
-    if (text) {
+  let entry = cached?.get(key);
+  if (entry?.arity !== values.length) {
+    if (invalidatedApis.has(api)) return;
+    const markers = values.map((_, index) => "\uE000" + index + "\uE001");
+    try {
+      const template = api.getMessage(key, markers.length ? markers : undefined);
+      if (!template) return;
       if (!cached) { cached = new Map(); nativeMessages.set(api, cached); }
-      cached.set(key, { values: signature, text });
+      entry = { arity: values.length, template };
+      cached.set(key, entry);
+    } catch (error) {
+      if (!isContextInvalidatedError(error)) throw error;
+      invalidatedApis.add(api);
+      return;
     }
-    return text;
-  } catch (error) {
-    if (!isContextInvalidatedError(error)) throw error;
-    invalidatedApis.add(api);
   }
+  // A single pass keeps dollar signs and marker-like text in user values literal.
+  return values.length ? entry.template.replace(/\uE000(\d+)\uE001/g, (_, index) => String(values[Number(index)])) : entry.template;
 }
 
 function normalizeLanguage(value: unknown): InterfaceLanguage {
@@ -151,6 +154,20 @@ export function resolveBridgeMessage(value: string): string {
 
 export function htmlMessage(key: MessageKey, ...values: unknown[]): string {
   return escapeHtml(t(key, ...values));
+}
+
+/** Extension pages need hundreds of different labels at once. Use the packaged
+ * catalog for the effective browser locale, too. Keep content scripts lazy. */
+export async function initializeInterfacePage(doc: Document): Promise<void> {
+  await initializeInterfaceLanguage();
+  if (!catalog && typeof globalThis.chrome?.runtime?.getURL === "function") {
+    const locale = nativeMessage("interfaceLanguage");
+    if (locale === "en" || locale === "zh-CN") {
+      try { catalog = await loadCatalog(locale); }
+      catch (error) { reportLocaleError(error); } // Fall back to native messages.
+    }
+  }
+  localizeDocument(doc);
 }
 
 /** Applies only to marked, extension-owned static markup, before controls are populated. */

@@ -114,7 +114,8 @@ export function initAutoTranslation(overrides: Partial<AutoTranslationDependenci
       if (!siteMatch && !config.nonTargetLanguage) return;
       const localSample = sampleDocumentText(true);
       const samples = [localSample];
-      if ((!siteMatch || !localSample) && !overrides.start && chrome.runtime?.id
+      if ((!siteMatch || !localSample) && window.frames.length && current.frameTranslation?.enabled !== false
+        && !overrides.start && chrome.runtime?.id
         && typeof chrome.runtime.onMessage?.addListener === "function") {
         const frames = await sendRuntimeRequest<unknown>({ type: "FRAME_SESSION_SAMPLES" }).catch(() => []);
         if (Array.isArray(frames)) samples.push(...frames.filter((sample): sample is string => typeof sample === "string"));

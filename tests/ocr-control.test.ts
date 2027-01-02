@@ -3,8 +3,38 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { setupOcrControl } from "../src/shared/ocr-control";
 import type { OcrStatus } from "../src/shared/ocr";
 
-afterEach(() => { window.dispatchEvent(new Event("pagehide")); vi.useRealTimers(); vi.unstubAllGlobals(); document.body.replaceChildren(); });
+afterEach(() => { window.dispatchEvent(new Event("pagehide")); vi.restoreAllMocks(); vi.useRealTimers(); vi.unstubAllGlobals(); document.body.replaceChildren(); });
 describe("OCR installation controls", () => {
+  it("polls only a visible installation and refreshes once when returning to settings", async () => {
+    vi.useFakeTimers();
+    const hidden = vi.spyOn(document, "hidden", "get").mockReturnValue(false);
+    document.body.innerHTML = '<input id="toggle"><button id="ocrModelAction"></button><p id="ocrDescription"></p><p id="ocrModelStatus"></p><progress id="ocrModelProgress"></progress>';
+    let state: OcrStatus["state"] = "missing";
+    const sendMessage = vi.fn(async () => ({ ok: true, data: { state, total: 100, downloaded: 0 } }));
+    vi.stubGlobal("chrome", { runtime: { sendMessage } });
+    const control = setupOcrControl(document.querySelector<HTMLInputElement>("#toggle")!, vi.fn());
+    await control.refresh();
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(sendMessage).toHaveBeenCalledOnce();
+    state = "installing";
+    await control.refresh();
+    await vi.advanceTimersByTimeAsync(800);
+    expect(sendMessage).toHaveBeenCalledTimes(3);
+    hidden.mockReturnValue(true);
+    document.dispatchEvent(new Event("visibilitychange"));
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(sendMessage).toHaveBeenCalledTimes(3);
+    state = "installed";
+    hidden.mockReturnValue(false);
+    document.dispatchEvent(new Event("visibilitychange"));
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(sendMessage).toHaveBeenCalledTimes(4);
+    expect(document.querySelector<HTMLInputElement>("#toggle")!.disabled).toBe(false);
+    control.dispose();
+    document.dispatchEvent(new Event("visibilitychange"));
+    expect(sendMessage).toHaveBeenCalledTimes(4);
+  });
+
   it("gates the switch, shows progress, changes the wrench to trash, and disables after removal", async () => {
     document.body.innerHTML = '<button id="toggle" aria-pressed="false"></button><button id="ocrModelAction"></button><p id="ocrDescription"></p><p id="ocrModelStatus"></p><progress id="ocrModelProgress"></progress>';
     let state: OcrStatus = { state: "missing", total: 100, downloaded: 0 };

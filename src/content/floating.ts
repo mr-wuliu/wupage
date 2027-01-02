@@ -766,6 +766,9 @@ function setMenuOpen(menu: HTMLElement, open: boolean): void {
 
 async function togglePageTranslationFromFloating(force = false): Promise<void> {
   const state = getPageTranslationState();
+  // Only the explicit "Translate again" action expands component discovery.
+  // Retrying a provider error and automatic restarts keep the normal scan.
+  const fullShadowScan = force && !state.failed && !state.error && !menuError;
   const busy = pageActionPending || state.pending > 0;
   if ((force || (!busy && !state.active && !hasPageTranslations()))
     && document.getElementById("wupage-floating-menu")?.dataset.doubaoProvider === "true"
@@ -796,7 +799,7 @@ async function togglePageTranslationFromFloating(force = false): Promise<void> {
     if (actionVersion !== pageActionVersion) return;
     const settings = await loadPageTranslationSettings();
     if (actionVersion !== pageActionVersion) return;
-    const result = await startPageTranslation(settings, !force);
+    const result = await startPageTranslation(settings, !force, fullShadowScan);
     if (actionVersion !== pageActionVersion) return;
     if (result.failed > 0 || result.error) revealMenu();
     else followingPageResult = !result.cancelled;

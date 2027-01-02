@@ -103,6 +103,47 @@ describe("viewport page translation", () => {
     expect(next.textContent).toBe("Replacement document body.");
   });
 
+  it("discovers a closed root on a remounted host without probing unrelated siblings again", async () => {
+    document.body.innerHTML = "<main><p>Visible article.</p><article-card></article-card><other-card></other-card></main>";
+    const host = document.querySelector("article-card")!;
+    const sibling = document.querySelector("other-card")!;
+    let root: ShadowRoot | null = null;
+    const readRoot = vi.fn((element: Element) => element === host ? root : null);
+    vi.stubGlobal("chrome", { runtime: { id: "test" }, dom: { openOrClosedShadowRoot: readRoot } });
+    try {
+      translateNormally();
+      await startPageTranslation(settings);
+      expect(readRoot).toHaveBeenCalledWith(host);
+      readRoot.mockClear();
+      host.remove();
+      root = host.attachShadow({ mode: "closed" });
+      root.innerHTML = "<p>New component content.</p>";
+      document.querySelector("main")!.append(host);
+      await vi.waitFor(() => expect(root?.querySelector(".wupage-translation")?.textContent).toBe("译文：New component content."));
+      expect(readRoot).not.toHaveBeenCalledWith(sibling);
+      hidePageTranslation();
+      expect(root.textContent).toContain("New component content.");
+      expect(root.querySelector(".wupage-translation")).toBeNull();
+    } finally { vi.unstubAllGlobals(); }
+  });
+
+  it("rechecks a fixed-size host when a child gains a slot attribute", async () => {
+    document.body.innerHTML = "<main><p>Visible article.</p><article-card><span></span></article-card></main>";
+    const host = document.querySelector("article-card")!;
+    let root: ShadowRoot | null = null;
+    const readRoot = vi.fn((element: Element) => element === host ? root : null);
+    vi.stubGlobal("chrome", { runtime: { id: "test" }, dom: { openOrClosedShadowRoot: readRoot } });
+    try {
+      translateNormally();
+      await startPageTranslation(settings);
+      expect(readRoot).toHaveBeenCalledWith(host);
+      root = host.attachShadow({ mode: "closed" });
+      root.innerHTML = '<p>Loaded after translation.</p><slot name="part"></slot>';
+      host.firstElementChild!.slot = "part";
+      await vi.waitFor(() => expect(root?.querySelector(".wupage-translation")?.textContent).toBe("译文：Loaded after translation."));
+    } finally { vi.unstubAllGlobals(); }
+  });
+
   it("tracks new and changed content inside nested open components", async () => {
     document.body.innerHTML = '<main><article-card></article-card></main>';
     const root = document.querySelector("article-card")!.attachShadow({ mode: "open" });

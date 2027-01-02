@@ -1,9 +1,9 @@
-import { initializeInterfaceLanguage, localizeDocument, t, htmlMessage } from "../shared/i18n";
+import { initializeInterfacePage, t, htmlMessage } from "../shared/i18n";
 import { sendRuntimeMessage, sendTabMessage } from "../shared/messaging";
 import { query, escapeHtml } from "../shared/html";
 import { renderLanguageOptions, SOURCE_LANGUAGES, TARGET_LANGUAGES } from "../shared/languages";
 import { TRANSLATION_DISPLAY_MODES } from "../shared/display-modes";
-import type { ExtensionSettings } from "../shared/types";
+import type { ExtensionSettings, RuntimeRequest } from "../shared/types";
 import type { DocumentTranslationState } from "../shared/frame-session";
 import "./styles.css";
 import "../shared/appearance.css";
@@ -28,8 +28,7 @@ import { hasTouchInput, TOUCH_INPUT_QUERY } from "../shared/touch";
 import { isRestrictedContentUrl } from "../shared/content-access";
 import { sessionDraftStorage, setupQuickTranslate, type QuickTranslateController } from "../shared/quick-translate";
 
-await initializeInterfaceLanguage();
-localizeDocument(document);
+await initializeInterfacePage(document);
 renderUiIcons();
 
 const targetLang = query<HTMLSelectElement>("#targetLang");
@@ -215,28 +214,39 @@ async function init(): Promise<void> {
   supportButton.addEventListener("click", () => {
     void chrome.tabs.create({ url: SUPPORT_URL });
   });
+  if (activeTarget !== "page" || !activeTab?.id) return;
+  // The page already tells the extension when the translate/restore action
+  // changes. Only poll while waiting for the document or a pending batch.
+  let dirty = false;
+  const stateChanged = (message: RuntimeRequest, sender: chrome.runtime.MessageSender) => {
+    if (sender.tab?.id === activeTab.id && sender.frameId === 0
+      && message?.type === "PAGE_TRANSLATION_STATE_CHANGED") dirty = true;
+  };
+  chrome.runtime.onMessage?.addListener(stateChanged);
   let syncing = false;
-  const timer = activeTarget === "page" && activeTab?.id
-    ? window.setInterval(() => {
-      if (syncing || (!waitingForPage && pageToggleButton.getAttribute("aria-busy") === "true")) return;
-      syncing = true;
-      const version = pageActionVersion;
-      void sendTabMessage<PageStatus>(activeTab.id!, { type: "GET_TRANSLATION_STATE", includeProgress: followingPageProgress }).then(result => {
-        if (version !== pageActionVersion) return;
-        updatePageConnection(result);
-        if (pageToggleButton.getAttribute("aria-busy") === "true") {
-          if (!waitingForPage && status.textContent === t("popupWaitingForPage")) setStatus(t("popupTranslating"));
-          return;
-        }
-        if (pageTranslated !== result.translated) { pageTranslated = result.translated; updatePageToggleButton(); }
-        if (followingPageProgress && result.progress) {
-          if (result.progress.active) showPageTranslationStatus(result.progress);
-          else setStatus(t("originalTextRestored"));
-        }
-      }).catch(() => {}).finally(() => { syncing = false; });
-    }, 500) : undefined;
+  const timer = window.setInterval(() => {
+    if (document.hidden || (!dirty && !waitingForPage && !followingPageProgress)) return;
+    if (syncing || (!waitingForPage && pageToggleButton.getAttribute("aria-busy") === "true")) return;
+    dirty = false;
+    syncing = true;
+    const version = pageActionVersion;
+    void sendTabMessage<PageStatus>(activeTab.id!, { type: "GET_TRANSLATION_STATE", includeProgress: followingPageProgress }).then(result => {
+      if (version !== pageActionVersion) return;
+      updatePageConnection(result);
+      if (pageToggleButton.getAttribute("aria-busy") === "true") {
+        if (!waitingForPage && status.textContent === t("popupWaitingForPage")) setStatus(t("popupTranslating"));
+        return;
+      }
+      if (pageTranslated !== result.translated) { pageTranslated = result.translated; updatePageToggleButton(); }
+      if (followingPageProgress && result.progress) {
+        if (result.progress.active) showPageTranslationStatus(result.progress);
+        else setStatus(t("originalTextRestored"));
+      }
+    }).catch(() => {}).finally(() => { syncing = false; });
+  }, 500);
   window.addEventListener("pagehide", () => {
-    if (timer !== undefined) clearInterval(timer);
+    clearInterval(timer);
+    chrome.runtime.onMessage?.removeListener(stateChanged);
   }, { once: true });
 }
 

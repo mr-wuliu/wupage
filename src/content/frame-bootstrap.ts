@@ -120,7 +120,7 @@ if (window !== window.top && html && !scope.__wupageFrameBootstrap) {
     }
     void activate().then(runtime => {
       runtime.paragraph(paragraphMode && allowed(current!));
-      return runtime.apply(request.snapshot, request.allowed, request.reuseResults);
+      return runtime.apply(request.snapshot, request.allowed, request.reuseResults, request.fullShadowScan);
     })
       .then(data => respond({ ok: true, data } satisfies RuntimeResponse), error => respond({ ok: false, error: String(error) }));
     return true;

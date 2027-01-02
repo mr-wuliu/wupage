@@ -154,7 +154,10 @@ export class FrameSessionManager {
       } else { this.resetGeneration(tab); tab.active = false; }
       tab.revision++;
       await this.persist(tabId, tab);
-      const applying = this.applyAll(tabId, tab, request.reuseResults !== false);
+      // A full scan belongs only to this command. Never persist it in the
+      // snapshot or replay it on navigations and automatic settings updates.
+      const applying = this.applyAll(tabId, tab, request.reuseResults !== false,
+        request.action === "start" && request.fullShadowScan === true);
       this.publish(tabId, tab);
       await applying;
       return this.snapshot(tab);
@@ -403,8 +406,9 @@ export class FrameSessionManager {
     });
   }
   private async applyFrame(tabId: number, tab: TabSession, frame: Frame,
-    snapshot: FrameSessionSnapshot, allowed: boolean, reuseResults: boolean): Promise<DocumentTranslationState | undefined> {
-    const request = { type: "FRAME_APPLY", documentKey: frame.documentKey, snapshot, allowed, reuseResults } as const;
+    snapshot: FrameSessionSnapshot, allowed: boolean, reuseResults: boolean, fullShadowScan: boolean): Promise<DocumentTranslationState | undefined> {
+    const request = { type: "FRAME_APPLY", documentKey: frame.documentKey, snapshot, allowed, reuseResults,
+      ...(allowed && fullShadowScan ? { fullShadowScan } : {}) } as const;
     try { return await this.send(tabId, frame, request) as DocumentTranslationState; }
     catch (error) {
       if (!(error instanceof FrameConnectionError || error instanceof FrameResponseTimeoutError)) throw error;
@@ -437,14 +441,14 @@ export class FrameSessionManager {
       throw error;
     }
   }
-  private async applyAll(tabId: number, tab: TabSession, reuseResults: boolean): Promise<void> {
+  private async applyAll(tabId: number, tab: TabSession, reuseResults: boolean, fullShadowScan = false): Promise<void> {
     const snapshot = this.snapshot(tab);
     await Promise.all([...tab.frames.values()].filter(frame => frame.documentKey).map(async frame => {
       const allowed = !this.exclusion(tab, frame);
       frame.status = allowed ? "loading" : "excluded";
       frame.reason = undefined;
       try {
-        const value = await this.applyFrame(tabId, tab, frame, snapshot, allowed, reuseResults);
+        const value = await this.applyFrame(tabId, tab, frame, snapshot, allowed, reuseResults, fullShadowScan);
         if (tab.id === snapshot.id && tab.frames.get(frame.frameId) === frame && value) {
           this.updateFrameState(frame, value);
         }

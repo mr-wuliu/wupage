@@ -104,7 +104,15 @@ DeepL 适配位于 `src/background/providers/deepl.ts`，负责语言代码、�
 
 开放的 Shadow DOM 直接读取 `element.shadowRoot`，Firefox 也可直接读取封闭根。为减少 Edge 的扩展活动日志写入，Chromium 整页扫描只对自定义元素、有 `is` 或 `exportparts` 属性的宿主、带 ID 的空挂载点以及含直接插槽子元素（`[slot]`）的宿主查询封闭根。没有这些特征的普通元素若使用封闭根，整页扫描可能遗漏其内部文本。定位框架时还检查匿名空挂载点，划词时按焦点和选区边界查找。
 
-封闭根按宿主弱引用缓存。未命中的宿主在自定义元素升级或重新开始整页扫描时可重查。布局、插槽路径和译文校验只读取原生属性与已有结果。界面文案在同一浏览器接口下按消息键复用最近一组参数的结果。`tests/shadow-content.test.ts` 和 `tests/i18n.test.ts` 检查重复扫描、动态增删和界面刷新时的扩展 API 调用次数。
+同一页面框架内的启动脚本和翻译脚本通过弱引用共享查询结果。已发现的封闭根随宿主复用。未命中结果仅在同一轮内复用，每次开始整页翻译都会清空，防止漏掉尺寸和外部 DOM 都没有变化的晚加载组件。增量扫描在组件升级、重新挂载、子节点变化或出现新插槽线索时重查相关宿主。布局、插槽路径和译文校验只读取原生属性与已有结果。
+
+悬浮菜单的「重新翻译」会通过 `FRAME_SESSION_ACTION` 和 `FRAME_APPLY` 传递一次性 `fullShadowScan`。主文档和允许翻译的嵌入文档在该次扫描中还会检查没有明显特征的普通宿主。该标志不写入会话快照，服务出错后的「重试翻译」、后续导航、自动更新和增量扫描均保持常规范围。扩展界面不参与补查。该操作在组件密集的网页上可能增加浏览器活动记录。
+
+扩展页面优先读取随包语言文件。内容脚本按浏览器接口和消息键缓存本地化模板，进度数字和错误详情等参数在本地一次替换。OCR 和本地模型控件仅在可见且正在安装或下载时轮询，重新显示时刷新一次。弹窗收到当前标签页主文档的状态变更通知后同步，只有等待页面加载或跟踪翻译进度时才持续查询。
+
+自动翻译在没有子框架或已关闭嵌入页面翻译时跳过 `FRAME_SESSION_SAMPLES` 请求。视频发现仍会在可见页面定时检查播放器，空闲时不向后台上报状态。通过后台打开字幕时，若标签页包含子框架，后台并行查询各框架的播放器优先级，最多等待 500 毫秒，然后按优先级尝试打开，保留主页面作为后备。
+
+运行 `npm test -- tests/shadow-content.test.ts tests/page-translation.test.ts tests/floating-interaction.test.ts tests/frame-runtime.test.ts tests/frame-session.test.ts` 检查封闭组件、动态更新、完整扫描和嵌入页路由。运行 `npm test -- tests/video-frame-capture.test.ts tests/i18n.test.ts tests/ocr-control.test.ts tests/local-control.test.ts tests/popup-interaction.test.ts tests/auto-translation.test.ts tests/video-discovery.test.ts tests/video-background.test.ts` 检查界面刷新、自动翻译采样和播放器发现。排查 Edge 的 `ExtensionActivityEdge` 增长时，将页面初始化、整页翻译、动态更新和空闲时段分开统计。[Edge 复测记录](performance/edge-activity.md)列出了活动库统计和不同构建的调用次数，实际写入行数和文件增长量需要在浏览器端单独测量。
 
 `npm run test:structured:edge` 和 `npm run test:structured:firefox` 使用独立浏览器配置与本地翻译服务，检查开放/封闭组件、原节点身份、格式顺序、点击行为、动态更新及精确恢复。真实本地模型验证使用 `npm run test:structured:local`，需先构建 Firefox，并通过 `LOCAL_MODEL_FIXTURE_DIR` 指向已有的 `en-zh-Hans` 模型目录；测试校验模型文件哈希，不下载模型。模型 HTML 对齐结果不符合结构约束时，测试同时检查受保护文本回退。
 

@@ -35,8 +35,17 @@ const listeners = new Set<(root: ShadowRoot) => void>();
 
 // Edge can log every chrome.dom call to disk. Layout, slot projection and
 // binding validation walk the same ancestors many times per paragraph.
-const closedRoots = new WeakMap<HTMLElement, ShadowRoot>();
-let missingRoots = new WeakMap<HTMLElement, boolean>();
+type RootLookup = "scan" | "all" | "frame" | "selection";
+interface ShadowProbes {
+  closedRoots: WeakMap<HTMLElement, ShadowRoot>;
+  missingRoots: WeakMap<HTMLElement, { defined: boolean; hinted: boolean; lookup: RootLookup }>;
+}
+// The early frame bridge and the translator are separate bundles in the same
+// isolated world. Share their discoveries for this document.
+const scope = globalThis as typeof globalThis & { __wupageShadowProbes?: ShadowProbes };
+const probes: ShadowProbes = scope.__wupageShadowProbes ??= {
+  closedRoots: new WeakMap(), missingRoots: new WeakMap()
+};
 const STANDARD_HOSTS = new Set([
   "article", "aside", "blockquote", "body", "div", "footer", "h1", "h2", "h3", "h4",
   "h5", "h6", "header", "main", "nav", "p", "section", "span"
@@ -48,24 +57,21 @@ export function knownShadowRoot(element: Element): ShadowRoot | null {
   if (open) return open;
   if (!(element instanceof HTMLElement)) return null;
   return (element as Element & { openOrClosedShadowRoot?: ShadowRoot }).openOrClosedShadowRoot
-    ?? closedRoots.get(element) ?? null;
+    ?? probes.closedRoots.get(element) ?? null;
 }
 
+// A closed root can be attached without any light-DOM or size change. Keep
+// misses for incremental work only. A new translation always gets a fresh pass.
 export function resetShadowRootMisses(): void {
-  // A previously sampled host may have attached a closed root before the
-  // user started translation. Positive results stay valid for the host's life.
-  missingRoots = new WeakMap();
+  probes.missingRoots = new WeakMap();
 }
 
-type RootLookup = "scan" | "frame" | "selection";
+export function forgetShadowRootMiss(element: Element): void {
+  if (element instanceof HTMLElement) probes.missingRoots.delete(element);
+}
 
-function mayHostClosedRoot(element: HTMLElement, lookup: RootLookup): boolean {
-  if (element.localName.includes("-")) return true;
-  if (!STANDARD_HOSTS.has(element.localName)) return false;
-  // A focus or selection boundary is already a narrow, user-directed lookup.
-  // During a scan skip anonymous empty divs/spans churned by dynamic pages.
-  if (lookup === "selection" || element.hasAttribute("is") || element.hasAttribute("exportparts")) return true;
-  if (!element.hasChildNodes()) return lookup === "frame" || !!element.id;
+function hasShadowHint(element: HTMLElement): boolean {
+  if (element.hasAttribute("is") || element.hasAttribute("exportparts")) return true;
   for (let child = element.firstElementChild; child; child = child.nextElementSibling) {
     if (child.hasAttribute("slot")) return true;
   }
@@ -74,15 +80,22 @@ function mayHostClosedRoot(element: HTMLElement, lookup: RootLookup): boolean {
 
 export function componentShadowRoot(element: Element, lookup: RootLookup = "scan"): ShadowRoot | null {
   const root = knownShadowRoot(element);
-  if (root || !(element instanceof HTMLElement) || !mayHostClosedRoot(element, lookup)) return root;
-  // Retry a miss when a custom element upgrades and runs its constructor.
+  if (root || !(element instanceof HTMLElement)) return root;
+  const custom = element.localName.includes("-");
+  if (!custom && !STANDARD_HOSTS.has(element.localName)) return null;
+  const targeted = lookup === "selection" || lookup === "all";
+  const hinted = hasShadowHint(element);
+  const mount = !element.hasChildNodes() && (lookup === "frame" || !!element.id);
+  if (!custom && !targeted && !hinted && !mount) return null;
   const defined = element.matches(":defined");
-  if (missingRoots.get(element) === defined) return null;
+  const previous = probes.missingRoots.get(element);
+  const focusedRetry = lookup === "selection" && previous?.lookup !== "selection";
+  if (previous?.defined === defined && !focusedRetry && (!hinted || previous.hinted)) return null;
   // Chromium can keep exposing chrome.dom to old scripts after a reload.
   if (!hasExtensionContext() || !chrome.dom?.openOrClosedShadowRoot) return null;
   const closed = chrome.dom.openOrClosedShadowRoot(element);
-  if (closed) closedRoots.set(element, closed);
-  else missingRoots.set(element, defined);
+  if (closed) probes.closedRoots.set(element, closed);
+  else probes.missingRoots.set(element, { defined, hinted, lookup });
   return closed;
 }
 
@@ -156,11 +169,12 @@ export function composedContains(container: Node, node: Node): boolean {
 }
 
 /** Discover only the supplied subtree; callers budget large scans in chunks. */
-export function discoverShadowRoots(element: Element | ShadowRoot, subtree = true): ShadowRoot[] {
+export function discoverShadowRoots(element: Element | ShadowRoot, subtree = true, lookup: "scan" | "all" = "scan"): ShadowRoot[] {
   const found: ShadowRoot[] = [];
   const visit = (candidate: Element) => {
-    const root = componentShadowRoot(candidate);
-    if (!root || isExtensionUi(candidate)) return;
+    if (lookup === "all" && isExtensionUi(candidate)) return;
+    const root = componentShadowRoot(candidate, lookup);
+    if (!root || (lookup !== "all" && isExtensionUi(candidate))) return;
     found.push(root);
     if (!roots.has(root)) {
       roots.add(root);

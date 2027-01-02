@@ -15,7 +15,7 @@ import { refreshPageContextMenu } from "./page-context-menu";
 import { requestLocal } from "./local";
 import { lookupDictionary, playDictionaryAudio, stopDictionaryAudio } from "./dictionary";
 import { normalizeSelectionTranslation } from "../shared/dictionary";
-import { cancelVideo, openVideoInTab, registerVideoFrame, translateVideo } from "./video";
+import { cancelVideo, openVideoInTab, translateVideo } from "./video";
 import { checkDoubao, getDoubaoStatus } from "./doubao";
 import { frameSessions } from "./frame-sessions";
 import type { FrameSessionRequest } from "../shared/frame-session";
@@ -39,8 +39,6 @@ export async function handleMessage(request: RuntimeRequest, sender: chrome.runt
     case "PAGE_TRANSLATION_STATE_CHANGED":
       await refreshPageContextMenu(sender);
       return null;
-    case "VIDEO_FRAME_STATUS":
-      registerVideoFrame(request, sender); return null;
     case "CAPTURE_VIDEO_FRAME":
       return captureVideoFrame(request, sender);
     case "TRANSLATE_VIDEO_SUBTITLES":
@@ -185,6 +183,7 @@ export async function handleMessage(request: RuntimeRequest, sender: chrome.runt
     case "TRANSLATE_CONTEXT_IMAGE":
     case "CLEAR_TRANSLATION":
     case "GET_TRANSLATION_STATE":
+    case "GET_VIDEO_PRIORITY":
     case "GET_FLOATING_BALL":
     case "SET_FLOATING_BALL":
     case "OPEN_TRANSLATION_DEBUG":

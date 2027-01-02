@@ -56,13 +56,17 @@ export async function openVideoSubtitles(): Promise<{ opened: boolean }> {
   initVideoSubtitles(); await feature?.ready; return { opened: current?.open() ?? false };
 }
 
+export async function getVideoPriority(): Promise<number> {
+  await feature?.ready;
+  return current?.priority() ?? 0;
+}
+
 export class VideoSubtitleManager {
   private players = new Map<HTMLVideoElement, PlayerSubtitleController>();
   private readonly observer: MutationObserver;
   private readonly timer: ReturnType<typeof setInterval>;
   private pending?: ReturnType<typeof setTimeout>;
   private disposed = false;
-  private registered = false;
   private resumePlayback = false;
   private readonly website = currentWebsitePattern(location.href);
   private pendingFloatingHidden?: boolean;
@@ -92,7 +96,6 @@ export class VideoSubtitleManager {
       // attachShadow() does not mutate the light DOM. Revisit connected hosts
       // too, even while another player remains mounted on the page.
       if (document.visibilityState !== "hidden") this.refresh();
-      else this.announce();
     }, 6000);
     window.addEventListener("pagehide", this.pagehide);
     window.addEventListener("pageshow", this.navigate);
@@ -178,7 +181,6 @@ export class VideoSubtitleManager {
       this.players.set(video, player);
       if (this.resumePlayback) { this.resumePlayback = false; void player.start(); }
     }
-    this.announce();
   }
 
   private rank(video: HTMLVideoElement, rect = video.getBoundingClientRect()): number {
@@ -191,15 +193,11 @@ export class VideoSubtitleManager {
       Number(b.enabled) - Number(a.enabled) || this.rank(b.video) - this.rank(a.video))[0];
   }
 
-  private announce(): void {
-    if (!hasExtensionContext()) return;
-    const players = [...this.players.values()].filter(player => player.connected);
-    if (!players.length && !this.registered) return;
-    this.registered = players.length > 0;
+  priority(): number {
     const primary = this.primary();
-    const rect = primary?.video.getBoundingClientRect();
-    const area = rect ? rect.width * rect.height : 0;
-    void sendRuntimeRequest({ type: "VIDEO_FRAME_STATUS", videos: players.length, area: Math.min(area, 1e8), playing: !!primary && !primary.video.paused }).catch(() => undefined);
+    if (!primary) return 0;
+    const rect = primary.video.getBoundingClientRect();
+    return videoPriority(Math.min(rect.width * rect.height, 1e8), !primary.video.paused);
   }
 
   open(): boolean {
@@ -220,6 +218,6 @@ export class VideoSubtitleManager {
     document.removeEventListener("playing", this.navigate, true);
     document.removeEventListener("emptied", this.navigate, true);
     for (const player of this.players.values()) player.dispose(); this.players.clear();
-    this.announce(); if (current === this) current = undefined;
+    if (current === this) current = undefined;
   }
 }

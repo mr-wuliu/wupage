@@ -395,7 +395,7 @@ export type RuntimeRequest =
   | { type: "CANCEL_OCR_TEST"; requestId: string }
   | { type: "TRANSLATE_PAGE" }
   | { type: "OPEN_VIDEO_SUBTITLES"; tabId?: number }
-  | { type: "VIDEO_FRAME_STATUS"; videos: number; area: number; playing: boolean }
+  | { type: "GET_VIDEO_PRIORITY" }
   | ({ type: "CAPTURE_VIDEO_FRAME" } & import("./video-frame").VideoFrameArea)
   | ({ type: "TRANSLATE_VIDEO_SUBTITLES"; sessionId: string; requestId: string } & TranslateBatchRequest)
   | { type: "CANCEL_VIDEO_SUBTITLES"; sessionId: string; requestId?: string }

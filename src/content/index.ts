@@ -28,7 +28,7 @@ import { executeTranslationShortcut, pageHoverShortcuts } from "./shortcuts";
 import { initKeyboardShortcuts } from "./keyboard-shortcuts";
 import { installFrameRuntime } from "./frame-runtime";
 import { createDocumentKey } from "../shared/frame-session";
-import { initVideoDiscovery, openVideoSubtitles } from "./video-bootstrap";
+import { getVideoPriority, initVideoDiscovery, openVideoSubtitles } from "./video-bootstrap";
 import { readParagraphMode } from "../shared/paragraph-mode";
 import { supportsHtmlContent } from "../shared/html";
 import { startTouchParagraph } from "./touch-paragraph";
@@ -97,6 +97,7 @@ async function handleMessage(request: RuntimeRequest): Promise<unknown> {
     startTouchParagraph();
     return { started: true };
   }
+  if (request.type === "GET_VIDEO_PRIORITY") return localFile ? 0 : getVideoPriority();
   if (request.type === "OPEN_VIDEO_SUBTITLES") {
     return localFile ? { opened: false } : openVideoSubtitles();
   }

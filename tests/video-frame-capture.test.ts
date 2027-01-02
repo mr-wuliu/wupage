@@ -15,7 +15,7 @@ beforeEach(() => {
   vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue({ drawImage } as unknown as CanvasRenderingContext2D);
   vi.spyOn(HTMLCanvasElement.prototype, "toDataURL").mockReturnValue("data:image/png;base64,AQID");
 });
-afterEach(() => { vi.restoreAllMocks(); vi.clearAllMocks(); Reflect.deleteProperty(HTMLImageElement.prototype, "decode"); document.body.replaceChildren(); });
+afterEach(() => { vi.restoreAllMocks(); vi.clearAllMocks(); vi.unstubAllGlobals(); Reflect.deleteProperty(HTMLImageElement.prototype, "decode"); document.body.replaceChildren(); });
 
 describe("video frame capture", () => {
   it("reads the decoded video pixels directly without capturing the webpage", async () => {
@@ -93,5 +93,20 @@ describe("video screenshot coordinates", () => {
     await Promise.resolve();
     expect(post).toHaveBeenCalledWith({ type: "wupage-video-frame-area-result", key: "a".repeat(32),
       area: { rect: { x: 122, y: 92, width: 600, height: 200 }, viewport: { width: innerWidth, height: innerHeight } } }, "*");
+
+    // Keep the same child WindowProxy when moving the fixture into a shadow
+    // tree. jsdom would otherwise destroy its browsing context on removal.
+    const source = frame.contentWindow!;
+    const readRoot = vi.fn(() => null);
+    vi.stubGlobal("chrome", { runtime: { id: "test" }, dom: { openOrClosedShadowRoot: readRoot } });
+    document.body.insertAdjacentHTML("beforeend", "<feed-item></feed-item>".repeat(80));
+    const root = document.body.appendChild(document.createElement("video-player")).attachShadow({ mode: "open" });
+    root.append(frame);
+    Object.defineProperty(frame, "contentWindow", { value: source });
+    window.dispatchEvent(new MessageEvent("message", { source, data: { type: "wupage-video-frame-area", key: "b".repeat(32),
+      area: { rect: { x: 10, y: 20, width: 300, height: 100 }, viewport: { width: 400, height: 200 } } } }));
+    await Promise.resolve();
+    expect(post).toHaveBeenCalledTimes(2);
+    expect(readRoot).not.toHaveBeenCalled();
   });
 });

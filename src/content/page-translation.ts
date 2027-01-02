@@ -27,7 +27,7 @@ import { ProviderError } from "../shared/errors";
 import { DocumentViewport, segmentViewportRect } from "./document-viewport";
 import { frameIsRendered } from "./frame-visibility";
 import { invalidatePendingDocumentTranslations } from "./translation-lifecycle";
-import { composedContains, composedParent, isExtensionUi, mutationElement, onTranslationRoot, translationRoots } from "./dom-roots";
+import { composedContains, composedParent, forgetShadowRootMiss, isExtensionUi, mutationElement, onTranslationRoot, translationRoots } from "./dom-roots";
 import { configureElementRules, observedTranslationAttributes } from "./element-exclusions";
 import { elementRuleIdentity } from "../shared/element-exclusions";
 import { glossaryIdentity } from "../shared/glossary";
@@ -173,7 +173,7 @@ const stateListeners = new Set<(event?: "stopped") => void>();
 
 export interface PageTranslationCoordinator {
   state(): PageTranslationState;
-  start(settings: ExtensionSettings, reuseResults: boolean): Promise<PageTranslationResult>;
+  start(settings: ExtensionSettings, reuseResults: boolean, fullShadowScan?: boolean): Promise<PageTranslationResult>;
   stop(): void | Promise<void>;
   display(mode: TranslationDisplayMode): void;
 }
@@ -265,11 +265,12 @@ export function updateLocalPageTranslationSettings(settings: ExtensionSettings):
   }
 }
 
-export function startPageTranslation(settings: ExtensionSettings, reuseResults = true): Promise<PageTranslationResult> {
-  return coordinator ? coordinator.start(settings, reuseResults) : startLocalPageTranslation(settings, reuseResults);
+export function startPageTranslation(settings: ExtensionSettings, reuseResults = true, fullShadowScan = false): Promise<PageTranslationResult> {
+  return coordinator ? coordinator.start(settings, reuseResults, fullShadowScan)
+    : startLocalPageTranslation(settings, reuseResults, fullShadowScan);
 }
 
-export async function startLocalPageTranslation(settings: ExtensionSettings, reuseResults = true): Promise<PageTranslationResult> {
+export async function startLocalPageTranslation(settings: ExtensionSettings, reuseResults = true, fullShadowScan = false): Promise<PageTranslationResult> {
   configureElementRules(settings);
   cancelPendingScan();
   const saved = reuseResults && savedPage?.pageUrl === location.href
@@ -284,7 +285,7 @@ export async function startLocalPageTranslation(settings: ExtensionSettings, reu
   const pendingRoots = new Set<Element>();
   notifyTranslationState();
   try {
-    const options = { signal: pending.controller.signal,
+    const options = { signal: pending.controller.signal, fullShadowScan,
       onSegments: (segments: TextSegment[]) => {
         if (!saved) { prefetch.collect(segments); return; }
         prefetch.collect(segments.filter(segment => {
@@ -838,6 +839,8 @@ function handleDynamicContent(session: TranslationSession, mutations: MutationRe
         segmentIndex.collectSubtree(root, session.dirtyIds);
         segmentIndex.collectOwners(root, session.dirtyIds);
         session.dynamicRoots.add(root);
+        // A slot assignment is a new closed-root hint on the parent host.
+        if (mutation.attributeName === "slot" && root.parentElement) session.dynamicRoots.add(root.parentElement);
         const tree = root.getRootNode();
         if (tree instanceof ShadowRoot && (root.matches("slot") || root.querySelector("slot"))) {
           // Assigned light-DOM prose is outside the changed shadow subtree.
@@ -862,9 +865,14 @@ function handleDynamicContent(session: TranslationSession, mutations: MutationRe
       // rows can be collected without revisiting their list or older siblings.
       if (node instanceof Text && !node.data.trim()) spacingChanged = true;
       else if (!(node instanceof Element) || !isIndependentChild(node)) needsParent = true;
-      if (node instanceof Element && node.isConnected) session.dynamicRoots.add(node);
+      if (node instanceof Element && node.isConnected) {
+        // A detached component may have acquired a root before reinsertion.
+        forgetShadowRootMiss(node);
+        session.dynamicRoots.add(node);
+      }
     }
     if (sourceChanged) {
+      forgetShadowRootMiss(target);
       visualChanges.add(target);
       const hasOwner = segmentIndex.collectOwners(target, session.dirtyIds);
       if (spacingChanged && !needsParent) {

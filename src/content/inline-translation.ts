@@ -16,7 +16,7 @@ interface Snapshot {
   suffix: Node[];
 }
 interface Piece { text?: string; id?: number; atom?: number; children?: Piece[] }
-interface ProtectedInlineNode { marker: string; sourceNode: Node; script?: boolean }
+interface ProtectedInlineNode { marker: string; sourceNode: Node; script?: boolean; katex?: boolean }
 
 // Copies are presentation only. Never duplicate page identity or handlers.
 export function copyInlineElement(element: Element, deep = true): Element {
@@ -35,6 +35,7 @@ export class InlineTranslationPlan {
   get source(): string { return this.notation.text; }
   private readonly elements: Element[] = [];
   private readonly atoms = new Map<number, Element>();
+  private katexAtoms?: Set<Element>;
   private readonly atomMarkup = new Map<Element, string>();
   private readonly wordBreaks = new Set<Node>();
   private readonly snapshots: Snapshot[] = [];
@@ -47,12 +48,12 @@ export class InlineTranslationPlan {
   static create(block: Element, accepted: Set<Text>, protectedNodes: ProtectedInlineNode[] = []): InlineTranslationPlan | undefined {
     try {
       const plan = new InlineTranslationPlan(block, accepted, protectedNodes);
-      return plan.elements.length || plan.notation.formulas?.size ? plan : undefined;
+      return plan.elements.length || plan.notation.formulas?.size || plan.katexAtoms ? plan : undefined;
     } catch { return undefined; }
   }
 
   private constructor(readonly block: Element, accepted: Set<Text>, protectedNodes: ProtectedInlineNode[]) {
-    const protectedByNode = new Map(protectedNodes.map(entry => [entry.sourceNode, entry.marker]));
+    const protectedByNode = new Map(protectedNodes.map(entry => [entry.sourceNode, entry]));
     const flows = new TextFlowSnapshot();
     const read = (element: Element): string => {
       const nodes = children(element);
@@ -71,8 +72,10 @@ export class InlineTranslationPlan {
       }
       this.snapshots.push({ element, children: nodes, expected: nodes, attributes: attributes(element), prefix, suffix });
       return nodes.slice(prefix.length, nodes.length - suffix.length).map(node => {
-        if (node instanceof Element && protectedByNode.has(node)) {
-          const marker = protectedByNode.get(node)!;
+        const token = protectedByNode.get(node);
+        if (node instanceof Element && token) {
+          const { marker } = token;
+          if (token.katex) (this.katexAtoms ??= new Set()).add(node);
           this.atoms.set(Number(/\d+/u.exec(marker)![0]), node);
           this.atomMarkup.set(node, node.outerHTML);
           return node.matches("br") ? ` ${marker} ` : marker;
@@ -150,13 +153,13 @@ export class InlineTranslationPlan {
     if (cursor < text.length) root.push({ text: text.slice(cursor) });
     // Neutral spans may be application fields with no explicit button role.
     // Preserve their order relative to siblings even when rich prose permits
-    // moving semantic emphasis or links with the translated word order.
+    // moving semantic emphasis, links or KaTeX formulas with the translated word order.
     const preservesFields = (parent: Element, pieces: Piece[]): boolean => {
       const snapshot = this.snapshots.find(entry => entry.element === parent)!;
       const before = snapshot.children.filter((node): node is Element => node instanceof Element && !this.wordBreaks.has(node));
       const after = pieces.flatMap(piece => piece.id !== undefined ? [this.elements[piece.id]]
         : piece.atom !== undefined ? [this.atoms.get(piece.atom)!] : []);
-      return before.filter(node => node.localName === "span").every(field => before.every(sibling =>
+      return before.filter(node => node.localName === "span" && !this.katexAtoms?.has(node)).every(field => before.every(sibling =>
         Math.sign(before.indexOf(field) - before.indexOf(sibling)) === Math.sign(after.indexOf(field) - after.indexOf(sibling))))
         && pieces.every(piece => piece.id === undefined || preservesFields(this.elements[piece.id], piece.children!));
     };

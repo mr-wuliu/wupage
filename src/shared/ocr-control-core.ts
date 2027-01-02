@@ -109,14 +109,17 @@ export function setupOcrControl(toggle: HTMLButtonElement | HTMLInputElement, on
     positionHelp();
   }
 
-  function scheduleRefresh(delay: number): void {
+  function scheduleProgress(): void {
     clearTimeout(timer);
-    if (!disposed && options.shouldPoll?.() !== false) timer = setTimeout(() => void refresh(), delay);
+    // An idle status check also wakes the offscreen OCR document.
+    if (current?.state === "installing" && !disposed && !document.hidden && options.shouldPoll?.() !== false) {
+      timer = setTimeout(() => void refresh(), 800);
+    }
   }
 
   function refresh(): Promise<void> {
     clearTimeout(timer);
-    if (disposed || acting || options.shouldPoll?.() === false) return Promise.resolve();
+    if (disposed || acting || document.hidden || options.shouldPoll?.() === false) return Promise.resolve();
     if (refreshing) return refreshing;
     refreshing = readStatus().finally(() => { refreshing = undefined; });
     return refreshing;
@@ -132,17 +135,16 @@ export function setupOcrControl(toggle: HTMLButtonElement | HTMLInputElement, on
       } else value = await request<OcrStatus>({ type: "GET_OCR_STATUS", ...(config ? { builtin: true } : {}) });
       // The draft may have switched backends while a local status was loading.
       if (config && JSON.stringify(config) !== JSON.stringify(options.getConfig?.())) return readStatus();
-      if (!disposed) render(value);
+      if (!disposed) { render(value); scheduleProgress(); }
     } catch (error) {
       if (!disposed) {
+        current = undefined;
         status.textContent = t("couldNotReadModelStatus", error instanceof Error ? error.message : String(error));
         button.disabled = false;
         button.title = t("retryOcrModelStatusCheck");
         button.setAttribute("aria-label", button.title);
         positionHelp();
       }
-    } finally {
-      scheduleRefresh(current?.state === "installing" ? 800 : 2500);
     }
   }
 
@@ -169,11 +171,21 @@ export function setupOcrControl(toggle: HTMLButtonElement | HTMLInputElement, on
       acting = false;
       positionHelp();
       button.disabled = current?.state === "installing";
-      scheduleRefresh(800);
+      scheduleProgress();
     }
   });
   function pause(): void { clearTimeout(timer); help.hide(); }
-  function dispose(): void { disposed = true; pause(); window.removeEventListener("pagehide", dispose); }
+  function visibilityChanged(): void {
+    if (document.hidden) pause();
+    else void refresh();
+  }
+  function dispose(): void {
+    disposed = true;
+    pause();
+    document.removeEventListener("visibilitychange", visibilityChanged);
+    window.removeEventListener("pagehide", dispose);
+  }
+  document.addEventListener("visibilitychange", visibilityChanged);
   window.addEventListener("pagehide", dispose, { once: true });
   void refresh();
   return { refresh, pause, dispose };

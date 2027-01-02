@@ -1,5 +1,5 @@
 import {
-  getInterfaceLanguage, initializeInterfaceLanguage, localizeDocument, t, htmlMessage, type InterfaceLanguage
+  getInterfaceLanguage, initializeInterfacePage, t, htmlMessage, type InterfaceLanguage
 } from "../shared/i18n";
 import { BUILT_IN_PROVIDER_IDS, DEFAULT_SETTINGS } from "../shared/defaults";
 import { normalizeFrameTranslation } from "../shared/frame-session";
@@ -47,8 +47,7 @@ import { normalizePopupMenu } from "../shared/popup-menu";
 import { renderProviderMenuRow, renderProviderFields, renderTestButton, renderProviderPerformance } from "./provider-fields";
 import { modelPresets, createCustomProvider, readProviderFromForm } from "./provider-draft";
 
-await initializeInterfaceLanguage();
-localizeDocument(document);
+await initializeInterfacePage(document);
 renderUiIcons();
 
 const settingsNavigation = setupSettingsNavigation(query<HTMLElement>(".settings"));

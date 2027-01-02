@@ -2,20 +2,18 @@ import { t } from "../shared/i18n";
 import type { RuntimeRequest } from "../shared/types";
 import { getSettings } from "../shared/settings";
 import { translateWithSettings } from "./translation";
-import { normalizeVideoTranslation, videoPriority } from "../shared/video";
+import { normalizeVideoTranslation } from "../shared/video";
 import { SETTINGS_KEY } from "../shared/defaults";
 import type { ExtensionSettings } from "../shared/types";
 import { statisticsPageKey } from "./statistics";
 import { glossaryWebsiteForSender } from "./glossary";
 
-const frames = new Map<string, { tab: number; frame: number; area: number; playing: boolean; seen: number }>();
 const requests = new Map<string, AbortController>();
 export function initVideoSettings(): void {
   chrome.storage?.onChanged?.addListener((changes, area) => {
     const settings = changes[SETTINGS_KEY]?.newValue as ExtensionSettings | undefined;
     if (area !== "local" || !settings || normalizeVideoTranslation(settings.videoTranslation).enabled) return;
     for (const controller of requests.values()) controller.abort(new DOMException(t("videoSubtitlesAreOff"), "AbortError"));
-    frames.clear();
   });
 }
 const validId = (value: unknown): value is string => typeof value === "string" && /^[\w-]{1,100}$/u.test(value);
@@ -24,21 +22,33 @@ function owner(sender: chrome.runtime.MessageSender): string {
   return `${sender.tab!.id}:${sender.frameId}`;
 }
 
-export function registerVideoFrame(request: Extract<RuntimeRequest, { type: "VIDEO_FRAME_STATUS" }>, sender: chrome.runtime.MessageSender): void {
-  const key = owner(sender);
-  for (const [id, frame] of frames) if (Date.now() - frame.seen >= 15_000) frames.delete(id);
-  if (!request.videos) { frames.delete(key); return; }
-  if (!Number.isInteger(request.videos) || request.videos < 0 || !Number.isFinite(request.area) || request.area < 0 || request.area > 1e8 || request.videos > 100) return;
-  frames.set(key, { tab: sender.tab!.id!, frame: sender.frameId!, area: request.area, playing: request.playing === true, seen: Date.now() });
+// Query live players only when opening subtitles. No per-frame heartbeat or
+// in-memory registration needs to survive an idle background worker restart.
+async function videoFrameOrder(tabId: number): Promise<number[]> {
+  const frames = await chrome.webNavigation?.getAllFrames?.({ tabId }).catch(() => null);
+  if (!frames?.some(frame => frame.frameId !== 0)) return [0];
+  const candidates: Array<{ frameId: number; priority: number }> = [];
+  const probes = frames.map(async ({ frameId }) => {
+    try {
+      const response = await chrome.tabs.sendMessage(tabId, { type: "GET_VIDEO_PRIORITY" }, { frameId });
+      if (response?.ok && Number.isFinite(response.data) && response.data > 0) {
+        candidates.push({ frameId, priority: response.data });
+      }
+    } catch { /* Restricted frames and frames without a player may have no listener. */ }
+  });
+  // A loading or suspended frame should not block the other players.
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    await Promise.race([Promise.all(probes), new Promise<void>(resolve => { timer = setTimeout(resolve, 500); })]);
+  } finally { clearTimeout(timer); }
+  candidates.sort((a, b) => b.priority - a.priority || a.frameId - b.frameId);
+  return [...new Set([...candidates.map(frame => frame.frameId), 0])];
 }
 
 export async function openVideoInTab(tabId: number | undefined): Promise<unknown> {
   if (!Number.isInteger(tabId)) throw new Error(t("noActiveVideoPage"));
   if (!normalizeVideoTranslation((await getSettings()).videoTranslation).enabled) throw new Error(t("videoSubtitlesAreOffEnableThemInThe"));
-  const candidates = [...frames.values()].filter(frame => frame.tab === tabId && Date.now() - frame.seen < 15_000)
-    .sort((a, b) => videoPriority(b.area, b.playing) - videoPriority(a.area, a.playing));
-  const ids = [...new Set([...candidates.map(frame => frame.frame), 0])];
-  for (const frameId of ids) {
+  for (const frameId of await videoFrameOrder(tabId!)) {
     try {
       const response = await chrome.tabs.sendMessage(tabId!, { type: "OPEN_VIDEO_SUBTITLES" }, { frameId });
       if (response?.ok && response.data?.opened) return response.data;
@@ -79,6 +89,5 @@ export function cancelVideo(request: Extract<RuntimeRequest, { type: "CANCEL_VID
 }
 
 export function clearVideoTab(tabId: number): void {
-  for (const [key, frame] of frames) if (frame.tab === tabId) frames.delete(key);
   for (const [key, controller] of requests) if (key.startsWith(`${tabId}:`)) controller.abort(new DOMException(t("theVideoPageHasClosed"), "AbortError"));
 }

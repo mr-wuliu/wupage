@@ -527,6 +527,20 @@ describe("floating translation interactions", () => {
     expect(query("[data-role='translation-status']").getAttribute("data-tone")).toBe("normal");
   });
 
+  it("finds an unmarked closed host when the user chooses Translate again", async () => {
+    const host = query<HTMLElement>("main").appendChild(document.createElement("div"));
+    const root = host.attachShadow({ mode: "closed" });
+    root.innerHTML = "<p>Unmarked component text.</p>";
+    const readRoot = vi.fn((element: Element) => element === host ? root : null);
+    Object.assign(chrome, { dom: { openOrClosedShadowRoot: readRoot } });
+    query<HTMLButtonElement>("#wupage-floating-ball").click();
+    await vi.waitFor(() => expect(query("[data-role='translation-status']").textContent).toContain("已翻译 1 段"));
+    expect(readRoot).not.toHaveBeenCalledWith(host);
+    query<HTMLButtonElement>("[data-action='retranslate']").click();
+    await vi.waitFor(() => expect(root.querySelector(".wupage-translation")).not.toBeNull());
+    expect(readRoot.mock.calls.filter(([element]) => element === host)).toHaveLength(1);
+  });
+
   it("saves provider and display choices without retranslating existing text", async () => {
     stored.providers[0].label = '<img src=x onerror="alert(1)">';
     stored.providers[1].enabled = false;

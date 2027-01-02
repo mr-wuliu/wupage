@@ -1,4 +1,4 @@
-import { mutationElement, discoverShadowRoots, onTranslationRoot, translationRoots } from "./dom-roots";
+import { mutationElement, discoverShadowRoots, forgetShadowRootMiss, onTranslationRoot, translationRoots } from "./dom-roots";
 import { observedTranslationAttributes } from "./element-exclusions";
 import { isPortWatchCountdownValue } from "./content-policy";
 import type { ProgressiveScanOptions, TextSegment } from "./text-segments";
@@ -49,7 +49,8 @@ interface ScanChunk {
 
 // Discover chunks lazily so planning a large document also yields. Keep authored
 // paragraphs intact: splitting inline runs changes grouping and line breaks.
-function* collectScanChunks(root: Element, isParagraph: (element: Element) => boolean): Generator<ScanChunk> {
+function* collectScanChunks(root: Element, isParagraph: (element: Element) => boolean, fullShadowScan = false): Generator<ScanChunk> {
+  const lookup = fullShadowScan ? "all" : "scan";
   const stack: Array<Element | ShadowRoot> = [root];
   while (stack.length) {
     const element = stack.pop()!;
@@ -59,11 +60,11 @@ function* collectScanChunks(root: Element, isParagraph: (element: Element) => bo
     while (count <= SCAN_CHUNK_NODES && walker.nextNode()) count += 1;
     if (count <= SCAN_CHUNK_NODES || !element.firstElementChild
       || (element instanceof Element && isParagraph(element))) {
-      for (const shadow of discoverShadowRoots(element).reverse()) stack.push(shadow);
+      for (const shadow of discoverShadowRoots(element, true, lookup).reverse()) stack.push(shadow);
       yield { root: element, directTextOnly: false };
       continue;
     }
-    for (const shadow of discoverShadowRoots(element, false)) stack.push(shadow);
+    for (const shadow of discoverShadowRoots(element, false, lookup)) stack.push(shadow);
     yield { root: element, directTextOnly: true };
     for (let child = element.lastElementChild; child; child = child.previousElementSibling) stack.push(child);
   }
@@ -89,7 +90,8 @@ export async function scanTextRootsProgressive(
       const element = mutationElement(record.target);
       if (!element?.isConnected) continue;
       if (record.type !== "attributes" && isPortWatchCountdownValue(element)) continue;
-      addCoveredScanRoot(touched, element);
+      if (record.type === "childList") forgetShadowRootMiss(element);
+      addCoveredScanRoot(touched, record.attributeName === "slot" ? element.parentElement ?? element : element);
       if (touched.size > SCAN_MUTATION_ROOT_LIMIT) { touched.clear(); touched.add(document.body); }
     }
   };
@@ -109,7 +111,7 @@ export async function scanTextRootsProgressive(
     });
     for (const root of covered) {
       if (root === document.body || root === document.documentElement) dependencies.clearHiddenCandidates();
-      for (const chunk of collectScanChunks(root, dependencies.isParagraph)) {
+      for (const chunk of collectScanChunks(root, dependencies.isParagraph, options.fullShadowScan)) {
         if (cancelled()) return;
         recordMutations(observer?.takeRecords() ?? []);
         const found = dependencies.collect(chunk.root, chunk.directTextOnly);

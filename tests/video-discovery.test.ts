@@ -30,6 +30,23 @@ afterEach(() => {
   document.body.replaceChildren(); vi.useRealTimers(); vi.clearAllMocks(); vi.restoreAllMocks(); vi.unstubAllGlobals();
 });
 
+it("keeps discovery local and reports current playback priority only on demand", async () => {
+  const visibility = vi.spyOn(document, "visibilityState", "get").mockReturnValue("visible");
+  document.body.innerHTML = '<div><video src="main.webm"></video></div>';
+  manager = new VideoSubtitleManager();
+  expect(manager.priority()).toBe(640 * 360);
+  await vi.advanceTimersByTimeAsync(60_000);
+  visibility.mockReturnValue("hidden");
+  await vi.advanceTimersByTimeAsync(60_000);
+  const video = document.querySelector("video")!;
+  Object.defineProperty(video, "paused", { value: false });
+  expect(manager.priority()).toBe(640 * 360 * 1.5);
+  video.remove();
+  expect(manager.priority()).toBe(0);
+  manager.dispose();
+  expect(sendRuntimeRequest).not.toHaveBeenCalled();
+});
+
 it("stops discovery after reload, including in hidden tabs, without recreating orphan controls", async () => {
   vi.spyOn(document, "visibilityState", "get").mockReturnValue("hidden");
   document.body.innerHTML = '<div><video src="main.webm"></video></div>';

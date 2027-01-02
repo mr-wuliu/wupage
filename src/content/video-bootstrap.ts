@@ -21,6 +21,11 @@ export async function openVideoSubtitles(): Promise<{ opened: boolean }> {
   return (await loadVideoModule()).openVideoSubtitles();
 }
 
+export async function getVideoPriority(): Promise<number> {
+  // Do not load the subtitle module just to probe a page without a player.
+  return (await videoModule)?.getVideoPriority() ?? 0;
+}
+
 export function initVideoDiscovery(): void {
   let loading: Promise<void> | undefined;
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -50,8 +55,9 @@ export function initVideoDiscovery(): void {
     loading = loadVideoModule().then(module => {
       if (!hasExtensionContext()) { stopWatching(); return; }
       if (window !== window.top) chrome.runtime.onMessage.addListener((request, _sender, respond) => {
-        if (request.type !== "OPEN_VIDEO_SUBTITLES") return;
-        void module.openVideoSubtitles().then((data: { opened: boolean }) => respond({ ok: true, data }),
+        if (request.type !== "OPEN_VIDEO_SUBTITLES" && request.type !== "GET_VIDEO_PRIORITY") return;
+        const result = request.type === "GET_VIDEO_PRIORITY" ? module.getVideoPriority() : module.openVideoSubtitles();
+        void result.then(data => respond({ ok: true, data }),
           (error: unknown) => respond({ ok: false, error: String(error) }));
         return true;
       });
