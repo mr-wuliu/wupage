@@ -4,6 +4,7 @@ export const POPUP_MENU_GROUPS = [
   { id: "tools", get label() { return t("tools"); } }, { id: "links", get label() { return t("links"); } }
 ] as const;
 export const POPUP_MENU_ITEMS = [
+  { id: "quickTranslate", get label() { return t("quickTranslateBox"); }, group: "features" },
   { id: "contextMenuTranslation", get label() { return t("contextMenu"); }, group: "features" },
   { id: "floatingBall", get label() { return t("floatingButton"); }, group: "features" },
   { id: "selectionTranslation", get label() { return t("selectionTranslation"); }, group: "features" },
@@ -25,7 +26,7 @@ export const isPopupMenuLink = (id: PopupMenuItem): boolean => POPUP_MENU_LINKS.
 export interface PopupMenuLayout { order: PopupMenuItem[]; hidden: PopupMenuItem[]; rows: PopupMenuItem[][] }
 export const DEFAULT_POPUP_MENU: PopupMenuLayout = {
   order: POPUP_MENU_ITEMS.map(item => item.id), hidden: [],
-  rows: [["contextMenuTranslation", "floatingBall"], ["selectionTranslation", "imageTranslation"], ["videoTranslation"],
+  rows: [["quickTranslate"], ["contextMenuTranslation", "floatingBall"], ["selectionTranslation", "imageTranslation"], ["videoTranslation"],
     ["pageToggle", "paragraphMode"], ["openPdfWorkspace", "openVocabulary"], ["debug", "clearCache"]]
 };
 
@@ -35,10 +36,25 @@ function legacyRows(order: PopupMenuItem[]): PopupMenuItem[][] {
   let run: PopupMenuItem[] = [];
   const finish = () => { for (let i = 0; i < run.length; i += 2) rows.push(run.slice(i, i + 2)); run = []; };
   for (const id of order) {
-    if (id === "videoTranslation" || id === "openPdfWorkspace" || id === "openVocabulary") { finish(); rows.push([id]); }
+    if (id === "quickTranslate" || id === "videoTranslation" || id === "openPdfWorkspace" || id === "openVocabulary") { finish(); rows.push([id]); }
     else run.push(id);
   }
   finish(); return rows;
+}
+
+/** Quick translate is a full-width card and always keeps a row of its own. */
+function splitQuickTranslate(rows: PopupMenuItem[][]): PopupMenuItem[][] {
+  const result: PopupMenuItem[][] = [];
+  for (const row of rows) {
+    if (!row.includes("quickTranslate") || row.length === 1) { result.push(row); continue; }
+    const others = row.filter(id => id !== "quickTranslate");
+    const quickFirst = row[0] === "quickTranslate";
+    const chunks: PopupMenuItem[][] = [];
+    for (let i = 0; i < others.length; i += 2) chunks.push(others.slice(i, i + 2));
+    const quickRow: PopupMenuItem[] = ["quickTranslate"];
+    result.push(...(quickFirst ? [quickRow, ...chunks] : [...chunks, quickRow]));
+  }
+  return result;
 }
 
 export function normalizePopupMenu(value: unknown): PopupMenuLayout {
@@ -69,6 +85,14 @@ export function normalizePopupMenu(value: unknown): PopupMenuLayout {
     rows.push(...defaultRows);
   }
   rows.push(...legacyRows(sortable.filter(id => !seen.has(id))));
+  const explicitlyPlacedQuick = usesDefaultRows
+    || (Array.isArray(input.order) && input.order.includes("quickTranslate"))
+    || (Array.isArray(input.rows) && input.rows.some(row => Array.isArray(row) && row.includes("quickTranslate")));
+  if (!explicitlyPlacedQuick && !hidden.includes("quickTranslate")) {
+    const quickRow = rows.findIndex(row => row.includes("quickTranslate"));
+    if (quickRow >= 0) rows.splice(quickRow, 1);
+    rows.unshift(["quickTranslate"]);
+  }
   const explicitlyPlacedVocabulary = usesDefaultRows
     || (Array.isArray(input.order) && input.order.includes("openVocabulary"))
     || (Array.isArray(input.rows) && input.rows.some(row => Array.isArray(row) && row.includes("openVocabulary")));
@@ -81,7 +105,8 @@ export function normalizePopupMenu(value: unknown): PopupMenuLayout {
       rows.splice(pdfRow >= 0 ? pdfRow + 1 : toolsRow >= 0 ? toolsRow : rows.length, 0, row);
     }
   }
-  return { rows, hidden, order: [...rows.flat(), ...order.filter(id => hidden.includes(id) && !isPopupMenuLink(id)), ...POPUP_MENU_LINKS] };
+  const finalRows = splitQuickTranslate(rows);
+  return { rows: finalRows, hidden, order: [...finalRows.flat(), ...order.filter(id => hidden.includes(id) && !isPopupMenuLink(id)), ...POPUP_MENU_LINKS] };
 }
 
 /** Preserve controls, handlers and capability visibility while applying explicit row geometry. */

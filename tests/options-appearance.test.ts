@@ -94,7 +94,8 @@ describe("appearance editor", () => {
     query<HTMLButtonElement>('#popupMenuPreview [data-popup-menu-item="floatingBall"]').dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowLeft", altKey: true, bubbles: true, cancelable: true }));
     expect(query('#popupMenuPreview [data-popup-menu-item="videoTranslation"]').hasAttribute("data-popup-menu-hidden")).toBe(true);
     const features = query('#popupMenuPreview [data-popup-menu-grid]');
-    expect((features.firstElementChild as HTMLElement).dataset.popupMenuItem).toBe("floatingBall");
+    expect((features.children[0] as HTMLElement).dataset.popupMenuItem).toBe("quickTranslate");
+    expect((features.children[1] as HTMLElement).dataset.popupMenuItem).toBe("floatingBall");
     expect(query<HTMLButtonElement>('[data-menu-add="videoTranslation"]').hidden).toBe(false);
     query<HTMLButtonElement>('#popupMenuPreview [data-popup-menu-item="debug"]').click();
     query<HTMLButtonElement>('[data-menu-add="debug"]').click();
@@ -105,6 +106,27 @@ describe("appearance editor", () => {
     expect(stored.appearance!.popupMenu.order.indexOf("floatingBall")).toBeLessThan(stored.appearance!.popupMenu.order.indexOf("contextMenuTranslation"));
     expect(stored.floatingBallEnabled).toBe(true);
     expect(stored.videoTranslation).toBeUndefined();
+  });
+
+  it("removes, re-adds and repositions the quick translate card in the menu preview", async () => {
+    stored.quickTranslatePopupEnabled = true;
+    await mount();
+    query<HTMLButtonElement>("#appearanceMenuTab").click();
+    const quick = query<HTMLElement>("#popupMenuPreviewQuick");
+    expect(quick.hidden).toBe(false);
+    expect(quick.getAttribute("data-popup-menu-item")).toBe("quickTranslate");
+    expect(quick.hasAttribute("data-popup-menu-wide")).toBe(true);
+    expect(quick.querySelector(".menu-preview-remove")).not.toBeNull();
+    quick.click();
+    expect(quick.hasAttribute("data-popup-menu-hidden")).toBe(true);
+    expect(query<HTMLButtonElement>('[data-menu-add="quickTranslate"]').hidden).toBe(false);
+    query<HTMLButtonElement>('[data-menu-add="quickTranslate"]').click();
+    expect(quick.hasAttribute("data-popup-menu-hidden")).toBe(false);
+    expect(quick.hidden).toBe(false);
+    quick.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown", altKey: true, bubbles: true, cancelable: true }));
+    query<HTMLButtonElement>("#save").click();
+    await vi.waitFor(() => expect(stored.appearance?.popupMenu.order.indexOf("quickTranslate")).toBeGreaterThan(0));
+    expect(stored.appearance?.popupMenu.rows.every(row => !row.includes("quickTranslate") || row.length === 1)).toBe(true);
   });
 
   it("resets only the menu draft and supports keyboard navigation between appearance tabs", async () => {

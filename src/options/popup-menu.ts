@@ -10,13 +10,15 @@ export function setupPopupMenuControls(root: HTMLElement): { render: (value: unk
   const list = query("#popupMenuItems"), preview = query("#popupMenuPreview"), grid = query("[data-popup-menu-grid]");
   const quickPreview = query("#popupMenuPreviewQuick");
   const status = query("#popupMenuStatus"), footer = query("[data-popup-menu-footer]");
-  const buttons = new Map<PopupMenuItem, HTMLButtonElement>(), available = new Map<PopupMenuItem, HTMLButtonElement>();
+  const buttons = new Map<PopupMenuItem, HTMLElement>(), available = new Map<PopupMenuItem, HTMLButtonElement>();
   let draft = normalizePopupMenu(undefined);
+  let quickTranslateEnabled = false;
+  const isItemEnabled = (id: PopupMenuItem) => id !== "quickTranslate" || quickTranslateEnabled;
   let drag: { id: PopupMenuItem; pointer: number; x: number; y: number; lastX: number; lastY: number;
     offsetRatio: number; offsetY: number; originalRows: PopupMenuItem[][]; ghost?: HTMLElement; frame?: number;
     snapArea?: { left: number; right: number; top: number; bottom: number } } | undefined;
   let suppressClick = false;
-  const visible = () => draft.order.filter(id => !draft.hidden.includes(id));
+  const visible = () => draft.order.filter(id => !draft.hidden.includes(id) && isItemEnabled(id));
   const label = (id: PopupMenuItem) => POPUP_MENU_ITEMS.find(item => item.id === id)!.label;
 
   for (const group of POPUP_MENU_GROUPS) {
@@ -26,18 +28,30 @@ export function setupPopupMenuControls(root: HTMLElement): { render: (value: unk
     const items = document.createElement("div"); items.className = "menu-library-buttons";
     section.append(heading, items); list.append(section);
     for (const item of POPUP_MENU_ITEMS.filter(item => item.group === group.id)) {
-      const button = document.createElement("button"); button.type = "button";
+      const quick = item.id === "quickTranslate";
+      const button: HTMLElement = quick ? quickPreview : document.createElement("button");
+      if (quick) {
+        button.tabIndex = 0;
+        button.setAttribute("role", "button");
+      } else {
+        (button as HTMLButtonElement).type = "button";
+        button.textContent = item.label;
+      }
       button.dataset.dropLabel = t("dropHere");
-      button.dataset.popupMenuItem = item.id; button.textContent = item.label;
+      button.dataset.popupMenuItem = item.id;
       const removeIcon = document.createElement("span"); removeIcon.className = "menu-preview-remove";
       removeIcon.setAttribute("aria-hidden", "true"); removeIcon.innerHTML = uiIconMarkup("cross"); button.append(removeIcon);
       button.setAttribute("aria-label", t("remove", item.label));
       button.title = isPopupMenuLink(item.id) ? t("clickToRemoveLinksStayAtTheBottom", item.label) : t("clickToRemoveDragOrPressAltAnd", item.label);
       button.setAttribute("aria-describedby", "popupMenuKeyboardHint");
-      if (item.group === "features" || item.id === "paragraphMode") button.className = "menu-preview-feature";
-      if (item.id === "pageToggle") button.className = "menu-preview-primary";
-      if (item.group === "links") button.className = "menu-preview-link";
-      buttons.set(item.id, button); (isPopupMenuLink(item.id) ? footer : grid).append(button);
+      if (!quick) {
+        if (item.group === "features" || item.id === "paragraphMode") button.className = "menu-preview-feature";
+        if (item.id === "pageToggle") button.className = "menu-preview-primary";
+        if (item.group === "links") button.className = "menu-preview-link";
+      }
+      const container = isPopupMenuLink(item.id) ? footer : grid;
+      if (button.parentElement !== container) container.append(button);
+      buttons.set(item.id, button);
       const add = document.createElement("button"); add.type = "button"; add.dataset.menuAdd = item.id;
       add.className = "menu-library-button"; add.setAttribute("aria-label", t("addMenuItem", item.label));
       const plus = document.createElement("span"); plus.className = "menu-library-add-icon";
@@ -46,9 +60,12 @@ export function setupPopupMenuControls(root: HTMLElement): { render: (value: unk
       add.addEventListener("click", () => {
         draft.hidden = draft.hidden.filter(id => id !== item.id);
         if (!isPopupMenuLink(item.id)) {
-          const last = draft.rows.at(-1);
-          if (last?.length === 1) last.push(item.id);
-          else draft.rows.push([item.id]);
+          if (item.id === "quickTranslate") draft.rows.push(["quickTranslate"]);
+          else {
+            const last = draft.rows.at(-1);
+            if (last?.length === 1) last.push(item.id);
+            else draft.rows.push([item.id]);
+          }
         }
         draft = normalizePopupMenu(draft);
         paint(); button.focus({ preventScroll: true });
@@ -79,15 +96,17 @@ export function setupPopupMenuControls(root: HTMLElement): { render: (value: unk
   }
 
   function paint(): void {
+    quickPreview.hidden = !quickTranslateEnabled;
     applyPopupMenuLayout(preview, draft);
-    for (const [id, button] of available) button.hidden = !draft.hidden.includes(id);
+    const availableItems = draft.hidden.filter(isItemEnabled);
+    for (const [id, button] of available) button.hidden = !draft.hidden.includes(id) || !isItemEnabled(id);
     for (const section of list.querySelectorAll<HTMLElement>("[data-menu-library-group]")) {
       section.hidden = ![...section.querySelectorAll<HTMLButtonElement>("button")].some(button => !button.hidden);
     }
-    query("#popupMenuLibraryEmpty").hidden = draft.hidden.length > 0;
-    query("#popupMenuPreviewEmpty").hidden = draft.rows.length > 0;
+    query("#popupMenuLibraryEmpty").hidden = availableItems.length > 0;
+    query("#popupMenuPreviewEmpty").hidden = draft.rows.some(row => row.some(isItemEnabled));
     query("#popupMenuSelectedCount").textContent = String(visible().length);
-    query("#popupMenuAvailableCount").textContent = String(draft.hidden.length);
+    query("#popupMenuAvailableCount").textContent = String(availableItems.length);
   }
 
   function move(id: PopupMenuItem, target: PopupMenuItem): void {
@@ -209,8 +228,9 @@ export function setupPopupMenuControls(root: HTMLElement): { render: (value: unk
     finish(true); draft = normalizePopupMenu(DEFAULT_POPUP_MENU); paint(); showActionStatus(status, t("defaultLayoutRestoredSaveToApply"));
   });
   return {
-    render(value, quickTranslateEnabled = false) {
+    render(value, quickEnabled = false) {
       finish(true); draft = normalizePopupMenu(value); status.textContent = "";
+      quickTranslateEnabled = quickEnabled;
       quickPreview.hidden = !quickTranslateEnabled;
       paint();
     },

@@ -19,8 +19,11 @@ describe("popup layout structure", () => {
     expect(quick.querySelector("#quickInput")?.getAttribute("placeholder")).toBe("输入文字，或者粘贴图片。");
     const menu = document.querySelector("[data-popup-menu-grid]")!;
     const footer = document.querySelector("[data-popup-menu-footer]")!;
-    expect(top.compareDocumentPosition(quick) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(quick.compareDocumentPosition(menu) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(top.compareDocumentPosition(menu) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(menu.contains(quick)).toBe(true);
+    expect(menu.firstElementChild).toBe(quick);
+    expect(quick.getAttribute("data-popup-menu-item")).toBe("quickTranslate");
+    expect(quick.hasAttribute("data-popup-menu-wide")).toBe(true);
     expect(menu.compareDocumentPosition(footer) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
 
     const pageAccessNotice = document.querySelector<HTMLDetailsElement>("#pageAccessNotice")!;

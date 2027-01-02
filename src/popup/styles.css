@@ -606,41 +606,42 @@ button[aria-busy="true"]:disabled {
 }
 
 /* Keep the page-access notice, all features and footer visible when quick translate is open. */
-.popup:has(#quickTranslate:not([hidden])):has(#pageAccessNotice:not([hidden])) {
+.popup:has(#quickTranslate:not([hidden]):not([data-popup-menu-hidden])):has(#pageAccessNotice:not([hidden])) {
   gap: 6px;
 }
 
-.popup:has(#quickTranslate:not([hidden])):has(#pageAccessNotice:not([hidden])) .popup-top,
-.popup:has(#quickTranslate:not([hidden])):has(#pageAccessNotice:not([hidden])) .quick-translate {
+.popup:has(#quickTranslate:not([hidden]):not([data-popup-menu-hidden])):has(#pageAccessNotice:not([hidden])) .popup-top,
+.popup:has(#quickTranslate:not([hidden]):not([data-popup-menu-hidden])):has(#pageAccessNotice:not([hidden])) .quick-translate {
+  margin-top: 0;
   margin-bottom: 8px;
 }
 
-.popup:has(#quickTranslate:not([hidden])):has(#pageAccessNotice:not([hidden])) .quick-box {
+.popup:has(#quickTranslate:not([hidden]):not([data-popup-menu-hidden])):has(#pageAccessNotice:not([hidden])) .quick-box {
   gap: 2px 8px;
   padding: 2px 8px;
 }
 
-.popup:has(#quickTranslate:not([hidden])):has(#pageAccessNotice:not([hidden])) .quick-box textarea {
+.popup:has(#quickTranslate:not([hidden]):not([data-popup-menu-hidden])):has(#pageAccessNotice:not([hidden])) .quick-box textarea {
   height: 36px;
   min-height: 36px;
   max-height: 36px;
   padding: 0;
 }
 
-.popup:has(#quickTranslate:not([hidden])):has(#pageAccessNotice:not([hidden])) .quick-actions {
+.popup:has(#quickTranslate:not([hidden]):not([data-popup-menu-hidden])):has(#pageAccessNotice:not([hidden])) .quick-actions {
   padding-top: 2px;
 }
 
-.popup:has(#quickTranslate:not([hidden])):has(#pageAccessNotice:not([hidden])) .quick-actions button {
+.popup:has(#quickTranslate:not([hidden]):not([data-popup-menu-hidden])):has(#pageAccessNotice:not([hidden])) .quick-actions button {
   min-height: 26px;
 }
 
-.popup:has(#quickTranslate:not([hidden])):has(#pageAccessNotice:not([hidden])) .page-access-notice > summary {
+.popup:has(#quickTranslate:not([hidden]):not([data-popup-menu-hidden])):has(#pageAccessNotice:not([hidden])) .page-access-notice > summary {
   min-height: 24px;
   padding: 2px;
 }
 
-.popup:has(#quickTranslate:not([hidden])):has(#pageAccessNotice:not([hidden])) .footer-link {
+.popup:has(#quickTranslate:not([hidden]):not([data-popup-menu-hidden])):has(#pageAccessNotice:not([hidden])) .footer-link {
   min-height: 24px;
 }
 
@@ -697,7 +698,7 @@ button[aria-busy="true"]:disabled {
 .popup[data-touch="true"] { gap: 8px; padding-bottom: max(12px, env(safe-area-inset-bottom)); }
 .popup[data-touch="true"]:not([data-more-open]) [data-touch-extra] { display: none !important; }
 .popup[data-touch="true"] .touch-primary { display: grid; gap: 6px; }
-.popup[data-touch="true"] .popup-top { gap: 8px; }
+.popup[data-touch="true"] .popup-top { gap: 8px; margin-bottom: 15px; }
 .popup[data-touch="true"] button, .popup[data-touch="true"] select { min-height: 44px; touch-action: manipulation; }
 .popup[data-touch="true"] .wupage-provider-picker button { min-height: 44px !important; }
 .popup[data-touch="true"] .provider-field { grid-template-columns: fit-content(40%) minmax(0, 1fr); align-items: center; gap: 8px; }
@@ -721,7 +722,7 @@ button[aria-busy="true"]:disabled {
   display: grid;
   gap: 4px;
   min-width: 0;
-  margin-bottom: 16px;
+  margin-bottom: 18px;
 }
 
 .quick-box {

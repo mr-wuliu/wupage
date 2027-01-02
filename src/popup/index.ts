@@ -265,7 +265,6 @@ function settingsChanged(changes: Record<string, chrome.storage.StorageChange>, 
 
 function applyPopupSettings(incoming: ExtensionSettings): void {
   settings = incoming;
-  refreshMenuLayout();
   if (sourceLang.value !== settings.sourceLang) renderPopupLanguage(sourceLang, settings.sourceLang, SOURCE_LANGUAGES);
   if (targetLang.value !== settings.targetLang) renderPopupLanguage(targetLang, settings.targetLang, TARGET_LANGUAGES);
   const providers = settings.providers.filter(entry => entry.enabled !== false);
@@ -300,12 +299,15 @@ function applyPopupSettings(incoming: ExtensionSettings): void {
   syncDoubaoTargetControls(settings, targetLang);
   updateLocalNotice();
   syncQuickTranslate();
+  refreshMenuLayout();
 }
 
 function syncQuickTranslate(): void {
   const enabled = settings.quickTranslatePopupEnabled === true;
+  const shownInMenu = !normalizeAppearance(settings.appearance).popupMenu.hidden.includes("quickTranslate");
   quickTranslateSection.hidden = !enabled;
-  if (enabled && !quickTranslate) {
+  const active = enabled && shownInMenu;
+  if (active && !quickTranslate) {
     quickTranslate = setupQuickTranslate({
       root: document,
       pasteTarget: document,
@@ -315,7 +317,7 @@ function syncQuickTranslate(): void {
       providerSelect: provider,
       storage: sessionDraftStorage()
     });
-  } else if (!enabled && quickTranslate) {
+  } else if (!active && quickTranslate) {
     quickTranslate.dispose();
     quickTranslate = undefined;
   }
@@ -777,7 +779,7 @@ function refreshMenuLayout(): void {
   const primary = query<HTMLElement>(".touch-primary");
   primary.hidden = !touchControls;
   if (touchControls) primary.append(pageToggleButton, paragraphModeButton);
-  const common = new Set(["pageToggle", "paragraphMode", "selectionTranslation", "imageTranslation"]);
+  const common = new Set(["quickTranslate", "pageToggle", "paragraphMode", "selectionTranslation", "imageTranslation"]);
   for (const element of document.querySelectorAll<HTMLElement>("[data-popup-menu-item]")) {
     element.toggleAttribute("data-touch-extra", !common.has(element.dataset.popupMenuItem!));
   }

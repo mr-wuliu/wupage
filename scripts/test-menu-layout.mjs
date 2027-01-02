@@ -9,6 +9,7 @@ import { browserTarget, verifyBrowserIdentity } from './lib/browser-target.mjs';
 
 const root = fileURLToPath(new URL('..', import.meta.url)), target = browserTarget();
 const menuItemCount = 14;
+const libraryItemCount = 15;
 const output = path.join(root, '.npm-cache/menu-layout', target.kind), checks = [];
 await fs.mkdir(output, { recursive: true });
 const waitFor = async (read, test, label) => {
@@ -30,7 +31,7 @@ try {
   const popupUrl = await browser.api('return chrome.runtime.getURL("popup.html");');
   const optionsUrl = await browser.api('return chrome.runtime.getURL("options.html#appearanceSettings");');
   await browser.api('location.hash="appearanceSettings";');
-  await waitFor(() => browser.api('return document.querySelectorAll("[data-menu-add]").length;'), count => count === menuItemCount, 'menu editor');
+  await waitFor(() => browser.api('return document.querySelectorAll("[data-menu-add]").length;'), count => count === libraryItemCount, 'menu editor');
   await browser.api('document.querySelector("#appearanceMenuTab").click();');
   await browser.navigate(popupUrl); await browser.resize(330, 950);
   const inspect = () => browser.evaluate(`return {loading:document.querySelector('.popup')?.hasAttribute('data-menu-loading'),width:innerWidth,
@@ -52,7 +53,7 @@ try {
       const order=[...document.querySelectorAll('#popupMenuPreview [data-popup-menu-item]')].map(e=>e.dataset.popupMenuItem);
       return JSON.stringify(data.appearance.popupMenu.hidden.slice().sort())===JSON.stringify(hidden)&&JSON.stringify(data.appearance.popupMenu.order)===JSON.stringify(order);`), Boolean, 'stored draft');
   };
-  const preview = await browser.api(`return [...document.querySelectorAll('#popupMenuPreview [data-popup-menu-item]')].filter(e=>!e.hasAttribute('data-popup-menu-hidden')).map(e=>e.dataset.popupMenuItem);`);
+  const preview = await browser.api(`return [...document.querySelectorAll('#popupMenuPreview [data-popup-menu-item]')].filter(e=>!e.hidden&&!e.hasAttribute('data-popup-menu-hidden')).map(e=>e.dataset.popupMenuItem);`);
   assert.deepEqual(preview, custom);
   assert.deepEqual((await inspect()).items, defaultLayout.items, 'unsaved preview does not change the real popup');
   await save();
@@ -80,7 +81,7 @@ try {
   await browser.api(`document.querySelector('[data-menu-add="debug"]').click();`);
   const appended = await browser.api(`return [...document.querySelectorAll('#popupMenuPreview [data-popup-menu-grid] [data-popup-menu-item]')].filter(e=>!e.hasAttribute('data-popup-menu-hidden')).at(-1).dataset.popupMenuItem;`);
   assert.equal(appended, 'debug');
-  await browser.api(`for(const e of document.querySelectorAll('#popupMenuPreview [data-popup-menu-item]'))if(!e.hasAttribute('data-popup-menu-hidden'))e.click();`);
+  await browser.api(`for(const e of document.querySelectorAll('#popupMenuPreview [data-popup-menu-item]'))if(!e.hidden&&!e.hasAttribute('data-popup-menu-hidden'))e.click();`);
   await save();
   const empty = await waitFor(inspect, value => !value.items.length, 'empty grid collapses');
   assert.equal(empty.gridHidden, true); assert.equal(empty.settingsVisible, true); assert.equal(empty.hintVisible, false);
@@ -91,9 +92,9 @@ try {
   checks.push('click to re-add at the end; reordered controls still work; saved layout survives reopening; empty grid collapses and defaults preserve features');
 
   await browser.navigate(optionsUrl); await browser.resize(1400, 1100);
-  await waitFor(() => browser.evaluate('return document.querySelectorAll("[data-menu-add]").length;'), count => count === menuItemCount, 'options preview');
+  await waitFor(() => browser.evaluate('return document.querySelectorAll("[data-menu-add]").length;'), count => count === libraryItemCount, 'options preview');
   await browser.evaluate('document.querySelector("#appearanceMenuTab").click();');
-  const editorOrder = () => browser.evaluate(`return [...document.querySelectorAll('#popupMenuPreview [data-popup-menu-item]')].filter(e=>!e.hasAttribute('data-popup-menu-hidden')).map(e=>e.dataset.popupMenuItem);`);
+  const editorOrder = () => browser.evaluate(`return [...document.querySelectorAll('#popupMenuPreview [data-popup-menu-item]')].filter(e=>!e.hidden&&!e.hasAttribute('data-popup-menu-hidden')).map(e=>e.dataset.popupMenuItem);`);
   const point = id => browser.evaluate(`const e=document.querySelector('#popupMenuPreview [data-popup-menu-item="${id}"]');const r=e.getBoundingClientRect();return {x:r.left+r.width/2,y:r.top+r.height/2};`);
   const start = await point('contextMenuTranslation'), end = await point('floatingBall');
   await browser.pointer([{type:'move',...start},{type:'down'},{type:'move',...end}]);
@@ -138,7 +139,7 @@ try {
   assert.deepEqual(savedPair,{same:true,equal:true,wide:false});
   checks.push('long rows magnetically split and rejoin within one drag; cancellation restores rows; saved and reopened popup preserves paired geometry');
   await browser.navigate(optionsUrl);await browser.resize(1400,1100);
-  await waitFor(()=>browser.evaluate('return document.querySelectorAll("[data-menu-add]").length;'),count=>count===menuItemCount,'paired editor');
+  await waitFor(()=>browser.evaluate('return document.querySelectorAll("[data-menu-add]").length;'),count=>count===libraryItemCount,'paired editor');
   await browser.evaluate('document.querySelector("#appearanceMenuTab").click();');
 
   // Cross-category pointer sorting, cancellation, and persistence in the real popup.
@@ -153,13 +154,13 @@ try {
   await browser.pointer([{type:'move',...outsideFrom},{type:'down'},{type:'move',x:1300,y:100},{type:'up'}]);
   assert.deepEqual(await editorOrder(), dragged, 'dropping outside the preview cancels');
   await browser.evaluate('document.querySelector("#save").click();');
-  await waitFor(() => runtime({type:'GET_SETTINGS'}), value => value.appearance.popupMenu.order[0] === 'debug', 'pointer order saved');
+  await waitFor(() => runtime({type:'GET_SETTINGS'}), value => value.appearance.popupMenu.order.filter(id => id !== 'quickTranslate')[0] === 'debug', 'pointer order saved');
   await browser.navigate(popupUrl);
   assert.deepEqual((await waitFor(inspect, value => !value.loading, 'saved popup')).items, dragged);
   checks.push('real pointer dragging snaps into grid slots, crosses categories, suppresses removal after drop, supports Escape and outside cancellation, and saves exact preview order');
 
   await browser.navigate(optionsUrl); await browser.resize(1400, 1100);
-  await waitFor(() => browser.evaluate('return document.querySelectorAll("[data-menu-add]").length;'), count => count === menuItemCount, 'options editor');
+  await waitFor(() => browser.evaluate('return document.querySelectorAll("[data-menu-add]").length;'), count => count === libraryItemCount, 'options editor');
   await browser.evaluate('document.querySelector("#appearanceMenuTab").click();');
   const clickFrom = await point('imageTranslation');
   await browser.pointer([{type:'move',...clickFrom},{type:'down'},{type:'up'}]);
